@@ -1,0 +1,3 @@
+const transitions = { PENDING: ['IN_PROGRESS', 'COMPLETED', 'CANCELLED'], IN_PROGRESS: ['PENDING', 'COMPLETED', 'CANCELLED'], OVERDUE: ['IN_PROGRESS', 'COMPLETED', 'CANCELLED'], COMPLETED: [], CANCELLED: [] };
+export function assertTransition(from, to) { if (!transitions[from]?.includes(to)) { const error = new Error(`Cannot transition ${from} to ${to}`); error.code = 'INVALID_TASK_TRANSITION'; throw error; } }
+export function effectiveStatus(task, now = new Date()) { return ['PENDING', 'IN_PROGRESS'].includes(task.status) && task.due_at && new Date(task.due_at) < now ? 'OVERDUE' : task.status; }

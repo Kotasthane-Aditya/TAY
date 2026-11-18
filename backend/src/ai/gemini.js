@@ -1,0 +1,556 @@
+// Google Gemini provider for task understanding (extract / polishTask / parseExpense).
+//
+// REST: POST https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent
+// with the key in the `x-goog-api-key` header (never in the URL, never logged). Gemini is asked for
+// JSON matching a response schema; the JSON is validated with zod, normalised to the contract shapes
+// (candidateIds generated here, confidences clamped, dates coerced into the user's timezone) and any
+// failure — missing key, timeout, network/quota error, blocked or invalid output — falls back to the
+// HeuristicAiProvider. Fallback results carry `provider: 'heuristic'` and `fallbackReason` (an error
+// code that AiIntakeService stores on the ai_intake_runs row).
+//
+// Logging: only operation, model, HTTP status, latency and input length. Never the key or the text.
+import crypto from 'node:crypto';
+import { z } from 'zod';
+import { EXPENSE_CATEGORIES, HeuristicAiProvider, resolveDeadline, shortTitle } from './heuristic.js';
+import { fromWall, isValidTimezone, localYmd, toWall, wallAddDays, wallYmd } from '../lib/timezone.js';
+
+export const GEMINI_DEFAULT_MODEL = 'gemini-3.6-flash';
+export const GEMINI_PROMPT_VERSIONS = { extract: 'gemini-extract-v1', polishTask: 'gemini-polish-v1', parseExpense: 'gemini-expense-v1' };
+const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
+const MAX_INPUT = 20000;
+
+export class GeminiError extends Error {
+  constructor(code, message, status) {
+    super(message);
+    this.code = code;
+    this.status = status;
+  }
+}
+
+const uid = (prefix) => `${prefix}_${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`;
+const clamp = (n, fallback = 0.5) => {
+  const v = typeof n === 'number' && Number.isFinite(n) ? n : fallback;
+  return Math.round(Math.min(Math.max(v, 0), 1) * 100) / 100;
+};
+const str = (v, max) => (typeof v === 'string' && v.trim() ? v.trim().replace(/\s+/g, ' ').slice(0, max) : undefined);
+const PRIORITIES = ['high', 'medium', 'low'];
+const priorityOf = (v) => (PRIORITIES.includes(String(v ?? '').toLowerCase()) ? String(v).toLowerCase() : undefined);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ---------------------------------------------------------------------------
+// Response schemas (Gemini OpenAPI subset) and the matching lenient zod validators.
+
+const S = {
+  str: { type: 'STRING' },
+  nstr: { type: 'STRING', nullable: true },
+  num: { type: 'NUMBER' },
+  bool: { type: 'BOOLEAN' },
+};
+const PRIORITY_SCHEMA = { type: 'STRING', enum: PRIORITIES };
+const EXPENSE_ITEM_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    sourceText: S.str,
+    amount: S.num,
+    amountConfidence: S.num,
+    currency: S.nstr,
+    category: { type: 'STRING', enum: EXPENSE_CATEGORIES },
+    categoryConfidence: S.num,
+    description: S.str,
+    descriptionConfidence: S.num,
+    spentOn: S.nstr,
+    spentOnConfidence: S.num,
+    merchant: S.nstr,
+    paymentMethod: S.nstr,
+  },
+  required: ['sourceText', 'amount', 'category', 'description'],
+};
+const TASK_ITEM_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    sourceText: S.str,
+    actionItem: { type: 'OBJECT', properties: { value: S.str, confidence: S.num }, required: ['value', 'confidence'] },
+    description: S.nstr,
+    deadline: {
+      type: 'OBJECT',
+      properties: {
+        value: S.nstr,
+        phrase: S.nstr,
+        confidence: S.num,
+        ambiguous: S.bool,
+        alternatives: { type: 'ARRAY', items: { type: 'OBJECT', properties: { label: S.str, value: S.str }, required: ['label', 'value'] } },
+      },
+      required: ['confidence', 'ambiguous'],
+    },
+    category: { type: 'OBJECT', properties: { categoryId: S.nstr, label: S.nstr, confidence: S.num }, required: ['confidence'] },
+    tags: { type: 'OBJECT', properties: { value: { type: 'ARRAY', items: S.str }, confidence: S.num }, required: ['value', 'confidence'] },
+    priority: { type: 'OBJECT', properties: { value: PRIORITY_SCHEMA, confidence: S.num }, required: ['value', 'confidence'] },
+    followUp: {
+      type: 'OBJECT',
+      properties: { required: S.bool, cue: S.nstr, note: S.nstr, dueAt: S.nstr, urgency: { ...PRIORITY_SCHEMA, nullable: true }, confidence: S.num },
+      required: ['required', 'confidence'],
+    },
+  },
+  required: ['sourceText', 'actionItem', 'deadline', 'category', 'tags', 'priority', 'followUp'],
+};
+export const RESPONSE_SCHEMAS = {
+  extract: {
+    type: 'OBJECT',
+    properties: { tasks: { type: 'ARRAY', items: TASK_ITEM_SCHEMA }, expenses: { type: 'ARRAY', items: EXPENSE_ITEM_SCHEMA }, discardedText: S.nstr },
+    required: ['tasks', 'expenses'],
+  },
+  polishTask: {
+    type: 'OBJECT',
+    properties: {
+      title: S.str,
+      description: S.nstr,
+      categoryId: S.nstr,
+      priority: PRIORITY_SCHEMA,
+      tags: { type: 'ARRAY', items: S.str },
+      dueAt: S.nstr,
+      dueAtPhrase: S.nstr,
+      followUp: { type: 'OBJECT', nullable: true, properties: { note: S.str, dueAt: S.str, urgency: PRIORITY_SCHEMA }, required: ['note', 'dueAt', 'urgency'] },
+    },
+    required: ['title', 'priority', 'tags'],
+  },
+  parseExpense: { type: 'OBJECT', properties: { expenses: { type: 'ARRAY', items: EXPENSE_ITEM_SCHEMA } }, required: ['expenses'] },
+};
+
+const zNum = z.preprocess((v) => (typeof v === 'string' && v.trim() !== '' ? Number(v.replace(/,/g, '')) : v), z.number().finite());
+const zConf = z.unknown().transform((v) => clamp(typeof v === 'string' ? Number(v) : v));
+const zOptStr = z.unknown().transform((v) => (typeof v === 'string' && v.trim() ? v.trim() : undefined));
+
+const zTask = z.object({
+  sourceText: zOptStr,
+  actionItem: z.object({ value: z.string().trim().min(1), confidence: zConf }),
+  description: zOptStr,
+  deadline: z
+    .object({
+      value: zOptStr,
+      phrase: zOptStr,
+      confidence: zConf,
+      ambiguous: z.boolean().catch(false),
+      alternatives: z.array(z.object({ label: z.string(), value: z.string() })).nullish().catch(undefined),
+    })
+    .catch({ confidence: 0, ambiguous: false }),
+  category: z.object({ categoryId: zOptStr, label: zOptStr, confidence: zConf }).catch({ confidence: 0 }),
+  tags: z.object({ value: z.array(z.string()).catch([]), confidence: zConf }).catch({ value: [], confidence: 0.5 }),
+  priority: z.object({ value: z.string(), confidence: zConf }).catch({ value: 'medium', confidence: 0.4 }),
+  followUp: z
+    .object({ required: z.boolean().catch(false), cue: zOptStr, note: zOptStr, dueAt: zOptStr, urgency: zOptStr, confidence: zConf })
+    .catch({ required: false, confidence: 0.5 }),
+});
+const zExpense = z.object({
+  sourceText: zOptStr,
+  amount: zNum,
+  amountConfidence: zConf,
+  currency: zOptStr,
+  category: zOptStr,
+  categoryConfidence: zConf,
+  description: zOptStr,
+  descriptionConfidence: zConf,
+  spentOn: zOptStr,
+  spentOnConfidence: zConf,
+  merchant: zOptStr,
+  paymentMethod: zOptStr,
+});
+const zExtract = z.object({ tasks: z.array(z.unknown()), expenses: z.array(z.unknown()).nullish(), discardedText: zOptStr });
+const zPolish = z.object({
+  title: z.string().trim().min(1),
+  description: zOptStr,
+  categoryId: zOptStr,
+  priority: zOptStr,
+  tags: z.array(z.string()).catch([]),
+  dueAt: zOptStr,
+  dueAtPhrase: zOptStr,
+  followUp: z.object({ note: z.string(), dueAt: z.string(), urgency: zOptStr }).nullish().catch(undefined),
+});
+const zParseExpense = z.object({ expenses: z.array(z.unknown()) });
+
+// ---------------------------------------------------------------------------
+// Normalisation helpers
+
+const LOCAL_DATETIME = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?$/;
+const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/**
+ * ISO instant from Gemini's date text. Offset-less timestamps are wall-clock time in `tz`;
+ * a bare date means 18:00 local (the contract default for day-only deadlines).
+ */
+export function coerceInstant(v, tz) {
+  if (typeof v !== 'string' || !v.trim()) return undefined;
+  const s = v.trim();
+  let m = s.match(DATE_ONLY);
+  if (m) return fromWall(new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], 18, 0, 0)), tz).toISOString();
+  m = s.match(LOCAL_DATETIME);
+  if (m) return fromWall(new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] ?? 0))), tz).toISOString();
+  const t = Date.parse(s);
+  return Number.isNaN(t) ? undefined : new Date(t).toISOString();
+}
+
+function coerceYmd(v, tz) {
+  if (typeof v !== 'string') return undefined;
+  const s = v.trim();
+  if (DATE_ONLY.test(s)) {
+    const d = new Date(`${s}T00:00:00Z`);
+    return Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== s ? undefined : s;
+  }
+  const t = Date.parse(s);
+  return Number.isNaN(t) ? undefined : localYmd(new Date(t), tz);
+}
+
+const cleanTags = (list) => [...new Set((list ?? []).map((t) => String(t).trim().toLowerCase().replace(/^#/, '').slice(0, 40)).filter(Boolean))].slice(0, 8);
+
+function mapTask(raw, { tz, categories, ref, language }) {
+  const r = zTask.safeParse(raw);
+  if (!r.success) return null;
+  const t = r.data;
+  const title = shortTitle(t.actionItem.value);
+  if (!title) return null;
+  const sourceText = t.sourceText ?? t.actionItem.value;
+
+  const deadline = { confidence: t.deadline.confidence, ambiguous: !!t.deadline.ambiguous };
+  const due = coerceInstant(t.deadline.value, tz);
+  if (due) deadline.value = due;
+  if (t.deadline.phrase) deadline.phrase = t.deadline.phrase.slice(0, 120);
+  if (!due) {
+    deadline.confidence = deadline.phrase ? Math.min(deadline.confidence, 0.3) : 0;
+  }
+  const alternatives = (t.deadline.alternatives ?? [])
+    .map((a) => ({ label: String(a.label).slice(0, 120), value: coerceInstant(a.value, tz) }))
+    .filter((a) => a.label && a.value);
+  if (deadline.ambiguous && alternatives.length) deadline.alternatives = alternatives.slice(0, 4);
+  // An ambiguous deadline must always offer readings to choose from. If Gemini flagged ambiguity but
+  // returned no usable value/alternatives, resolve the phrase with the deterministic date parser.
+  if (deadline.ambiguous && deadline.phrase && (!deadline.alternatives?.length || !deadline.value)) {
+    const local = resolveDeadline(deadline.phrase, ref, tz, language);
+    if (local?.value) {
+      deadline.value ??= local.value;
+      if (!deadline.alternatives?.length && local.alternatives?.length) deadline.alternatives = local.alternatives;
+    }
+  }
+  if (deadline.ambiguous && !deadline.alternatives?.length) deadline.ambiguous = false; // nothing to choose between
+  if (!due && !deadline.phrase) deadline.ambiguous = false;
+
+  const category = { confidence: t.category.confidence };
+  const match = t.category.categoryId ? categories.find((c) => c.id === t.category.categoryId) : undefined;
+  if (match) {
+    category.categoryId = match.id;
+    category.label = match.name;
+  } else {
+    if (t.category.label) category.label = t.category.label.slice(0, 100);
+    category.confidence = Math.min(category.confidence, 0.5);
+  }
+  if (!category.label) category.confidence = 0;
+
+  const fu = t.followUp;
+  const followUp = { required: !!fu.required, confidence: fu.confidence };
+  if (followUp.required) {
+    const dueAt = coerceInstant(fu.dueAt, tz);
+    if (fu.cue) followUp.cue = fu.cue.slice(0, 200);
+    followUp.note = (fu.note ?? `Follow up: ${title}`).slice(0, 500);
+    if (dueAt) followUp.dueAt = dueAt;
+    followUp.urgency = priorityOf(fu.urgency) ?? 'medium';
+    // Never after the deadline (contract rule): move it halfway.
+    if (followUp.dueAt && deadline.value && followUp.dueAt >= deadline.value) {
+      const now = Date.now();
+      followUp.dueAt = new Date(now + (Date.parse(deadline.value) - now) / 2).toISOString();
+    }
+  }
+
+  const tags = cleanTags(t.tags.value);
+  if (followUp.required && !tags.includes('follow-up')) tags.push('follow-up');
+  const candidate = {
+    candidateId: uid('cand'),
+    sourceText: sourceText.slice(0, 2000),
+    actionItem: { value: title, confidence: t.actionItem.confidence },
+    deadline,
+    category,
+    tags: { value: tags, confidence: t.tags.confidence },
+    priority: { value: priorityOf(t.priority.value) ?? 'medium', confidence: priorityOf(t.priority.value) ? t.priority.confidence : 0.4 },
+    followUp,
+  };
+  if (t.description && t.description !== title) candidate.description = t.description.slice(0, 5000);
+  return candidate;
+}
+
+function mapExpense(raw, { tz, today, currency }) {
+  const r = zExpense.safeParse(raw);
+  if (!r.success) return null;
+  const e = r.data;
+  const amount = Math.round(e.amount * 100) / 100;
+  if (!(amount > 0) || amount > 10_000_000) return null;
+  const cur = (e.currency ?? '').toUpperCase();
+  const category = EXPENSE_CATEGORIES.includes((e.category ?? '').toLowerCase()) ? e.category.toLowerCase() : 'other';
+  let spentOn = coerceYmd(e.spentOn, tz);
+  let spentOnConfidence = e.spentOnConfidence;
+  const tomorrow = wallYmd(wallAddDays(new Date(`${today}T00:00:00Z`), 1));
+  if (!spentOn || spentOn > tomorrow) {
+    spentOn = today;
+    spentOnConfidence = Math.min(spentOnConfidence, 0.5);
+  }
+  const description = (e.description ?? e.sourceText ?? '').slice(0, 500);
+  if (!description) return null;
+  const out = {
+    candidateId: uid('exp'),
+    sourceText: (e.sourceText ?? description).slice(0, 2000),
+    amount: { value: amount, confidence: e.amountConfidence },
+    currency: /^[A-Z]{3}$/.test(cur) ? cur : currency,
+    category: { value: category, confidence: category === (e.category ?? '').toLowerCase() ? e.categoryConfidence : 0.4 },
+    description: { value: description, confidence: e.descriptionConfidence },
+    spentOn: { value: spentOn, confidence: spentOnConfidence },
+  };
+  if (e.merchant) out.merchant = e.merchant.slice(0, 120);
+  if (e.paymentMethod) out.paymentMethod = e.paymentMethod.slice(0, 40);
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Prompts
+
+const COMMON_RULES = `You are the task-understanding engine of a task manager used by small businesses in India and elsewhere.
+Return ONLY JSON matching the response schema. Never add commentary.
+General rules:
+- Resolve every relative date against the reference time in the user's IANA timezone. Output deadlines as ISO-8601 with the correct UTC offset for that timezone (e.g. 2026-10-09T18:00:00+05:30).
+- A day without a time means 18:00 local. "morning" means 09:00, "afternoon" 14:00, "evening" 18:00, "EOD"/"end of day" 18:00 today, "end of week" Friday 18:00, "end of month" the last day of the month 18:00.
+- NEVER invent a deadline. If no date or time is mentioned, deadline.value is null, phrase null, confidence 0, ambiguous false.
+- Phrases with two plausible readings (e.g. "next Tuesday" said early in the week: this coming Tuesday or the one after) are ambiguous: set ambiguous true, value = the more likely reading, confidence <= 0.6, and give both readings in alternatives with a short label like "This coming (Tue 13 Oct)".
+- Confidences are numbers from 0 to 1 that honestly reflect certainty.
+- Categories: only use a categoryId from the provided list; otherwise categoryId null (you may still give a label).
+- The input may be in any language or mix languages (e.g. Hinglish). Keep titles in the user's language.`;
+
+const EXTRACT_RULES = `Task: read the user's dictated or typed text and extract tasks and expenses.
+- Split the text into separate tasks when it contains several actions; ignore small talk ("thanks", "that's it", greetings) and put it in discardedText.
+- actionItem.value: a clear imperative task title of at most 80 characters, without filler ("um", "remind me to"), without the deadline phrase and without urgency words.
+- description: extra useful detail from the source sentence, or null.
+- priority: high for urgent/asap/critical/important or deadlines within ~30 hours, low for "no rush"/"whenever", otherwise medium.
+- tags: up to 5 short lowercase keywords (e.g. report, client, invoice, meeting, follow-up).
+- followUp.required is true when the user is waiting on someone (approval, reply, pending item) or says to follow up / check with someone. Then give a short note, dueAt (10:00 local, 1–2 days out, never after the deadline), urgency and the exact cue phrase.
+- Expenses: money the user already spent or paid ("spent 450 on a taxi", "paid ₹1,200 for lunch", "1.5k for petrol", "expense of 2,500") goes to expenses, NOT tasks — unless the sentence also contains a separate action (e.g. "paid 450 for the cab, submit the bill to accounts by Friday" → one expense and one task).
+  amount is a number (1.5k = 1500, 2,500 = 2500, 1 lakh = 100000), currency is ISO 4217 (₹/Rs/rupees = INR, $/dollars = USD; default to the provided default currency), category is one of the allowed expense categories, description is a short noun phrase ("Taxi to client office"), spentOn is YYYY-MM-DD in the user's timezone (today unless a day is mentioned), merchant and paymentMethod (UPI, Cash, Card…) only when mentioned.`;
+
+const POLISH_RULES = `Task: the user typed a rough task into a form. Rewrite it into a meaningful, structured task.
+- title: a clear imperative title of at most 80 characters in the user's language, without the deadline phrase, filler or urgency words.
+- description: keep the user's details (cleaned up, same language); null if there is nothing beyond the title.
+- Detect dueAt (ISO-8601 with offset) and dueAtPhrase only if a date/time is actually mentioned.
+- priority high/medium/low; tags up to 5 lowercase keywords; categoryId only from the provided list.
+- followUp only when the text says the user is waiting on someone or must follow up (note, dueAt, urgency).`;
+
+const EXPENSE_RULES = `Task: the user is logging expenses in a rough book ("I had an expense of 450 for a taxi", "paid ₹1,200 for team lunch yesterday via UPI").
+- Return one entry per distinct expense with an amount. No amount → no entry.
+- amount is a number (1.5k = 1500, 2,500 = 2500, 1 lakh = 100000), currency ISO 4217 (₹/Rs/rupees = INR, $/dollars = USD; otherwise the default currency).
+- category is one of the allowed expense categories; description a short noun phrase in the user's language ("Taxi to client office");
+  spentOn YYYY-MM-DD in the user's timezone (today unless a day is mentioned, never in the future); merchant and paymentMethod only when mentioned.`;
+
+function context({ referenceTime, timezone, language, categories, currency, today }) {
+  return [
+    `Reference time (UTC): ${referenceTime}`,
+    `User timezone (IANA): ${timezone}`,
+    `Today in that timezone: ${today} (${new Intl.DateTimeFormat('en-GB', { weekday: 'long', timeZone: timezone }).format(new Date(referenceTime))})`,
+    `Input language: ${language}`,
+    `Default currency: ${currency}`,
+    `Task categories (use categoryId exactly as given): ${JSON.stringify((categories ?? []).map((c) => ({ id: c.id, name: c.name, prefix: c.prefix })))}`,
+    `Allowed expense categories: ${EXPENSE_CATEGORIES.join(', ')}`,
+  ].join('\n');
+}
+
+// ---------------------------------------------------------------------------
+
+export class GeminiAiProvider {
+  /**
+   * @param {{ apiKey: string, model?: string, timeoutMs?: number, fetch?: typeof fetch, fallback?: object,
+   *           retryDelayMs?: number, logger?: object }} options
+   */
+  constructor({ apiKey, model, timeoutMs = 25000, thinkingLevel = 'LOW', fetch: fetchImpl, fallback, retryDelayMs = 600, logger } = {}) {
+    if (!apiKey) throw new Error('GeminiAiProvider needs an API key');
+    // Non-enumerable so the key never shows up when the provider object is logged or serialised.
+    Object.defineProperty(this, 'apiKey', { value: apiKey, enumerable: false });
+    this.name = 'gemini';
+    this.model = model || GEMINI_DEFAULT_MODEL;
+    this.modelVersion = this.model;
+    this.promptVersion = GEMINI_PROMPT_VERSIONS.extract;
+    this.timeoutMs = timeoutMs;
+    this.thinkingLevel = thinkingLevel ? String(thinkingLevel).toUpperCase() : '';
+    this.retryDelayMs = retryDelayMs;
+    this.fetch = fetchImpl ?? globalThis.fetch;
+    this.fallback = fallback ?? new HeuristicAiProvider();
+    this.logger = logger;
+  }
+
+  describe() {
+    return { provider: 'gemini', model: this.model, keyConfigured: true };
+  }
+
+  toJSON() {
+    return { name: this.name, model: this.model };
+  }
+
+  /** One generateContent call with timeout; retries once on 429/5xx. Returns the parsed JSON object. */
+  async generate(op, { system, user, schema }, log) {
+    const url = `${ENDPOINT}/${encodeURIComponent(this.model)}:generateContent`;
+    const body = JSON.stringify({
+      systemInstruction: { parts: [{ text: system }] },
+      contents: [{ role: 'user', parts: [{ text: user }] }],
+      // Structured extraction needs little reasoning: LOW thinking keeps latency acceptable for interactive capture.
+      generationConfig: { responseMimeType: 'application/json', responseSchema: schema, temperature: 0.2, ...(this.thinkingLevel ? { thinkingConfig: { thinkingLevel: this.thinkingLevel } } : {}) },
+    });
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      const started = Date.now();
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+      let res;
+      try {
+        res = await this.fetch(url, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-goog-api-key': this.apiKey },
+          body,
+          signal: controller.signal,
+        });
+      } catch (error) {
+        clearTimeout(timer);
+        const timeout = controller.signal.aborted || error?.name === 'AbortError' || error?.name === 'TimeoutError';
+        log?.warn?.({ op, model: this.model, attempt, latencyMs: Date.now() - started, reason: timeout ? 'timeout' : 'network' }, 'gemini request failed');
+        throw new GeminiError(timeout ? 'GEMINI_TIMEOUT' : 'GEMINI_NETWORK', timeout ? 'Gemini timed out' : 'Gemini unreachable');
+      }
+      let payload;
+      try {
+        payload = await res.text();
+      } catch {
+        payload = '';
+      } finally {
+        clearTimeout(timer);
+      }
+      const latencyMs = Date.now() - started;
+      if (!res.ok) {
+        const retryable = res.status === 429 || res.status >= 500;
+        log?.warn?.({ op, model: this.model, attempt, status: res.status, latencyMs }, 'gemini error response');
+        if (retryable && attempt === 1) {
+          const retryAfter = Number(res.headers?.get?.('retry-after'));
+          await sleep(Number.isFinite(retryAfter) && retryAfter > 0 ? Math.min(retryAfter * 1000, 3000) : this.retryDelayMs);
+          continue;
+        }
+        throw new GeminiError(res.status === 429 ? 'GEMINI_QUOTA' : `GEMINI_HTTP_${res.status}`, `Gemini answered ${res.status}`, res.status);
+      }
+      log?.info?.({ op, model: this.model, attempt, status: res.status, latencyMs }, 'gemini ok');
+      let data;
+      try {
+        data = JSON.parse(payload);
+      } catch {
+        throw new GeminiError('GEMINI_INVALID_JSON', 'Gemini envelope was not JSON');
+      }
+      if (data?.promptFeedback?.blockReason) throw new GeminiError('GEMINI_BLOCKED', 'Gemini blocked the prompt');
+      const text = data?.candidates?.[0]?.content?.parts?.map((p) => p?.text ?? '').join('') ?? '';
+      if (!text.trim()) throw new GeminiError('GEMINI_EMPTY', `Gemini returned no content (${data?.candidates?.[0]?.finishReason ?? 'unknown'})`);
+      try {
+        return JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, ''));
+      } catch {
+        throw new GeminiError('GEMINI_INVALID_JSON', 'Gemini output was not valid JSON');
+      }
+    }
+    throw new GeminiError('GEMINI_UNAVAILABLE', 'Gemini unavailable');
+  }
+
+  /** Runs `fn` against Gemini; on any failure returns the heuristic result tagged with fallbackReason. */
+  async withFallback(op, input, fn, log) {
+    try {
+      return await fn();
+    } catch (error) {
+      const reason = error instanceof GeminiError ? error.code : 'GEMINI_MAPPING_FAILED';
+      log?.warn?.({ op, model: this.model, reason, inputChars: String(input.text ?? input.title ?? '').length }, 'gemini failed; using heuristic fallback');
+      const result = await this.fallback[op](input);
+      return { ...result, provider: 'heuristic', fallbackReason: reason };
+    }
+  }
+
+  ctx(input) {
+    const timezone = isValidTimezone(input.timezone) ? input.timezone : 'UTC';
+    const referenceTime = input.referenceTime && !Number.isNaN(Date.parse(input.referenceTime)) ? new Date(input.referenceTime).toISOString() : new Date().toISOString();
+    const today = wallYmd(toWall(new Date(referenceTime), timezone));
+    const currency = /^[A-Z]{3}$/.test(input.currency ?? '') ? input.currency : 'INR';
+    return { timezone, referenceTime, today, currency, language: input.language || 'en-IN', categories: input.categories ?? [] };
+  }
+
+  async extract(input, { log = this.logger } = {}) {
+    return this.withFallback('extract', input, async () => {
+      const c = this.ctx(input);
+      const text = String(input.text ?? '').slice(0, MAX_INPUT);
+      const json = await this.generate(
+        'extract',
+        {
+          system: `${COMMON_RULES}\n\n${EXTRACT_RULES}${input.multi === false ? '\n- Return at most one task.' : ''}`,
+          user: `${context(c)}\n\nUser input (between the markers):\n<<<\n${text}\n>>>`,
+          schema: RESPONSE_SCHEMAS.extract,
+        },
+        log,
+      );
+      const parsed = zExtract.safeParse(json);
+      if (!parsed.success) throw new GeminiError('GEMINI_SCHEMA', 'Gemini output did not match the schema');
+      let candidates = parsed.data.tasks.map((t) => mapTask(t, { tz: c.timezone, categories: c.categories, ref: new Date(c.referenceTime), language: c.language })).filter(Boolean);
+      if (input.multi === false) candidates = candidates.slice(0, 1);
+      const expenses = (parsed.data.expenses ?? []).map((e) => mapExpense(e, { tz: c.timezone, today: c.today, currency: c.currency })).filter(Boolean);
+      const out = { provider: 'gemini', modelVersion: this.model, promptVersion: GEMINI_PROMPT_VERSIONS.extract, candidates, expenses };
+      if (parsed.data.discardedText) out.discardedText = parsed.data.discardedText.slice(0, 2000);
+      return out;
+    }, log);
+  }
+
+  async polishTask(input, { log = this.logger } = {}) {
+    return this.withFallback('polishTask', input, async () => {
+      const c = this.ctx(input);
+      const json = await this.generate(
+        'polishTask',
+        {
+          system: `${COMMON_RULES}\n\n${POLISH_RULES}`,
+          user: `${context(c)}\n\nTitle typed by the user:\n<<<\n${String(input.title ?? '').slice(0, 500)}\n>>>\nDescription typed by the user:\n<<<\n${String(input.description ?? '').slice(0, 5000)}\n>>>`,
+          schema: RESPONSE_SCHEMAS.polishTask,
+        },
+        log,
+      );
+      const parsed = zPolish.safeParse(json);
+      if (!parsed.success) throw new GeminiError('GEMINI_SCHEMA', 'Gemini output did not match the schema');
+      const p = parsed.data;
+      const title = shortTitle(p.title);
+      if (!title) throw new GeminiError('GEMINI_SCHEMA', 'Gemini returned an empty title');
+      const out = {
+        provider: 'gemini',
+        modelVersion: this.model,
+        promptVersion: GEMINI_PROMPT_VERSIONS.polishTask,
+        title,
+        priority: priorityOf(p.priority) ?? 'medium',
+        tags: cleanTags(p.tags),
+      };
+      if (p.description) out.description = p.description.slice(0, 5000);
+      if (p.categoryId && c.categories.some((cat) => cat.id === p.categoryId)) out.categoryId = p.categoryId;
+      const dueAt = coerceInstant(p.dueAt, c.timezone);
+      if (dueAt) {
+        out.dueAt = dueAt;
+        if (p.dueAtPhrase) out.dueAtPhrase = p.dueAtPhrase.slice(0, 120);
+      }
+      const fuDue = p.followUp ? coerceInstant(p.followUp.dueAt, c.timezone) : undefined;
+      if (p.followUp && fuDue && p.followUp.note.trim()) {
+        out.followUp = { note: p.followUp.note.trim().slice(0, 500), dueAt: fuDue, urgency: priorityOf(p.followUp.urgency) ?? 'medium' };
+        if (!out.tags.includes('follow-up')) out.tags.push('follow-up');
+      }
+      return out;
+    }, log);
+  }
+
+  async parseExpense(input, { log = this.logger } = {}) {
+    return this.withFallback('parseExpense', input, async () => {
+      const c = this.ctx(input);
+      const json = await this.generate(
+        'parseExpense',
+        {
+          system: `${COMMON_RULES}\n\n${EXPENSE_RULES}`,
+          user: `${context(c)}\n\nUser input (between the markers):\n<<<\n${String(input.text ?? '').slice(0, 2000)}\n>>>`,
+          schema: RESPONSE_SCHEMAS.parseExpense,
+        },
+        log,
+      );
+      const parsed = zParseExpense.safeParse(json);
+      if (!parsed.success) throw new GeminiError('GEMINI_SCHEMA', 'Gemini output did not match the schema');
+      const expenses = parsed.data.expenses.map((e) => mapExpense(e, { tz: c.timezone, today: c.today, currency: c.currency })).filter(Boolean);
+      return { provider: 'gemini', modelVersion: this.model, promptVersion: GEMINI_PROMPT_VERSIONS.parseExpense, expenses };
+    }, log);
+  }
+}

@@ -1,0 +1,271 @@
+// Auth, profile, onboarding, directory and support tickets.
+import crypto from 'node:crypto';
+import { z } from 'zod';
+import { hashSecret, verifySecret } from '../auth/service.js';
+import { defaultOrgFor, listOrgUsers, loadContext } from '../domain/users.js';
+import { provisionOrganization } from '../domain/provision.js';
+import { fail, parse, validate } from '../http/errors.js';
+import { notifyJoin } from '../domain/hierarchy.js';
+import { sessionTools, maskEmail as mask } from '../http/session.js';
+import { routeLimits } from '../http/rateLimit.js';
+import { dateOfBirthIssue, todayIn } from '../lib/dates.js';
+import { newId, randomToken, sha256 } from '../lib/ids.js';
+
+const EMAIL = z.string().trim().toLowerCase().email('Enter a valid email');
+const COLORS = ['#4f46e5', '#db2777', '#059669', '#2563eb', '#ea580c', '#7c3aed', '#0891b2', '#d97706'];
+
+export function passwordIssue(p) {
+  if (!p || p.length < 8) return 'Use at least 8 characters';
+  if (!/[A-Z]/.test(p) || !/[a-z]/.test(p) || !/\d/.test(p)) return 'Include upper and lower case letters and a number';
+  return undefined;
+}
+
+/**
+ * Creates an unverified (INACTIVE) account, or refreshes the details of an unverified sign-up that is
+ * being retried. Callers must reject emails that belong to verified accounts first. Returns the user id.
+ */
+export async function saveUnverifiedUser(q, config, { existingId, name, email, phone, password, defaultOrgId = null }) {
+  const hash = await hashSecret(password);
+  if (existingId) {
+    await q.query('UPDATE users SET display_name = ?, phone = ?, password_hash = ? WHERE id = UUID_TO_BIN(?)', [name, phone ?? null, hash, existingId]);
+    return existingId;
+  }
+  const userId = newId();
+  await q.query(
+    `INSERT INTO users (id, email, password_hash, display_name, phone, status, preferred_timezone, avatar_color, onboarded, notification_prefs, default_organization_id)
+     VALUES (UUID_TO_BIN(?), ?, ?, ?, ?, 'INACTIVE', ?, ?, 0, ?, UUID_TO_BIN(?))`,
+    [userId, email, hash, name, phone ?? null, config.defaultTimezone, COLORS[crypto.randomInt(COLORS.length)], JSON.stringify({ push: true, email: true, sms: false, dailyDigest: true }), defaultOrgId],
+  );
+  return userId;
+}
+
+/** Why a user without an active workspace cannot sign in (null = no memberships: mid-onboarding). */
+export async function inactiveMembershipMessage(q, userId) {
+  const [rows] = await q.query(
+    `SELECT m.approval_status, o.name org_name FROM organization_memberships m JOIN organizations o ON o.id = m.organization_id
+      WHERE m.user_id = UUID_TO_BIN(?) ORDER BY m.created_at DESC`,
+    [userId],
+  );
+  if (!rows.length) return null;
+  const pending = rows.find((r) => r.approval_status === 'PENDING');
+  if (pending) return `Your request to join ${pending.org_name} is waiting for approval by your administrator.`;
+  if (rows.every((r) => r.approval_status === 'REJECTED')) return `Your request to join ${rows[0].org_name} was declined. Contact your administrator.`;
+  return 'This account has been deactivated. Contact your administrator.';
+}
+
+export default async function authRoutes(app, { db, config, cipher, mailer }) {
+  // ---------- sessions ----------
+  const { issueSession, createOtp, assertEmailDelivery } = sessionTools(app, { db, config, mailer });
+  const limits = routeLimits(config);
+
+  const loginSchema = z.object({ email: EMAIL, password: z.string().min(1, 'Password is required') });
+  app.post('/auth/login', limits.login, async (req) => {
+    const b = parse(loginSchema, req.body);
+    const [rows] = await db.query('SELECT BIN_TO_UUID(id) id, password_hash, status FROM users WHERE email = ?', [b.email]);
+    const u = rows[0];
+    if (!u || !(await verifySecret(u.password_hash, b.password))) fail(401, 'UNAUTHENTICATED', 'Incorrect email or password');
+    if (u.status === 'LOCKED') fail(403, 'FORBIDDEN', 'This account is locked. Contact support.');
+    if (u.status !== 'ACTIVE') fail(403, 'FORBIDDEN', 'Verify your email to finish creating your account, or contact your administrator.');
+    const orgId = await defaultOrgFor(db, u.id);
+    if (!orgId) {
+      // No active workspace: mid-onboarding (no memberships at all), a join request awaiting approval
+      // or declined, or deactivated everywhere.
+      const message = await inactiveMembershipMessage(db, u.id);
+      if (message) fail(403, 'FORBIDDEN', message);
+    }
+    return issueSession(u.id, orgId);
+  });
+
+  app.post('/auth/refresh', async (req) => {
+    const token = String(req.body?.refreshToken ?? '');
+    const [rows] = await db.query(
+      `SELECT BIN_TO_UUID(id) id, BIN_TO_UUID(user_id) user_id, BIN_TO_UUID(organization_id) org_id FROM refresh_tokens
+        WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > UTC_TIMESTAMP()`,
+      [sha256(token)],
+    );
+    if (!rows[0]) fail(401, 'UNAUTHENTICATED', 'Your session has expired. Please sign in again.');
+    // Rotation: each refresh token is single-use.
+    await db.query('UPDATE refresh_tokens SET revoked_at = UTC_TIMESTAMP() WHERE id = UUID_TO_BIN(?)', [rows[0].id]);
+    return issueSession(rows[0].user_id, rows[0].org_id);
+  });
+
+  app.post('/auth/logout', async (req) => {
+    if (req.body?.refreshToken) await db.query('UPDATE refresh_tokens SET revoked_at = UTC_TIMESTAMP() WHERE token_hash = ? AND revoked_at IS NULL', [sha256(String(req.body.refreshToken))]);
+    return { ok: true };
+  });
+
+  const registerSchema = z.object({ name: z.string().trim().min(1, 'Name is required').max(160), email: EMAIL, phone: z.string().trim().max(40).optional(), password: z.string() });
+  app.post('/auth/register', limits.sensitive, async (req) => {
+    const b = parse(registerSchema, req.body);
+    validate({ password: passwordIssue(b.password) });
+    assertEmailDelivery();
+    const [existing] = await db.query('SELECT BIN_TO_UUID(id) id, status FROM users WHERE email = ?', [b.email]);
+    if (existing[0] && existing[0].status !== 'INACTIVE') fail(409, 'DUPLICATE', 'An account with this email already exists', { fields: { email: 'Already registered' } });
+    // Unverified sign-up retried: refresh details instead of blocking the email forever.
+    const userId = await saveUnverifiedUser(db, config, { existingId: existing[0]?.id, name: b.name, email: b.email, phone: b.phone, password: b.password });
+    return createOtp(userId, b.email, 'VERIFY_EMAIL');
+  });
+
+  app.post('/auth/otp/verify', limits.otpVerify, async (req) => {
+    const b = parse(z.object({ challengeId: z.string().uuid('Start again'), code: z.string().regex(/^\d{6}$/, 'Enter the 6-digit code') }), req.body);
+    const [rows] = await db.query(
+      `SELECT BIN_TO_UUID(user_id) user_id, purpose, code_hash, attempts, expires_at, consumed_at FROM otp_challenges WHERE id = UUID_TO_BIN(?)`,
+      [b.challengeId],
+    );
+    const ch = rows[0];
+    if (!ch || ch.consumed_at || new Date(ch.expires_at) < new Date() || ch.attempts >= 5) fail(400, 'INVALID_OTP', 'This code has expired. Request a new one.');
+    if (!(await verifySecret(ch.code_hash, b.code))) {
+      await db.query('UPDATE otp_challenges SET attempts = attempts + 1 WHERE id = UUID_TO_BIN(?)', [b.challengeId]);
+      fail(400, 'INVALID_OTP', 'Incorrect code', { fields: { code: 'Incorrect code' } });
+    }
+    await db.query('UPDATE otp_challenges SET consumed_at = UTC_TIMESTAMP() WHERE id = UUID_TO_BIN(?)', [b.challengeId]);
+    if (ch.purpose === 'VERIFY_EMAIL') {
+      const joined = await db.transaction(async (tx) => {
+        const [[u]] = await tx.query('SELECT status, display_name, email FROM users WHERE id = UUID_TO_BIN(?) FOR UPDATE', [ch.user_id]);
+        await tx.query("UPDATE users SET status = 'ACTIVE' WHERE id = UUID_TO_BIN(?)", [ch.user_id]);
+        if (u?.status !== 'INACTIVE') return null;
+        // First verification of an account created through a company join link: finish the join.
+        const [ms] = await tx.query(
+          `SELECT BIN_TO_UUID(m.organization_id) org_id, m.approval_status, o.name org_name, d.name designation_name
+             FROM organization_memberships m JOIN organizations o ON o.id = m.organization_id LEFT JOIN designations d ON d.id = m.designation_id
+            WHERE m.user_id = UUID_TO_BIN(?) AND m.joined_via_invite = 1 AND m.decided_at IS NULL AND m.approval_status <> 'REJECTED'
+            ORDER BY m.created_at DESC LIMIT 1`,
+          [ch.user_id],
+        );
+        const m = ms[0];
+        if (!m) return null;
+        await tx.query('UPDATE users SET onboarded = 1, default_organization_id = UUID_TO_BIN(?) WHERE id = UUID_TO_BIN(?)', [m.org_id, ch.user_id]);
+        const admitted = m.approval_status === 'APPROVED';
+        if (admitted) {
+          await tx.query('UPDATE organization_memberships SET is_active = 1 WHERE organization_id = UUID_TO_BIN(?) AND user_id = UUID_TO_BIN(?)', [m.org_id, ch.user_id]);
+        }
+        // Admins hear about the request only once the joiner has proven the email address.
+        await notifyJoin(tx, { orgId: m.org_id, userId: ch.user_id, name: u.display_name, postName: m.designation_name, admitted });
+        return { ...m, admitted, name: u.display_name, email: u.email };
+      });
+      if (joined && !joined.admitted) {
+        mailer?.notify('joinPending', joined.email, { name: joined.name, organizationName: joined.org_name });
+        return { kind: 'pending', organizationName: joined.org_name };
+      }
+      return { kind: 'session', session: await issueSession(ch.user_id, joined ? joined.org_id : await defaultOrgFor(db, ch.user_id)) };
+    }
+    const resetToken = randomToken();
+    await db.query('INSERT INTO password_reset_tokens (token_hash, user_id, expires_at) VALUES (?, UUID_TO_BIN(?), ?)', [sha256(resetToken), ch.user_id, new Date(Date.now() + 15 * 60_000)]);
+    return { kind: 'reset', resetToken };
+  });
+
+  app.post('/auth/otp/resend', limits.sensitive, async (req) => {
+    const b = parse(z.object({ challengeId: z.string().uuid() }), req.body);
+    assertEmailDelivery();
+    const [rows] = await db.query(`SELECT BIN_TO_UUID(user_id) user_id, destination, purpose FROM otp_challenges WHERE id = UUID_TO_BIN(?) AND consumed_at IS NULL`, [b.challengeId]);
+    if (!rows[0]) fail(400, 'INVALID_OTP', 'Challenge not found. Start again.');
+    await db.query('UPDATE otp_challenges SET consumed_at = UTC_TIMESTAMP() WHERE id = UUID_TO_BIN(?)', [b.challengeId]);
+    return createOtp(rows[0].user_id, rows[0].destination, rows[0].purpose);
+  });
+
+  app.post('/auth/password/forgot', limits.sensitive, async (req) => {
+    const b = parse(z.object({ email: EMAIL }), req.body);
+    assertEmailDelivery();
+    const [rows] = await db.query("SELECT BIN_TO_UUID(id) id FROM users WHERE email = ? AND status = 'ACTIVE'", [b.email]);
+    // Never reveal whether the account exists.
+    if (!rows[0]) return { challengeId: newId(), channel: 'email', destinationMasked: mask(b.email), expiresAt: new Date(Date.now() + 600_000).toISOString() };
+    return createOtp(rows[0].id, b.email, 'RESET_PASSWORD');
+  });
+
+  app.post('/auth/password/reset', async (req) => {
+    const b = parse(z.object({ resetToken: z.string().min(10), newPassword: z.string() }), req.body);
+    const [rows] = await db.query('SELECT BIN_TO_UUID(user_id) user_id FROM password_reset_tokens WHERE token_hash = ? AND used_at IS NULL AND expires_at > UTC_TIMESTAMP()', [sha256(b.resetToken)]);
+    if (!rows[0]) fail(400, 'INVALID_OTP', 'Reset link expired. Start again.');
+    validate({ newPassword: passwordIssue(b.newPassword) });
+    await db.transaction(async (tx) => {
+      await tx.query('UPDATE users SET password_hash = ? WHERE id = UUID_TO_BIN(?)', [await hashSecret(b.newPassword), rows[0].user_id]);
+      await tx.query('UPDATE password_reset_tokens SET used_at = UTC_TIMESTAMP() WHERE token_hash = ?', [sha256(b.resetToken)]);
+      // Sign out everywhere after a password change.
+      await tx.query('UPDATE refresh_tokens SET revoked_at = UTC_TIMESTAMP() WHERE user_id = UUID_TO_BIN(?) AND revoked_at IS NULL', [rows[0].user_id]);
+    });
+    return { ok: true };
+  });
+
+  // ---------- profile ----------
+  const auth = { preHandler: app.authenticate };
+
+  app.get('/me', auth, async (req) => ({ user: req.auth.user, organization: req.auth.organization }));
+
+  const profileSchema = z.object({
+    dateOfBirth: z.string({ invalid_type_error: 'Use a valid date (YYYY-MM-DD)' }).trim().nullable().optional(),
+    name: z.string().trim().min(1, 'Name is required').max(160).optional(),
+    phone: z.string().trim().max(40).optional(),
+    language: z.string().max(16).optional(),
+    timezone: z.string().max(64).optional(),
+    notificationPrefs: z.object({ push: z.boolean(), email: z.boolean(), sms: z.boolean(), dailyDigest: z.boolean() }).optional(),
+  });
+  app.patch('/me', auth, async (req) => {
+    const b = parse(profileSchema, req.body);
+    const sets = [];
+    const args = [];
+    if (b.dateOfBirth !== undefined) {
+      const tz = req.auth.user?.timezone || req.auth.orgRow?.timezone || 'UTC';
+      if (b.dateOfBirth) validate({ dateOfBirth: dateOfBirthIssue(b.dateOfBirth, todayIn(tz)) });
+      sets.push('date_of_birth = ?') && args.push(b.dateOfBirth || null);
+    }
+    if (b.name !== undefined) sets.push('display_name = ?') && args.push(b.name);
+    if (b.phone !== undefined) sets.push('phone = ?') && args.push(b.phone || null);
+    if (b.language !== undefined) sets.push('language = ?') && args.push(b.language);
+    if (b.timezone !== undefined) sets.push('preferred_timezone = ?') && args.push(b.timezone);
+    if (b.notificationPrefs) sets.push('notification_prefs = ?') && args.push(JSON.stringify(b.notificationPrefs));
+    if (sets.length) await db.query(`UPDATE users SET ${sets.join(', ')} WHERE id = UUID_TO_BIN(?)`, [...args, req.auth.userId]);
+    return (await loadContext(db, req.auth.userId, req.auth.orgId)).user;
+  });
+
+  const onboardSchema = z.object({
+    accountType: z.enum(['individual', 'business']),
+    language: z.string().max(16).default('en-IN'),
+    timezone: z.string().max(64).default('UTC'),
+    organization: z.object({ name: z.string().trim().max(180), industry: z.string().max(120).optional(), size: z.string().max(20).optional() }).optional(),
+  });
+  app.post('/me/onboarding', auth, async (req) => {
+    const b = parse(onboardSchema, req.body);
+    if (req.auth.user.onboarded) fail(409, 'DUPLICATE', 'Onboarding already completed');
+    if (b.accountType === 'business') validate({ 'organization.name': !b.organization?.name && 'Organisation name is required' });
+    const { orgId } = await db.transaction(async (tx) => {
+      const created = await provisionOrganization(tx, {
+        ownerId: req.auth.userId,
+        accountType: b.accountType,
+        name: b.accountType === 'business' ? b.organization.name : `${req.auth.user.name}'s workspace`,
+        industry: b.organization?.industry,
+        size: b.organization?.size,
+        timezone: b.timezone,
+        cipher,
+      });
+      await tx.query('UPDATE users SET onboarded = 1, language = ?, preferred_timezone = ?, default_organization_id = UUID_TO_BIN(?) WHERE id = UUID_TO_BIN(?)', [b.language, b.timezone, created.orgId, req.auth.userId]);
+      return created;
+    });
+    // The caller's token had no workspace; hand back a fresh session scoped to the new one.
+    const session = await issueSession(req.auth.userId, orgId);
+    return { user: session.user, organization: session.organization, session };
+  });
+
+  app.get('/directory', auth, async (req) => {
+    if (!req.auth.orgId || req.auth.accountType !== 'business') {
+      const u = req.auth.user;
+      return [{ id: u.id, name: u.name, email: u.email, avatarColor: u.avatarColor, active: true, role: u.role }];
+    }
+    const users = await listOrgUsers(db, req.auth.orgId);
+    return users.map((u) => ({ id: u.id, name: u.name, email: u.email, avatarColor: u.avatarColor, active: u.active, role: u.role, departmentId: u.departmentId }));
+  });
+
+  // ---------- support ----------
+  const ticketSchema = z.object({
+    name: z.string().trim().min(1, 'Name is required').max(160),
+    email: EMAIL,
+    subject: z.string().trim().min(1, 'Subject is required').max(200),
+    message: z.string().trim().min(10, 'Tell us a bit more (10+ characters)').max(5000),
+  });
+  app.post('/support/tickets', async (req) => {
+    const b = parse(ticketSchema, req.body);
+    const id = newId();
+    const reference = `SUP-${id.replace(/-/g, '').slice(0, 6).toUpperCase()}`;
+    await db.query('INSERT INTO support_tickets (id, reference, name, email, subject, message_encrypted) VALUES (UUID_TO_BIN(?), ?, ?, ?, ?, ?)', [id, reference, b.name, b.email, b.subject, cipher.encrypt(b.message)]);
+    return { id, reference };
+  });
+}

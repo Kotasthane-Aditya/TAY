@@ -1,0 +1,207 @@
+import { useEffect, useState } from 'react'
+import { endOfDay, startOfDay } from 'date-fns'
+import { Search, SlidersHorizontal, X } from 'lucide-react'
+import type { TaskQuery } from '@/api/contracts'
+import type { Priority, TaskStatus } from '@/types/models'
+import { Button, Input, Segmented, Select } from '@/components/ui/primitives'
+import { cn, PRIORITY_LABEL, STATUS_LABEL } from '@/lib/format'
+import { useAuthStore, usePermission } from '@/store/authStore'
+import { useLookupStore } from '@/store/lookupStore'
+
+// URL search params used by the task list. Kept here so links elsewhere can build them.
+//   q, status (repeat), priority (repeat), category, assignee, scope, from, to (yyyy-MM-dd), sort
+const FILTER_KEYS = ['q', 'status', 'priority', 'category', 'assignee', 'scope', 'from', 'to', 'sort'] as const
+
+const STATUSES: TaskStatus[] = ['pending', 'in_progress', 'overdue', 'completed']
+const PRIORITIES: Priority[] = ['high', 'medium', 'low']
+type Scope = NonNullable<TaskQuery['scope']>
+type Sort = NonNullable<TaskQuery['sort']>
+
+export function parseTaskParams(sp: URLSearchParams): TaskQuery {
+  const list = <T extends string>(k: string, allowed: readonly T[]) => {
+    const v = sp.getAll(k).flatMap((x) => x.split(',')).filter((x): x is T => (allowed as readonly string[]).includes(x))
+    return v.length ? v : undefined
+  }
+  const from = sp.get('from')
+  const to = sp.get('to')
+  const scope = sp.get('scope') as Scope | null
+  const sort = sp.get('sort') as Sort | null
+  return {
+    q: sp.get('q') || undefined,
+    status: list('status', STATUSES),
+    priority: list('priority', PRIORITIES),
+    categoryId: sp.get('category') ? [sp.get('category')!] : undefined,
+    assigneeId: sp.get('assignee') ? [sp.get('assignee')!] : undefined,
+    scope: scope && ['mine', 'assigned', 'org'].includes(scope) ? scope : 'mine',
+    dueFrom: from ? startOfDay(new Date(`${from}T00:00`)).toISOString() : undefined,
+    dueTo: to ? endOfDay(new Date(`${to}T00:00`)).toISOString() : undefined,
+    sort: sort && ['dueAt', '-dueAt', 'priority', '-updatedAt', 'createdAt'].includes(sort) ? sort : 'dueAt',
+  }
+}
+
+export function activeFilterCount(sp: URLSearchParams) {
+  return FILTER_KEYS.filter((k) => k !== 'sort' && k !== 'scope' && sp.getAll(k).some(Boolean)).length + (sp.get('scope') && sp.get('scope') !== 'mine' ? 1 : 0)
+}
+
+function Chip({ active, onClick, children, tone }: { active: boolean; onClick: () => void; children: React.ReactNode; tone?: string }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onClick}
+      className={cn(
+        'inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors',
+        active ? 'border-brand bg-brand-soft text-brand-strong' : 'border-border bg-surface text-muted hover:border-border-strong hover:text-fg',
+      )}
+    >
+      {tone && <span className="h-1.5 w-1.5 rounded-full" style={{ background: tone }} aria-hidden />}
+      {children}
+    </button>
+  )
+}
+
+const PRIORITY_COLOR: Record<Priority, string> = { high: 'var(--danger)', medium: 'var(--warning)', low: 'var(--info)' }
+const STATUS_COLOR: Record<TaskStatus, string> = { pending: 'var(--subtle)', in_progress: 'var(--info)', overdue: 'var(--danger)', completed: 'var(--success)' }
+
+export function TaskFilters({ params, setParams, resultCount, loading, hideDueRange }: { params: URLSearchParams; setParams: (next: URLSearchParams) => void; resultCount?: number; loading?: boolean; hideDueRange?: boolean }) {
+  const user = useAuthStore((s) => s.user)
+  const canViewAll = usePermission('task.view_all')
+  const categories = useLookupStore((s) => s.categories)
+  const people = useLookupStore((s) => s.people)
+  const [open, setOpen] = useState(false)
+  const [q, setQ] = useState(params.get('q') ?? '')
+
+  const update = (mut: (p: URLSearchParams) => void) => {
+    const next = new URLSearchParams(params)
+    mut(next)
+    setParams(next)
+  }
+  const set = (k: string, v?: string) => update((p) => (v ? p.set(k, v) : p.delete(k)))
+  const toggle = (k: string, v: string) =>
+    update((p) => {
+      const cur = p.getAll(k).flatMap((x) => x.split(',')).filter(Boolean)
+      const next = cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v]
+      p.delete(k)
+      next.forEach((x) => p.append(k, x))
+    })
+
+  // Debounce search → URL.
+  const urlQ = params.get('q') ?? ''
+  useEffect(() => setQ(urlQ), [urlQ])
+  useEffect(() => {
+    if (q === urlQ) return
+    const t = setTimeout(() => set('q', q.trim() || undefined), 300)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q])
+
+  const statuses = params.getAll('status').flatMap((x) => x.split(','))
+  const priorities = params.getAll('priority').flatMap((x) => x.split(','))
+  const scope = (params.get('scope') as Scope) || 'mine'
+  const isBusiness = user?.accountType === 'business'
+  const count = activeFilterCount(params)
+
+  const clear = () =>
+    update((p) => {
+      FILTER_KEYS.forEach((k) => k !== 'sort' && p.delete(k))
+    })
+
+  return (
+    <section aria-label="Task filters" className="mb-4 space-y-3">
+      <div className="flex flex-wrap items-end gap-2">
+        <Input
+          aria-label="Search tasks"
+          type="search"
+          placeholder="Search by title, number or tag…"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          leading={<Search className="h-4 w-4" />}
+          wrapperClassName="min-w-0 flex-1 basis-56"
+        />
+        {isBusiness && (
+          <Segmented<Scope>
+            label="Task scope"
+            value={scope}
+            onChange={(v) => set('scope', v === 'mine' ? undefined : v)}
+            options={[
+              { value: 'mine', label: 'Mine' },
+              { value: 'assigned', label: 'Assigned to me' },
+              ...(canViewAll ? [{ value: 'org' as Scope, label: 'Organisation' }] : []),
+            ]}
+          />
+        )}
+        <Select
+          aria-label="Sort tasks"
+          value={params.get('sort') ?? 'dueAt'}
+          onChange={(e) => set('sort', e.target.value === 'dueAt' ? undefined : e.target.value)}
+          options={[
+            { value: 'dueAt', label: 'Sort: Due date' },
+            { value: 'priority', label: 'Sort: Priority' },
+            { value: '-updatedAt', label: 'Sort: Recently updated' },
+          ]}
+          wrapperClassName="w-44"
+        />
+        <Button variant="secondary" className="sm:hidden" aria-expanded={open} aria-controls="task-filter-panel" onClick={() => setOpen((o) => !o)} icon={<SlidersHorizontal className="h-4 w-4" />}>
+          Filters{count ? ` (${count})` : ''}
+        </Button>
+      </div>
+
+      <div id="task-filter-panel" className={cn('flex-col gap-3 rounded-xl border border-border bg-surface p-3 sm:flex', open ? 'flex' : 'hidden')}>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div role="group" aria-label="Filter by status" className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 text-xs font-medium text-subtle">Status</span>
+            {STATUSES.map((s) => (
+              <Chip key={s} active={statuses.includes(s)} onClick={() => toggle('status', s)} tone={STATUS_COLOR[s]}>
+                {STATUS_LABEL[s]}
+              </Chip>
+            ))}
+          </div>
+          <div role="group" aria-label="Filter by priority" className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 text-xs font-medium text-subtle">Priority</span>
+            {PRIORITIES.map((p) => (
+              <Chip key={p} active={priorities.includes(p)} onClick={() => toggle('priority', p)} tone={PRIORITY_COLOR[p]}>
+                {PRIORITY_LABEL[p]}
+              </Chip>
+            ))}
+          </div>
+        </div>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          <Select
+            label="Category"
+            value={params.get('category') ?? ''}
+            onChange={(e) => set('category', e.target.value || undefined)}
+            placeholder="All categories"
+            options={categories.filter((c) => c.active || c.id === params.get('category')).map((c) => ({ value: c.id, label: c.name }))}
+          />
+          {isBusiness && people.length > 1 && (
+            <Select
+              label="Assignee"
+              value={params.get('assignee') ?? ''}
+              onChange={(e) => set('assignee', e.target.value || undefined)}
+              placeholder="Anyone"
+              options={people.filter((p) => p.active || p.id === params.get('assignee')).map((p) => ({ value: p.id, label: p.id === user?.id ? `${p.name} (me)` : p.name }))}
+            />
+          )}
+          {!hideDueRange && (
+            <>
+              <Input type="date" label="Due from" value={params.get('from') ?? ''} onChange={(e) => set('from', e.target.value || undefined)} max={params.get('to') ?? undefined} />
+              <Input type="date" label="Due to" value={params.get('to') ?? ''} onChange={(e) => set('to', e.target.value || undefined)} min={params.get('from') ?? undefined} />
+            </>
+          )}
+        </div>
+      </div>
+
+      <div className="flex items-center justify-between gap-2 text-sm">
+        <p className="text-muted" aria-live="polite">
+          {loading && resultCount === undefined ? 'Loading…' : `${resultCount ?? 0} task${resultCount === 1 ? '' : 's'}`}
+          {count > 0 && <span className="text-subtle"> · {count} filter{count > 1 ? 's' : ''} applied</span>}
+        </p>
+        {count > 0 && (
+          <Button variant="ghost" size="sm" onClick={clear} icon={<X className="h-4 w-4" />}>
+            Clear filters
+          </Button>
+        )}
+      </div>
+    </section>
+  )
+}

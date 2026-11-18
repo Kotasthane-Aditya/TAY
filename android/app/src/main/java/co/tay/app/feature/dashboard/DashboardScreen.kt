@@ -1,0 +1,367 @@
+package co.tay.app.feature.dashboard
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.background
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import co.tay.app.core.common.Loadable
+import co.tay.app.core.designsystem.AppDimensions
+import co.tay.app.core.designsystem.ContentWidth
+import co.tay.app.core.designsystem.TayTheme
+import co.tay.app.core.designsystem.adaptiveColumns
+import co.tay.app.core.designsystem.charts.ChartLegend
+import co.tay.app.core.designsystem.charts.ChartPoint
+import co.tay.app.core.designsystem.charts.DonutChart
+import co.tay.app.core.designsystem.charts.LineSeries
+import co.tay.app.core.designsystem.charts.TrendChart
+import co.tay.app.core.designsystem.components.ButtonSize
+import co.tay.app.core.designsystem.components.ButtonVariant
+import co.tay.app.core.designsystem.components.CardHeader
+import co.tay.app.core.designsystem.components.DueLabel
+import co.tay.app.core.designsystem.components.ErrorState
+import co.tay.app.core.designsystem.components.FullScreenLoader
+import co.tay.app.core.designsystem.components.PriorityBadge
+import co.tay.app.core.designsystem.components.PullRefreshBox
+import co.tay.app.core.designsystem.components.ScreenScaffold
+import co.tay.app.core.designsystem.components.Skeleton
+import co.tay.app.core.designsystem.components.StatTile
+import co.tay.app.core.designsystem.components.TayBadge
+import co.tay.app.core.designsystem.components.TayButton
+import co.tay.app.core.designsystem.components.TayCard
+import co.tay.app.core.designsystem.components.TayDivider
+import co.tay.app.core.designsystem.components.TaskFlags
+import co.tay.app.core.designsystem.components.Tone
+import co.tay.app.core.designsystem.isCompactWidth
+import co.tay.app.core.navigation.LocalCurrentUser
+import co.tay.app.core.utilities.Format
+import co.tay.app.data.remote.dto.FollowUpWithTask
+import co.tay.app.data.remote.dto.PersonalDashboardResponse
+import co.tay.app.domain.model.Priority
+import co.tay.app.domain.model.Task
+import co.tay.app.domain.model.TaskStatus
+import co.tay.app.domain.model.User
+import co.tay.app.core.datastore.TaskViewMode
+import co.tay.app.feature.tasks.components.RescheduleDialog
+import co.tay.app.feature.tasks.detail.ExtensionStatusBadge
+import co.tay.app.feature.tasks.list.TaskListRequest
+import co.tay.app.feature.tasks.logic.TaskFilterState
+import com.composables.icons.lucide.AlarmClock
+import com.composables.icons.lucide.ArrowRight
+import com.composables.icons.lucide.CalendarCheck
+import com.composables.icons.lucide.CloudOff
+import com.composables.icons.lucide.Gauge
+import com.composables.icons.lucide.Hourglass
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Mic
+import com.composables.icons.lucide.Plus
+import com.composables.icons.lucide.Sparkles
+import com.composables.icons.lucide.TriangleAlert
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+/** Where the dashboard can send the user. */
+class DashboardNav(
+    val openTask: (String) -> Unit,
+    val openTasks: () -> Unit,
+    val openFollowUps: () -> Unit,
+    val openExtensions: () -> Unit,
+    val openInsights: () -> Unit,
+    val openVoice: () -> Unit,
+    val newTask: () -> Unit,
+)
+
+@Composable
+fun DashboardScreen(nav: DashboardNav, vm: DashboardViewModel = hiltViewModel()) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    DashboardContent(state, LocalCurrentUser.current, vm, nav)
+}
+
+private fun greeting(hour: Int = java.time.LocalTime.now().hour) = if (hour < 12) "Good morning" else if (hour < 17) "Good afternoon" else "Good evening"
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun DashboardContent(state: DashboardUiState, user: User?, actions: DashboardActions, nav: DashboardNav) {
+    val c = TayTheme.colors
+    ScreenScaffold("Dashboard") { padding ->
+        PullRefreshBox(state.refreshing, actions::refresh, Modifier.fillMaxSize().padding(padding)) {
+            ContentWidth {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = AppDimensions.gutter, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Column {
+                        Text(LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy")), style = MaterialTheme.typography.bodySmall, color = c.subtle)
+                        Text("${greeting()}, ${user?.name?.trim()?.split(" ")?.firstOrNull().orEmpty()}", style = MaterialTheme.typography.headlineSmall, color = c.fg)
+                    }
+                    QuickCapture(nav)
+                    when (val content = state.content) {
+                        Loadable.Loading -> { StatSkeletons(); }
+                        is Loadable.Failed -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ErrorState(content.error, onRetry = if (state.online) actions::retry else null)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                                if (!state.online) Icon(Lucide.CloudOff, null, Modifier.size(16.dp), tint = c.muted)
+                                Text("  Your saved tasks are still available — ", style = MaterialTheme.typography.bodySmall, color = c.muted)
+                            }
+                            TayButton("Open your task list", nav.openTasks, Modifier.fillMaxWidth(), variant = ButtonVariant.Secondary)
+                        }
+                        is Loadable.Content -> DashboardData(content.data, state, user, actions, nav)
+                    }
+                }
+            }
+        }
+    }
+    state.rescheduling?.let { f ->
+        RescheduleDialog(
+            title = "Reschedule follow-up", subtitle = f.note, current = f.dueAt, busy = state.rescheduleBusy, error = state.rescheduleError,
+            onConfirm = actions::reschedule, onDismiss = { actions.startReschedule(null) },
+        )
+    }
+}
+
+@Composable
+private fun StatSkeletons() {
+    val cols = adaptiveColumns(2, 4, 4)
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        (0 until 4).chunked(cols).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { row.forEach { Skeleton(Modifier.weight(1f), 80.dp) } } }
+    }
+}
+
+@Composable
+private fun QuickCapture(nav: DashboardNav) {
+    val c = TayTheme.colors
+    TayCard(contentPadding = 12.dp) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(Lucide.Sparkles, null, Modifier.size(20.dp), tint = c.brand)
+                Column(Modifier.weight(1f)) {
+                    Text("Tell me what you need to do", style = MaterialTheme.typography.titleSmall, color = c.fg)
+                    Text("Try “Send the Q3 report to Priya by Friday 5pm and follow up Monday”.", style = MaterialTheme.typography.bodySmall, color = c.subtle)
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TayButton("Speak or type", nav.openVoice, Modifier.weight(1f), leadingIcon = Lucide.Mic)
+                TayButton("New task", nav.newTask, Modifier.weight(1f), variant = ButtonVariant.Secondary, leadingIcon = Lucide.Plus)
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatsGrid(data: PersonalDashboardResponse, actions: DashboardActions, nav: DashboardNav) {
+    val s = data.stats
+    val today = LocalDate.now()
+    val rate = Math.round(s.onTimeRate).toInt()
+    fun open(filters: TaskFilterState, view: TaskViewMode? = null) = actions.openTaskList(TaskListRequest(filters, view), nav.openTasks)
+    val tiles: List<@Composable (Modifier) -> Unit> = listOf(
+        { m -> StatTile("Due today", "${data.today.size}", m.clickable { open(TaskFilterState(statuses = setOf(TaskStatus.Pending, TaskStatus.InProgress), dueFrom = today, dueTo = today)) }, Tone.Brand) },
+        { m -> StatTile("Overdue", "${data.overdue.size}", m.clickable { open(TaskFilterState(statuses = setOf(TaskStatus.Overdue))) }, if (data.overdue.isNotEmpty()) Tone.Danger else Tone.Success) },
+        { m -> StatTile("Follow-ups", "${data.followUps.size}", m.clickable { nav.openFollowUps() }, Tone.Info, caption = "pending") },
+        { m -> StatTile("On-time rate", "$rate%", m.clickable { open(TaskFilterState(statuses = setOf(TaskStatus.Completed))) }, if (rate >= 80) Tone.Success else if (rate >= 60) Tone.Warning else Tone.Danger) },
+    )
+    val cols = adaptiveColumns(2, 4, 4)
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        tiles.chunked(cols).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                row.forEach { t -> t(Modifier.weight(1f)) }
+                repeat(cols - row.size) { Box(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DashboardData(data: PersonalDashboardResponse, state: DashboardUiState, user: User?, actions: DashboardActions, nav: DashboardNav) {
+    val c = TayTheme.colors
+    val today = LocalDate.now()
+    StatsGrid(data, actions, nav)
+    val s = data.stats
+    fun open(filters: TaskFilterState, view: TaskViewMode? = null) = actions.openTaskList(TaskListRequest(filters, view), nav.openTasks)
+
+    val main: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Section("Today", subtitle = data.today.size.takeIf { it > 0 }?.let { "$it task${if (it > 1) "s" else ""} due today" }, action = "View all" to { open(TaskFilterState(dueFrom = today, dueTo = today)) }) {
+                if (data.today.isEmpty()) Empty("Nothing due today. Enjoy the breathing room.") else QuickList(data.today, state, actions, nav)
+            }
+            if (data.overdue.isNotEmpty()) {
+                Section("Overdue", subtitle = "These have slipped past their deadline", titleColor = c.danger, action = "View all" to { open(TaskFilterState(statuses = setOf(TaskStatus.Overdue))) }) {
+                    QuickList(data.overdue, state, actions, nav)
+                }
+            }
+            Section("Upcoming deadlines", subtitle = "Next 7 days", action = "Calendar" to { open(TaskFilterState(), TaskViewMode.Calendar) }) {
+                if (data.upcoming.isEmpty()) Empty("No deadlines in the next week.") else UpcomingByDay(data.upcoming, nav)
+            }
+        }
+    }
+    val side: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Section("Pending follow-ups", action = "All" to nav.openFollowUps) {
+                if (data.followUps.isEmpty()) Empty("No follow-ups pending.") else {
+                    data.followUps.sortedBy { it.dueAt }.take(5).forEachIndexed { i, f ->
+                        if (i > 0) TayDivider()
+                        FollowUpRow(f, busy = state.busyFollowUpId == f.id, actions, nav)
+                    }
+                }
+            }
+            TayCard {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CardHeader("Last 14 days", subtitle = "On-time rate ${Math.round(s.onTimeRate).toInt()}%", action = { TayButton("Insights", nav.openInsights, variant = ButtonVariant.Ghost, size = ButtonSize.Sm) })
+                    val labels = s.trend.map { runCatching { LocalDate.parse(it.date).format(DateTimeFormatter.ofPattern("d MMM")) }.getOrDefault(it.date) }
+                    val doneTotal = s.trend.sumOf { it.completed }
+                    val createdTotal = s.trend.sumOf { it.created }
+                    TrendChart(
+                        labels, listOf(LineSeries("Completed", c.success, s.trend.map { it.completed.toFloat() }), LineSeries("Created", c.brand, s.trend.map { it.created.toFloat() })),
+                        height = 160.dp, description = "Over the last 14 days you completed $doneTotal tasks and created $createdTotal",
+                    )
+                    ChartLegend(listOf("Completed" to c.success, "Created" to c.brand))
+                }
+            }
+            TayCard {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CardHeader("Status mix")
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                        DonutChart(
+                            listOf(ChartPoint("Completed", s.completed.toFloat(), c.success), ChartPoint("Pending", s.pending.toFloat(), c.subtle), ChartPoint("In progress", s.inProgress.toFloat(), c.info), ChartPoint("Overdue", s.overdue.toFloat(), c.danger)),
+                            size = 150.dp, centerValue = "${Math.round(s.onTimeRate).toInt()}%", centerLabel = "on time",
+                            description = "${s.completed} completed, ${s.pending} pending, ${s.inProgress} in progress, ${s.overdue} overdue",
+                        )
+                    }
+                    ChartLegend(listOf("Completed ${s.completed}" to c.success, "Pending ${s.pending}" to c.subtle, "In progress ${s.inProgress}" to c.info, "Overdue ${s.overdue}" to c.danger))
+                }
+            }
+            if (user?.isBusiness == true && user.role == co.tay.app.domain.model.SystemRole.Employee) {
+                Section("My extension requests", action = "All" to nav.openExtensions) {
+                    val ext = state.extensions
+                    when {
+                        ext == null -> Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { Skeleton(Modifier.fillMaxWidth(), 36.dp); Skeleton(Modifier.fillMaxWidth(), 36.dp) }
+                        ext.isEmpty() -> Empty("No requests yet.")
+                        else -> ext.take(3).forEachIndexed { i, e ->
+                            if (i > 0) TayDivider()
+                            Row(Modifier.fillMaxWidth().clickable { nav.openTask(e.task?.id ?: e.taskId) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(e.task?.title.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = c.fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("to ${Format.date(e.requestedDueAt, true)}", style = MaterialTheme.typography.bodySmall, color = c.muted)
+                                }
+                                ExtensionStatusBadge(e.status)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (isCompactWidth) { main(); side() } else {
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(Modifier.weight(2f)) { main() }
+            Column(Modifier.weight(1f)) { side() }
+        }
+    }
+}
+
+@Composable
+private fun Section(
+    title: String,
+    subtitle: String? = null,
+    titleColor: Color = Color.Unspecified,
+    action: Pair<String, () -> Unit>? = null,
+    content: @Composable () -> Unit,
+) {
+    TayCard {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            CardHeader(
+                title, subtitle = subtitle,
+                action = action?.let { (label, onClick) -> { TayButton(label, onClick, variant = ButtonVariant.Ghost, size = ButtonSize.Sm) } },
+            )
+            content()
+        }
+    }
+}
+
+@Composable
+private fun Empty(text: String) = Text(text, Modifier.fillMaxWidth().padding(vertical = 20.dp), style = MaterialTheme.typography.bodyMedium, color = TayTheme.colors.subtle, textAlign = TextAlign.Center)
+
+@Composable
+private fun QuickList(tasks: List<Task>, state: DashboardUiState, actions: DashboardActions, nav: DashboardNav) {
+    val c = TayTheme.colors
+    tasks.forEachIndexed { i, t ->
+        if (i > 0) TayDivider()
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Checkbox(
+                checked = state.busyTaskId == t.id, onCheckedChange = { actions.complete(t) }, enabled = state.busyTaskId == null,
+                modifier = Modifier.semantics { contentDescription = "Mark “${t.title}” complete" }, colors = CheckboxDefaults.colors(checkedColor = c.success),
+            )
+            Column(Modifier.weight(1f).clickable { nav.openTask(t.id) }.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text((t.number?.let { "$it  " } ?: "") + t.title, style = MaterialTheme.typography.bodyMedium, color = c.fg, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { DueLabel(t.dueAt, t.status); TaskFlags(t) }
+            }
+            Box(Modifier.padding(top = 12.dp)) { PriorityBadge(t.priority) }
+        }
+    }
+}
+
+@Composable
+private fun UpcomingByDay(tasks: List<Task>, nav: DashboardNav) {
+    val c = TayTheme.colors
+    val zone = ZoneId.systemDefault()
+    val groups = tasks.filter { it.dueAt != null }.groupBy { Format.parse(it.dueAt)!!.withZoneSameInstant(zone).toLocalDate() }.toSortedMap()
+    groups.entries.forEachIndexed { gi, (day, list) ->
+        if (gi > 0) TayDivider()
+        Column(Modifier.padding(vertical = 4.dp)) {
+            Text("${Format.date(list.first().dueAt)} · ${day.format(DateTimeFormatter.ofPattern("d MMM"))}".uppercase(), style = MaterialTheme.typography.labelSmall, color = c.subtle)
+            list.sortedBy { it.dueAt }.forEach { t ->
+                Row(Modifier.fillMaxWidth().clickable { nav.openTask(t.id) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(when (t.priority) { Priority.High -> c.danger; Priority.Medium -> c.warning; Priority.Low -> c.info }).semantics { contentDescription = "${t.priority.label} priority" })
+                    Text(t.title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = c.fg, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(Format.parse(t.dueAt)!!.format(DateTimeFormatter.ofPattern("h:mm a")), style = MaterialTheme.typography.bodySmall, color = c.muted)
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FollowUpRow(f: FollowUpWithTask, busy: Boolean, actions: DashboardActions, nav: DashboardNav) {
+    val c = TayTheme.colors
+    val overdue = Format.parse(f.dueAt)?.toInstant()?.isBefore(java.time.Instant.now()) == true
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(f.note, style = MaterialTheme.typography.bodyMedium, color = c.fg)
+        Text(f.taskTitle, Modifier.clickable { nav.openTask(f.taskId) }, style = MaterialTheme.typography.bodySmall, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Icon(Lucide.AlarmClock, null, Modifier.size(14.dp), tint = if (overdue) c.danger else c.muted)
+            Text(Format.date(f.dueAt, true), style = MaterialTheme.typography.bodySmall, color = if (overdue) c.danger else c.muted)
+            if (f.aiGenerated) TayBadge("AI", tone = Tone.Brand)
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            TayButton("Done", { actions.markFollowUpDone(f) }, variant = ButtonVariant.Ghost, size = ButtonSize.Sm, loading = busy)
+            TayButton("Reschedule", { actions.startReschedule(f) }, variant = ButtonVariant.Ghost, size = ButtonSize.Sm)
+        }
+    }
+}

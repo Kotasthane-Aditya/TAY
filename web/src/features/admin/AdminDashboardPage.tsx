@@ -1,0 +1,375 @@
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useNavigate } from 'react-router'
+import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { AlarmClock, AlertTriangle, ArrowRight, BarChart3, CheckCircle2, Clock, FileSpreadsheet, Hourglass, ListChecks, PlayCircle, Repeat2, ShieldAlert, UserPlus } from 'lucide-react'
+import type { AdminDashboardResponse } from '@/api/contracts'
+import { dashboardApi } from '@/api/services'
+import { Badge, Button, Card, CardHeader, EmptyState, ErrorState, PageHeader, Skeleton, StatCard } from '@/components/ui/primitives'
+import { useAsync } from '@/hooks/useAsync'
+import { cn, PRIORITY_LABEL } from '@/lib/format'
+import { useAuthStore, usePermission } from '@/store/authStore'
+import { useLookupStore } from '@/store/lookupStore'
+import { useTaskStore } from '@/store/taskStore'
+import { CelebrationsWidget } from './components/CelebrationsWidget'
+import { AssignModal } from './components/PeoplePicker'
+import { axisTick, ChartCard, cursorFill, gridStroke, Legend, PRIORITY_COLOR, tooltipItemStyle, tooltipLabelStyle, tooltipStyle } from './shared'
+
+type Alert = AdminDashboardResponse['alerts'][number]
+type AlertFilter = 'all' | Alert['kind']
+
+export default function AdminDashboardPage() {
+  const revision = useTaskStore((s) => s.revision)
+  const { data, error, loading, reload } = useAsync(() => dashboardApi.admin(), [revision])
+  const loadLookups = useLookupStore((s) => s.load)
+  const navigate = useNavigate()
+  const canAssign = usePermission('task.assign')
+  const canBulk = usePermission('task.bulk')
+  const canReports = usePermission('report.view')
+  const canExt = usePermission('extension.approve')
+  const isBusiness = useAuthStore((s) => s.user?.accountType === 'business')
+  const canCelebrate = usePermission(['employee.manage', 'task.view_all']) && isBusiness
+
+  useEffect(() => {
+    void loadLookups()
+  }, [loadLookups])
+
+  return (
+    <div>
+      <PageHeader
+        title="Admin dashboard"
+        subtitle="Organisation-wide task health, workload and alerts"
+        actions={
+          <>
+            {canAssign && (
+              <Button icon={<UserPlus className="h-4 w-4" />} onClick={() => navigate('/admin/tasks/assign')}>
+                Assign task
+              </Button>
+            )}
+            {canBulk && (
+              <Button variant="secondary" icon={<FileSpreadsheet className="h-4 w-4" />} onClick={() => navigate('/admin/tasks/bulk')}>
+                Bulk upload
+              </Button>
+            )}
+            {canReports && (
+              <Button variant="secondary" icon={<BarChart3 className="h-4 w-4" />} onClick={() => navigate('/admin/reports')}>
+                Reports
+              </Button>
+            )}
+          </>
+        }
+      />
+      {error && !data ? (
+        <ErrorState error={error} onRetry={reload} />
+      ) : !data ? (
+        <DashboardSkeleton />
+      ) : (
+        <div className={cn('flex flex-col gap-6', loading && 'opacity-80')}>
+          <Totals data={data} onOpen={(status) => navigate(status ? `/admin/tasks?status=${status}` : '/admin/tasks')} />
+
+          <div className="grid gap-4 md:grid-cols-3">
+            <Callout
+              icon={<Hourglass className="h-5 w-5" />}
+              tone="warning"
+              title="Pending extension requests"
+              value={data.pendingExtensions}
+              body={data.pendingExtensions ? 'Employees are waiting for a decision on new deadlines.' : 'No requests waiting.'}
+              link={canExt ? { to: '/admin/extensions', label: 'Review requests' } : undefined}
+            />
+            <Card className="p-4">
+              <div className="flex items-center gap-2 text-sm font-semibold text-fg">
+                <AlarmClock className="h-4 w-4 text-info" aria-hidden /> Follow-ups
+              </div>
+              <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
+                <Mini label="Pending" value={data.followUps.pending} className="text-warning" />
+                <Mini label="Done" value={data.followUps.done} className="text-success" />
+                <Mini label="Rescheduled" value={data.followUps.rescheduled} className="text-info" />
+              </dl>
+            </Card>
+            <Card className="p-4">
+              <div className="flex items-center gap-2 text-sm font-semibold text-fg">
+                <Repeat2 className="h-4 w-4 text-brand" aria-hidden /> Carry-forward
+              </div>
+              <dl className="mt-3 grid grid-cols-2 gap-2 text-center">
+                <Mini label="Tasks carried" value={data.carryForward.tasks} />
+                <Mini label="Aging (over threshold)" value={data.carryForward.aging} className={data.carryForward.aging ? 'text-danger' : undefined} />
+              </dl>
+            </Card>
+          </div>
+
+          {canCelebrate && <CelebrationsWidget />}
+
+          <div className="grid gap-4 lg:grid-cols-3">
+            <CategoryChart data={data} className="lg:col-span-2" />
+            <PriorityDonut data={data} />
+          </div>
+
+          <Workload data={data} />
+          <Alerts alerts={data.alerts} canAssign={canAssign} />
+        </div>
+      )}
+    </div>
+  )
+}
+
+function Totals({ data, onOpen }: { data: AdminDashboardResponse; onOpen: (status?: string) => void }) {
+  const t = data.totals
+  return (
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+      <StatCard label="Total" value={t.total} icon={<ListChecks className="h-5 w-5" />} tone="brand" onClick={() => onOpen()} />
+      <StatCard label="Pending" value={t.pending} icon={<Clock className="h-5 w-5" />} tone="neutral" onClick={() => onOpen('pending')} />
+      <StatCard label="In progress" value={t.inProgress} icon={<PlayCircle className="h-5 w-5" />} tone="info" onClick={() => onOpen('in_progress')} />
+      <StatCard label="Completed" value={t.completed} icon={<CheckCircle2 className="h-5 w-5" />} tone="success" onClick={() => onOpen('completed')} />
+      <StatCard label="Overdue" value={t.overdue} icon={<AlertTriangle className="h-5 w-5" />} tone="danger" onClick={() => onOpen('overdue')} />
+      <StatCard label="Escalated" value={t.escalated} icon={<ShieldAlert className="h-5 w-5" />} tone="warning" />
+    </div>
+  )
+}
+
+function Mini({ label, value, className }: { label: string; value: number; className?: string }) {
+  return (
+    <div className="rounded-lg bg-surface-2 px-2 py-2">
+      <dd className={cn('text-xl font-semibold text-fg tabular-nums', className)}>{value}</dd>
+      <dt className="text-[11px] text-subtle">{label}</dt>
+    </div>
+  )
+}
+
+function Callout({ icon, title, value, body, link, tone }: { icon: React.ReactNode; title: string; value: number; body: string; link?: { to: string; label: string }; tone: 'warning' | 'info' }) {
+  return (
+    <Card className={cn('flex flex-col gap-2 p-4', value > 0 && (tone === 'warning' ? 'border-warning/40' : 'border-info/40'))}>
+      <div className="flex items-center gap-3">
+        <span className={cn('rounded-xl p-2', tone === 'warning' ? 'bg-warning-soft text-warning' : 'bg-info-soft text-info')}>{icon}</span>
+        <div>
+          <p className="text-sm font-semibold text-fg">{title}</p>
+          <p className="text-2xl font-semibold text-fg tabular-nums">{value}</p>
+        </div>
+      </div>
+      <p className="text-xs text-muted">{body}</p>
+      {link && (
+        <Link to={link.to} className="mt-auto inline-flex items-center gap-1 text-sm font-medium text-brand-strong hover:underline">
+          {link.label} <ArrowRight className="h-4 w-4" aria-hidden />
+        </Link>
+      )}
+    </Card>
+  )
+}
+
+function CategoryChart({ data, className }: { data: AdminDashboardResponse; className?: string }) {
+  const rows = data.byCategory.filter((c) => c.count > 0 || c.overdue > 0)
+  const top = [...rows].sort((a, b) => b.count - a.count)[0]
+  const summary = rows.length
+    ? `Tasks per category. ${rows.map((r) => `${r.name}: ${r.count} tasks, ${r.overdue} overdue`).join('; ')}.${top ? ` Busiest: ${top.name}.` : ''}`
+    : 'No categorised tasks yet.'
+  return (
+    <ChartCard title="Tasks by category" subtitle="Total tasks with overdue overlay" summary={summary} className={className}>
+      {rows.length === 0 ? (
+        <EmptyState title="No categorised tasks" />
+      ) : (
+        <>
+          <ResponsiveContainer width="100%" height={260}>
+            <BarChart data={rows} margin={{ top: 8, right: 8, left: -16, bottom: 0 }} barGap={-28}>
+              <CartesianGrid vertical={false} stroke={gridStroke} />
+              <XAxis dataKey="name" tick={axisTick} tickLine={false} axisLine={{ stroke: gridStroke }} interval={0} tickFormatter={(v: string) => (v.length > 12 ? v.slice(0, 11) + '…' : v)} />
+              <YAxis allowDecimals={false} tick={axisTick} tickLine={false} axisLine={false} />
+              <Tooltip contentStyle={tooltipStyle} labelStyle={tooltipLabelStyle} itemStyle={tooltipItemStyle} cursor={cursorFill} />
+              <Bar dataKey="count" name="Total" barSize={28} radius={[4, 4, 0, 0]}>
+                {rows.map((r) => (
+                  <Cell key={r.categoryId} fill={r.color} fillOpacity={0.85} />
+                ))}
+              </Bar>
+              <Bar dataKey="overdue" name="Overdue" barSize={28} fill="var(--danger)" fillOpacity={0.9} radius={[4, 4, 0, 0]} />
+            </BarChart>
+          </ResponsiveContainer>
+          <Legend items={[{ label: 'Total (category colour)', color: 'var(--subtle)' }, { label: 'Overdue', color: 'var(--danger)' }]} />
+        </>
+      )}
+    </ChartCard>
+  )
+}
+
+function PriorityDonut({ data }: { data: AdminDashboardResponse }) {
+  const rows = data.byPriority.map((p) => ({ ...p, name: PRIORITY_LABEL[p.priority] }))
+  const total = rows.reduce((a, b) => a + b.count, 0)
+  const summary = `${total} open tasks by priority: ${rows.map((r) => `${r.name} ${r.count}`).join(', ')}.`
+  return (
+    <ChartCard title="Open tasks by priority" summary={summary}>
+      {total === 0 ? (
+        <EmptyState title="No open tasks" />
+      ) : (
+        <>
+          <div className="relative">
+            <ResponsiveContainer width="100%" height={220}>
+              <PieChart>
+                <Pie data={rows} dataKey="count" nameKey="name" innerRadius={60} outerRadius={90} paddingAngle={2} stroke="var(--surface)">
+                  {rows.map((r) => (
+                    <Cell key={r.priority} fill={PRIORITY_COLOR[r.priority]} />
+                  ))}
+                </Pie>
+                <Tooltip contentStyle={tooltipStyle} labelStyle={tooltipLabelStyle} itemStyle={tooltipItemStyle} />
+              </PieChart>
+            </ResponsiveContainer>
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+              <span className="text-2xl font-semibold text-fg tabular-nums">{total}</span>
+              <span className="text-xs text-subtle">open</span>
+            </div>
+          </div>
+          <Legend items={rows.map((r) => ({ label: `${r.name} · ${r.count}`, color: PRIORITY_COLOR[r.priority] }))} />
+        </>
+      )}
+    </ChartCard>
+  )
+}
+
+function Workload({ data }: { data: AdminDashboardResponse }) {
+  const rows = [...data.workload].sort((a, b) => b.open + b.overdue - (a.open + a.overdue))
+  const max = Math.max(1, ...rows.map((r) => r.open + r.overdue))
+  const busiest = rows[0]
+  const summary = rows.length ? `Workload across ${rows.length} active people. Busiest: ${busiest.name} with ${busiest.open} open and ${busiest.overdue} overdue.` : 'No active employees.'
+  return (
+    <div className="grid gap-4 xl:grid-cols-5">
+      <ChartCard title="Employee workload" subtitle="Open, overdue and completed tasks" summary={summary} className="xl:col-span-2">
+        <ResponsiveContainer width="100%" height={Math.max(200, rows.length * 36 + 40)}>
+          <BarChart data={rows} layout="vertical" margin={{ top: 0, right: 8, left: 0, bottom: 0 }}>
+            <CartesianGrid horizontal={false} stroke={gridStroke} />
+            <XAxis type="number" allowDecimals={false} tick={axisTick} tickLine={false} axisLine={false} />
+            <YAxis type="category" dataKey="name" width={100} tick={axisTick} tickLine={false} axisLine={false} />
+            <Tooltip contentStyle={tooltipStyle} labelStyle={tooltipLabelStyle} itemStyle={tooltipItemStyle} cursor={cursorFill} />
+            <Bar dataKey="open" name="Open" stackId="w" fill="var(--brand)" />
+            <Bar dataKey="overdue" name="Overdue" stackId="w" fill="var(--danger)" />
+            <Bar dataKey="completed" name="Completed" stackId="w" fill="var(--success)" radius={[0, 4, 4, 0]} />
+          </BarChart>
+        </ResponsiveContainer>
+        <Legend items={[{ label: 'Open', color: 'var(--brand)' }, { label: 'Overdue', color: 'var(--danger)' }, { label: 'Completed', color: 'var(--success)' }]} />
+      </ChartCard>
+      <Card className="xl:col-span-3">
+        <CardHeader title="Workload by person" subtitle="Sorted by current load" />
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[560px] text-sm">
+            <thead className="text-left text-xs text-subtle uppercase">
+              <tr className="border-b border-border">
+                <th className="px-4 py-2 font-medium">Employee</th>
+                <th className="px-3 py-2 text-right font-medium">Open</th>
+                <th className="px-3 py-2 text-right font-medium">Overdue</th>
+                <th className="px-3 py-2 text-right font-medium">Completed</th>
+                <th className="px-3 py-2 text-right font-medium">On-time</th>
+                <th className="px-4 py-2 font-medium">Load</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => {
+                const load = r.open + r.overdue
+                return (
+                  <tr key={r.userId} className="border-b border-border last:border-0">
+                    <td className="px-4 py-2.5 font-medium text-fg">{r.name}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums">{r.open}</td>
+                    <td className={cn('px-3 py-2.5 text-right tabular-nums', r.overdue ? 'text-danger' : 'text-muted')}>{r.overdue}</td>
+                    <td className="px-3 py-2.5 text-right text-muted tabular-nums">{r.completed}</td>
+                    <td className={cn('px-3 py-2.5 text-right tabular-nums', r.onTimeRate >= 80 ? 'text-success' : r.onTimeRate >= 50 ? 'text-warning' : 'text-danger')}>{r.onTimeRate}%</td>
+                    <td className="px-4 py-2.5">
+                      <div className="h-2 w-full min-w-24 overflow-hidden rounded-full bg-surface-2" role="meter" aria-valuemin={0} aria-valuemax={max} aria-valuenow={load} aria-label={`${r.name} workload`}>
+                        <div className="flex h-full" style={{ width: `${(load / max) * 100}%` }}>
+                          <div className="h-full bg-brand" style={{ flex: r.open }} />
+                          <div className="h-full bg-danger" style={{ flex: r.overdue }} />
+                        </div>
+                      </div>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+    </div>
+  )
+}
+
+const KIND: Record<Alert['kind'], { label: string; tone: 'danger' | 'warning' | 'info' }> = {
+  overdue: { label: 'Overdue', tone: 'danger' },
+  aging: { label: 'Aging', tone: 'warning' },
+  escalated: { label: 'Escalated', tone: 'info' },
+}
+
+function Alerts({ alerts, canAssign }: { alerts: Alert[]; canAssign: boolean }) {
+  const [filter, setFilter] = useState<AlertFilter>('all')
+  const [action, setAction] = useState<{ alert: Alert; mode: 'reassign' | 'escalate' }>()
+  const counts = useMemo(() => ({ all: alerts.length, overdue: alerts.filter((a) => a.kind === 'overdue').length, aging: alerts.filter((a) => a.kind === 'aging').length, escalated: alerts.filter((a) => a.kind === 'escalated').length }), [alerts])
+  const list = filter === 'all' ? alerts : alerts.filter((a) => a.kind === filter)
+
+  return (
+    <Card>
+      <CardHeader title="Alerts" subtitle="Tasks that need attention" />
+      <div className="flex flex-wrap gap-2 border-b border-border px-5 py-3" role="group" aria-label="Filter alerts">
+        {(['all', 'overdue', 'aging', 'escalated'] as AlertFilter[]).map((f) => (
+          <button
+            key={f}
+            aria-pressed={filter === f}
+            onClick={() => setFilter(f)}
+            className={cn('rounded-full border px-3 py-1 text-xs font-medium transition-colors', filter === f ? 'border-brand bg-brand-soft text-brand-strong' : 'border-border text-muted hover:text-fg')}
+          >
+            {f === 'all' ? 'All' : KIND[f].label} <span className="tabular-nums">({counts[f]})</span>
+          </button>
+        ))}
+      </div>
+      {list.length === 0 ? (
+        <EmptyState icon={<CheckCircle2 className="h-5 w-5" />} title="Nothing needs attention" body="No tasks match this filter." />
+      ) : (
+        <ul className="divide-y divide-border">
+          {list.map((a) => (
+            <li key={`${a.kind}-${a.taskId}`} className="flex flex-col gap-3 px-5 py-3 sm:flex-row sm:items-center">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge tone={KIND[a.kind].tone}>{KIND[a.kind].label}</Badge>
+                  <Link to={`/app/tasks/${a.taskId}`} className="min-w-0 truncate text-sm font-medium text-fg hover:text-brand-strong hover:underline">
+                    {a.number && <span className="mr-1.5 text-subtle">{a.number}</span>}
+                    {a.title}
+                  </Link>
+                </div>
+                <p className="mt-0.5 text-xs text-muted">
+                  {a.detail}
+                  {a.assigneeNames.length > 0 && <> · {a.assigneeNames.join(', ')}</>}
+                </p>
+              </div>
+              {canAssign && (
+                <div className="flex shrink-0 gap-2">
+                  <Button size="sm" variant="secondary" onClick={() => setAction({ alert: a, mode: 'reassign' })}>
+                    Reassign
+                  </Button>
+                  {a.kind !== 'escalated' && (
+                    <Button size="sm" variant="outline" onClick={() => setAction({ alert: a, mode: 'escalate' })}>
+                      Escalate
+                    </Button>
+                  )}
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <AssignModal
+        open={!!action}
+        onClose={() => setAction(undefined)}
+        taskIds={action ? [action.alert.taskId] : []}
+        mode={action?.mode ?? 'reassign'}
+        subject={action ? `${action.alert.number ? action.alert.number + ' · ' : ''}${action.alert.title}` : undefined}
+      />
+    </Card>
+  )
+}
+
+function DashboardSkeleton() {
+  return (
+    <div className="flex flex-col gap-6" aria-busy>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+        {Array.from({ length: 6 }, (_, i) => (
+          <Skeleton key={i} className="h-20" />
+        ))}
+      </div>
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Skeleton className="h-72 lg:col-span-2" />
+        <Skeleton className="h-72" />
+      </div>
+      <Skeleton className="h-64" />
+    </div>
+  )
+}

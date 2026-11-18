@@ -1,0 +1,535 @@
+package co.tay.app.feature.settings
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import co.tay.app.BuildConfig
+import co.tay.app.core.designsystem.AppDimensions
+import co.tay.app.core.designsystem.AppShapes
+import co.tay.app.core.designsystem.ContentWidth
+import co.tay.app.core.designsystem.TayTheme
+import co.tay.app.core.designsystem.ThemePref
+import co.tay.app.core.designsystem.components.Avatar
+import co.tay.app.core.designsystem.components.ButtonSize
+import co.tay.app.core.designsystem.components.ButtonVariant
+import co.tay.app.core.designsystem.components.CardHeader
+import co.tay.app.core.designsystem.components.ChoiceChips
+import co.tay.app.core.designsystem.components.ConfirmDialog
+import co.tay.app.core.designsystem.components.DateField
+import co.tay.app.core.designsystem.components.EmptyState
+import co.tay.app.core.designsystem.components.ErrorState
+import co.tay.app.core.designsystem.components.InfoBanner
+import co.tay.app.core.designsystem.components.InlineLoader
+import co.tay.app.core.designsystem.components.Option
+import co.tay.app.core.designsystem.components.ScreenScaffold
+import co.tay.app.core.designsystem.components.TayBadge
+import co.tay.app.core.designsystem.components.TayButton
+import co.tay.app.core.designsystem.components.TayCard
+import co.tay.app.core.designsystem.components.TayDialog
+import co.tay.app.core.designsystem.components.TayDivider
+import co.tay.app.core.designsystem.components.TayDropdown
+import co.tay.app.core.designsystem.components.TayIconButton
+import co.tay.app.core.designsystem.components.TayPickerField
+import co.tay.app.core.designsystem.components.TayTextField
+import co.tay.app.core.designsystem.components.TaySwitchRow
+import co.tay.app.core.designsystem.components.Tone
+import co.tay.app.core.designsystem.parseHexColor
+import co.tay.app.core.utilities.Format
+import co.tay.app.domain.model.CategoryType
+import co.tay.app.domain.model.Perm
+import co.tay.app.domain.model.SystemRole
+import co.tay.app.feature.capture.VoiceLanguages
+import com.composables.icons.lucide.Calendar
+import com.composables.icons.lucide.CalendarDays
+import com.composables.icons.lucide.Check
+import com.composables.icons.lucide.ExternalLink
+import com.composables.icons.lucide.FileText
+import com.composables.icons.lucide.FolderTree
+import com.composables.icons.lucide.Info
+import com.composables.icons.lucide.LifeBuoy
+import com.composables.icons.lucide.Link
+import com.composables.icons.lucide.LogOut
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Monitor
+import com.composables.icons.lucide.Moon
+import com.composables.icons.lucide.Pencil
+import com.composables.icons.lucide.Plus
+import com.composables.icons.lucide.Save
+import com.composables.icons.lucide.ShieldCheck
+import com.composables.icons.lucide.Sun
+import com.composables.icons.lucide.Trash2
+import com.composables.icons.lucide.WifiOff
+import com.composables.icons.lucide.FlaskConical
+
+enum class SettingsTab(val label: String) {
+    Profile("Profile"), Preferences("Preferences"), Notifications("Notifications"), Categories("Categories"), Integrations("Integrations"),
+    Account("Account"), About("About"), Developer("Developer tools"),
+}
+
+/** The developer tab is for non-production builds only (the web shows it only against the mock API). */
+val showDeveloperTools: Boolean get() = BuildConfig.DEBUG || BuildConfig.ENV_NAME != "prod"
+
+@Composable
+fun SettingsScreen(onOpenHelp: (String) -> Unit, onManageOrgCategories: () -> Unit, vm: SettingsViewModel = hiltViewModel()) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    var tabName by rememberSaveable { mutableStateOf(SettingsTab.Profile.name) }
+    val tabs = SettingsTab.entries.filter { it != SettingsTab.Developer || showDeveloperTools }
+    val tab = tabs.firstOrNull { it.name == tabName } ?: SettingsTab.Profile
+    LaunchedEffect(tab) { if (tab == SettingsTab.Categories) vm.loadCategories() }
+
+    ScreenScaffold("Settings") { padding ->
+        ContentWidth(maxWidth = AppDimensions.FormMaxWidth + 160.dp) {
+            Column(Modifier.fillMaxWidth().padding(padding).padding(horizontal = AppDimensions.gutter), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                ChoiceChips(
+                    options = tabs.map { Option(it, it.label) }, selected = setOf(tab), onToggle = { tabName = it.name }, scrollable = true,
+                    modifier = Modifier.semantics { contentDescription = "Settings sections" },
+                )
+                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    val user = state.user
+                    if (user == null) InlineLoader()
+                    else when (tab) {
+                        SettingsTab.Profile -> ProfileTab(state, vm)
+                        SettingsTab.Preferences -> PreferencesTab(state, vm)
+                        SettingsTab.Notifications -> NotificationsTab(state, vm)
+                        SettingsTab.Categories -> CategoriesTab(state, vm, onManageOrgCategories)
+                        SettingsTab.Integrations -> IntegrationsTab()
+                        SettingsTab.Account -> AccountTab(state, vm)
+                        SettingsTab.About -> AboutTab(onOpenHelp)
+                        SettingsTab.Developer -> DeveloperTab(state, vm)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsCard(title: String, subtitle: String? = null, footer: (@Composable () -> Unit)? = null, content: @Composable () -> Unit) {
+    TayCard(contentPadding = 0.dp) {
+        Column {
+            CardHeader(title, Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp), subtitle = subtitle)
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) { content() }
+            if (footer != null) { TayDivider(); Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { footer() } }
+        }
+    }
+}
+
+private fun roleLabel(r: SystemRole) = when (r) { SystemRole.Admin -> "Administrator"; SystemRole.Manager -> "Manager"; SystemRole.Employee -> "Employee"; SystemRole.Individual -> "Individual" }
+
+// ---------------------------------------------------------------- profile
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ProfileTab(state: SettingsUiState, vm: SettingsViewModel) {
+    val user = state.user ?: return
+    val c = TayTheme.colors
+    SettingsCard(
+        "Profile", "How you appear to teammates and in assignments.",
+        footer = {
+            state.profileError?.let { InfoBanner(it, tone = Tone.Danger) }
+            TayButton("Save changes", vm::saveProfile, Modifier.fillMaxWidth(), loading = state.savingProfile, enabled = state.profileDirty, leadingIcon = Lucide.Save)
+        },
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Avatar(user.name, user.avatarColor, size = 56.dp)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(user.name, style = MaterialTheme.typography.titleSmall, color = c.fg, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TayBadge(roleLabel(user.role), tone = Tone.Brand)
+                    TayBadge(if (user.isBusiness) "Business account" else "Individual account")
+                    state.org?.let { TayBadge(it.name, tone = Tone.Info) }
+                    user.designationName?.let { TayBadge(it) }
+                }
+            }
+        }
+        TayTextField(state.profile.name, { v -> vm.editProfile { it.copy(name = v) } }, label = "Full name", required = true, error = state.profileErrors["name"], maxLength = 160)
+        TayTextField(
+            state.profile.phone, { v -> vm.editProfile { it.copy(phone = v) } }, label = "Phone", keyboardType = KeyboardType.Phone,
+            error = state.profileErrors["phone"], hint = "Used for SMS notifications.", maxLength = 40,
+        )
+        TayTextField(user.email, {}, label = "Email", enabled = false, hint = "Contact support to change your sign-in email.")
+        TayTextField(state.org?.name ?: "-", {}, label = "Organisation", enabled = false, hint = if (state.org != null) "Managed by your administrator." else "Individual accounts have no organisation.")
+        if (user.isBusiness) TayTextField(user.designationName ?: "Not assigned", {}, label = "Post", enabled = false, hint = "Your position in the organisation hierarchy. Ask your administrator to change it.")
+        DateField(
+            state.profile.dateOfBirth, { d -> vm.editProfile { it.copy(dateOfBirth = d) } }, label = "Date of birth", maxDate = java.time.LocalDate.now(),
+            error = state.profileErrors["dateOfBirth"], hint = if (user.isBusiness) "Optional. Only the day and month are shown to colleagues." else "Optional.",
+        )
+        Text(
+            "Member since ${Format.date(user.createdAt)}" + (user.joinedOn?.let { j -> state.org?.let { " · Joined ${it.name} on ${Format.date(j)}" } }.orEmpty()),
+            style = MaterialTheme.typography.bodySmall, color = c.subtle,
+        )
+    }
+}
+
+// ---------------------------------------------------------------- preferences & appearance
+
+@Composable
+private fun PreferencesTab(state: SettingsUiState, vm: SettingsViewModel) {
+    val c = TayTheme.colors
+    val user = state.user ?: return
+    val zones = remember(user.timezone) { TimeZones.options(user.timezone) }
+    SettingsCard(
+        "Language & region", "Language is the default for voice input. Relative dates like “tomorrow” resolve in your time zone.",
+        footer = {
+            state.prefsError?.let { InfoBanner(it, tone = Tone.Danger) }
+            TayButton("Save preferences", vm::savePreferences, Modifier.fillMaxWidth(), loading = state.savingPrefs, enabled = state.prefsDirty, leadingIcon = Lucide.Save)
+        },
+    ) {
+        TayDropdown(VoiceLanguages.all.map { Option(it.code, it.label) }, state.language.takeIf { l -> VoiceLanguages.all.any { it.code == l } }, vm::setLanguage, label = "Voice input language", placeholder = state.language)
+        TayPickerField(
+            options = (zones + state.timezone).distinct().map { Option(it, it.replace('_', ' ')) }, selected = setOf(state.timezone),
+            onChange = { s -> s.firstOrNull()?.let(vm::setTimezone) }, label = "Time zone", multi = false, sheetTitle = "Time zone",
+        )
+    }
+    SettingsCard("Appearance", "Applies immediately on this device.") {
+        Text("Theme", style = MaterialTheme.typography.labelLarge, color = c.fg)
+        ThemeChoice(state.prefs.theme, vm::setTheme)
+        Text("“System” follows your device's light or dark setting.", style = MaterialTheme.typography.bodySmall, color = c.subtle)
+        val org = state.org
+        if (user.isBusiness && org != null) {
+            TayDivider()
+            TaySwitchRow(
+                state.prefs.useOrgBranding, vm::setUseOrgBranding, "Use organisation branding",
+                description = "Applies ${org.name}'s colour across the app. Turn off to keep the tay colours.",
+            )
+            BrandingPreview(org.branding.appName.ifBlank { org.name }, org.branding.primaryColor, state.prefs.useOrgBranding)
+        }
+    }
+}
+
+@Composable
+private fun ThemeChoice(value: ThemePref, onChange: (ThemePref) -> Unit) {
+    val c = TayTheme.colors
+    Row(Modifier.fillMaxWidth().semantics { contentDescription = "Theme" }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(ThemePref.Light to Lucide.Sun, ThemePref.Dark to Lucide.Moon, ThemePref.System to Lucide.Monitor).forEach { (t, icon) ->
+            val on = t == value
+            Column(
+                Modifier.weight(1f).heightIn(min = 64.dp).clip(AppShapes.control).background(if (on) c.brandSoftOpaque else c.surface2)
+                    .selectable(on, role = Role.RadioButton) { onChange(t) }.padding(8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+            ) {
+                Icon(icon, null, Modifier.size(20.dp), tint = if (on) c.brandStrong else c.muted)
+                Text(t.name, style = MaterialTheme.typography.labelMedium, color = if (on) c.brandStrong else c.muted)
+            }
+        }
+    }
+}
+
+@Composable
+private fun BrandingPreview(name: String, hex: String, applied: Boolean) {
+    val c = TayTheme.colors
+    val brand = parseHexColor(hex)
+    Column(Modifier.fillMaxWidth().clip(AppShapes.control).background(c.surface2).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(28.dp).clip(CircleShape).background(brand))
+            Column(Modifier.weight(1f)) {
+                Text(name, style = MaterialTheme.typography.labelLarge, color = c.fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("Brand colour ${hex.uppercase()}", style = MaterialTheme.typography.bodySmall, color = c.subtle)
+            }
+            TayBadge(if (applied) "In use" else "Not in use", tone = if (applied) Tone.Success else Tone.Neutral)
+        }
+        Box(Modifier.clip(AppShapes.control).background(brand).padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Text("Preview button", style = MaterialTheme.typography.labelLarge, color = co.tay.app.core.designsystem.contrastOn(brand))
+        }
+    }
+}
+
+// ---------------------------------------------------------------- notifications
+
+@Composable
+private fun NotificationsTab(state: SettingsUiState, vm: SettingsViewModel) {
+    val user = state.user ?: return
+    SettingsCard("Notifications", "Choose how we reach you. Your organisation may also set rules for escalations.") {
+        NotificationKey.entries.forEachIndexed { i, k ->
+            if (i > 0) TayDivider()
+            TaySwitchRow(
+                k.get(state.notif), { v -> vm.toggleNotification(k, v) }, k.label,
+                description = if (k == NotificationKey.Sms && user.phone.isNullOrBlank()) "${k.description} Add one under Profile." else k.description,
+                enabled = state.notifSaving == null,
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------- categories
+
+@Composable
+private fun CategoriesTab(state: SettingsUiState, vm: SettingsViewModel, onManageOrg: () -> Unit) {
+    val user = state.user ?: return
+    val c = TayTheme.colors
+    val cs = state.categories
+    val business = user.isBusiness
+    val canManage = !business
+    if (business) {
+        TayCard {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Icon(Lucide.FolderTree, null, Modifier.size(20.dp), tint = c.info)
+                    Text(
+                        "Categories for your organisation are shared by everyone and managed by administrators. " +
+                            if (user.can(Perm.CATEGORY_MANAGE)) "Manage prefixes, numbering and colours in the admin portal." else "Ask an administrator if you need a new category.",
+                        style = MaterialTheme.typography.bodyMedium, color = c.muted,
+                    )
+                }
+                if (user.can(Perm.CATEGORY_MANAGE)) TayButton("Manage categories", onManageOrg, variant = ButtonVariant.Secondary)
+            }
+        }
+    }
+    TayCard(contentPadding = 0.dp) {
+        Column {
+            CardHeader(
+                if (business) "Organisation categories" else "My categories",
+                Modifier.padding(16.dp),
+                subtitle = if (business) "Read-only" else "Each category numbers its tasks with its own prefix, e.g. WORK-0007.",
+                action = if (canManage) ({ TayButton("New category", vm::newCategory, size = ButtonSize.Sm, leadingIcon = Lucide.Plus) }) else null,
+            )
+            when {
+                cs.loading -> InlineLoader()
+                cs.error != null -> ErrorState(cs.error, onRetry = vm::loadCategories)
+                cs.items.isEmpty() -> EmptyState("No categories yet", icon = Lucide.FolderTree, body = "Categories group related tasks and give them readable numbers.")
+                else -> cs.items.forEachIndexed { i, cat ->
+                    if (i > 0) TayDivider()
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(12.dp).clip(CircleShape).background(parseHexColor(cat.color)))
+                        Column(Modifier.weight(1f)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(cat.name, style = MaterialTheme.typography.labelLarge, color = if (cat.active) c.fg else c.subtle, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                                TayBadge(cat.prefix)
+                                if (!cat.active) TayBadge("Inactive", tone = Tone.Warning)
+                            }
+                            Text("${CategoryRules.typeLabel(cat.type)} · Next number ${CategoryRules.numberPreview(cat.prefix, cat.nextSequence)}", style = MaterialTheme.typography.bodySmall, color = c.subtle)
+                        }
+                        if (canManage) Row {
+                            TayButton(if (cat.active) "Deactivate" else "Activate", { vm.toggleCategory(cat) }, variant = ButtonVariant.Ghost, size = ButtonSize.Sm)
+                            TayIconButton(Lucide.Pencil, "Edit ${cat.name}", { vm.editCategory(cat) })
+                            TayIconButton(Lucide.Trash2, "Delete ${cat.name}", { vm.askDeleteCategory(cat) }, tint = c.danger)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    cs.form?.let { f -> CategoryDialog(f, vm) }
+    cs.deleting?.let { cat ->
+        ConfirmDialog(
+            title = "Delete category?", confirmLabel = "Delete", destructive = true, loading = cs.deleteBusy,
+            message = "${cat.name} will be removed. Categories that already have tasks can't be deleted. Deactivate them instead to keep task numbers intact." +
+                (cs.deleteError?.let { "\n\n$it" }.orEmpty()),
+            onConfirm = vm::confirmDeleteCategory, onDismiss = vm::cancelDeleteCategory,
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CategoryDialog(f: CategoryForm, vm: SettingsViewModel) {
+    val c = TayTheme.colors
+    TayDialog(
+        title = if (f.editing != null) "Edit category" else "New category", onDismiss = vm::closeCategoryForm,
+        confirmLabel = if (f.editing != null) "Save" else "Create", onConfirm = vm::saveCategory, loading = f.busy,
+        modifier = Modifier.padding(16.dp),
+    ) {
+        f.error?.let { InfoBanner(it, tone = Tone.Danger) }
+        TayTextField(f.name, { v -> vm.editCategoryForm { it.copy(name = v) } }, label = "Name", required = true, error = f.errors["name"])
+        TayDropdown(CategoryType.entries.map { Option(it, CategoryRules.typeLabel(it)) }, f.type, { v -> vm.editCategoryForm { it.copy(type = v) } }, label = "Type")
+        TayTextField(
+            f.prefix, { v -> vm.editCategoryForm { it.copy(prefix = v.filter(Char::isLetter).uppercase().take(5)) } }, label = "Number prefix", required = true,
+            error = f.errors["prefix"], hint = "2-5 letters",
+        )
+        Text("Colour", style = MaterialTheme.typography.labelLarge, color = c.fg)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            CategoryColors.forEach { hex ->
+                val on = hex.equals(f.color, ignoreCase = true)
+                Box(
+                    Modifier.size(44.dp).clip(CircleShape).background(parseHexColor(hex)).selectable(on, role = Role.RadioButton) { vm.editCategoryForm { it.copy(color = hex) } }
+                        .semantics { contentDescription = "Colour $hex" },
+                    contentAlignment = Alignment.Center,
+                ) { if (on) Icon(Lucide.Check, null, Modifier.size(20.dp), tint = androidx.compose.ui.graphics.Color.White) }
+            }
+        }
+        Row(Modifier.fillMaxWidth().clip(AppShapes.control).background(c.surface2).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Next task number:", style = MaterialTheme.typography.bodyMedium, color = c.muted)
+            Text(f.numberPreview, style = MaterialTheme.typography.labelLarge, color = c.fg)
+        }
+    }
+}
+
+// ---------------------------------------------------------------- integrations
+
+private data class Provider(val name: String, val vendor: String, val ticket: String, val accent: Long, val scopes: List<String>)
+
+private val providers = listOf(
+    Provider("Google Calendar", "Google", "TM-052", 0xFF1A73E8, listOf("Create events for tasks with deadlines", "Update events when a deadline moves", "Show follow-ups as reminders", "Remove events when a task is deleted")),
+    Provider("Outlook Calendar", "Microsoft", "TM-053", 0xFF0F6CBD, listOf("Create events for tasks with deadlines", "Update events when a deadline moves", "Show follow-ups as reminders", "Works with Microsoft 365 and Outlook.com")),
+)
+
+@Composable
+private fun IntegrationsTab() {
+    val c = TayTheme.colors
+    var connecting by remember { mutableStateOf<Provider?>(null) }
+    Text(
+        "Sync task deadlines and follow-ups to your calendar. We only access the calendar you choose, and you can disconnect at any time.",
+        style = MaterialTheme.typography.bodyMedium, color = c.muted,
+    )
+    providers.forEach { p ->
+        TayCard {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(40.dp).clip(AppShapes.control).background(androidx.compose.ui.graphics.Color(p.accent)), contentAlignment = Alignment.Center) {
+                        Icon(Lucide.CalendarDays, null, Modifier.size(20.dp), tint = androidx.compose.ui.graphics.Color.White)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(p.name, style = MaterialTheme.typography.titleSmall, color = c.fg)
+                        Text("by ${p.vendor}", style = MaterialTheme.typography.bodySmall, color = c.subtle)
+                    }
+                    TayBadge("Not connected")
+                }
+                p.scopes.forEach { s ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Lucide.Check, null, Modifier.size(16.dp).padding(top = 2.dp), tint = c.success)
+                        Text(s, style = MaterialTheme.typography.bodyMedium, color = c.muted)
+                    }
+                }
+                TayButton("Connect ${p.name}", { connecting = p }, Modifier.fillMaxWidth(), variant = ButtonVariant.Secondary, leadingIcon = Lucide.Link)
+            }
+        }
+    }
+    connecting?.let { p ->
+        TayDialog("Connect ${p.name}", onDismiss = { connecting = null }, confirmLabel = "Got it", onConfirm = { connecting = null }, dismissLabel = "Close") {
+            Text(
+                "Connecting opens ${p.vendor}'s secure sign-in page. After you approve access, you're redirected back and we start syncing tasks with deadlines to your calendar.",
+                style = MaterialTheme.typography.bodyMedium, color = c.muted,
+            )
+            InfoBanner("Not available yet. The calendar connection (${p.ticket}) isn't configured on the server, so there is nothing to sign in to yet.", tone = Tone.Warning)
+            Text("What will be requested", style = MaterialTheme.typography.labelLarge, color = c.fg)
+            Text("• Read your calendar list so you can pick one\n• Create, update and delete events that tay.co.in creates", style = MaterialTheme.typography.bodyMedium, color = c.muted)
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Lucide.ExternalLink, null, Modifier.size(12.dp), tint = c.subtle)
+                Text("We never read or modify events you created yourself.", style = MaterialTheme.typography.bodySmall, color = c.subtle)
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- account
+
+@Composable
+private fun AccountTab(state: SettingsUiState, vm: SettingsViewModel) {
+    val user = state.user ?: return
+    val c = TayTheme.colors
+    var confirm by rememberSaveable { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    SettingsCard("Password", "Passwords are changed with a one-time code sent to your email, so only you can do it.") {
+        Text("To change your password, sign out and choose “Forgot password” on the sign-in screen. We'll send a code to ${user.email}.", style = MaterialTheme.typography.bodyMedium, color = c.muted)
+    }
+    SettingsCard("Active session", "Where you're signed in right now.") {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("This device", style = MaterialTheme.typography.labelLarge, color = c.fg)
+            TayBadge("Signed in", tone = Tone.Success)
+        }
+        Text("Signed in as ${user.email}", style = MaterialTheme.typography.bodyMedium, color = c.muted)
+        Text("Time zone ${user.timezone}", style = MaterialTheme.typography.bodySmall, color = c.subtle)
+        TayButton("Sign out", { confirm = true }, Modifier.fillMaxWidth(), variant = ButtonVariant.Outline, leadingIcon = Lucide.LogOut, loading = busy)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Icon(Lucide.ShieldCheck, null, Modifier.size(14.dp).padding(top = 2.dp), tint = c.subtle)
+            Text("Signing out clears tasks cached for offline use on this device. Unsynced changes are lost.", style = MaterialTheme.typography.bodySmall, color = c.subtle)
+        }
+    }
+    if (confirm) {
+        ConfirmDialog(
+            title = "Sign out?",
+            message = if (state.pendingChanges > 0) "${state.pendingChanges} change${if (state.pendingChanges == 1) "" else "s"} made offline haven't synced yet and will be lost if you sign out. Sync them first from Offline & sync."
+            else "This clears the data cached on this device.",
+            confirmLabel = "Sign out", destructive = true,
+            onConfirm = { confirm = false; busy = true; vm.signOut { busy = false } }, onDismiss = { confirm = false },
+        )
+    }
+}
+
+// ---------------------------------------------------------------- about & developer
+
+@Composable
+private fun AboutTab(onOpenHelp: (String) -> Unit) {
+    val c = TayTheme.colors
+    SettingsCard("About this app") {
+        listOf(
+            "App" to "tay.co.in", "App version" to BuildConfig.VERSION_NAME, "Environment" to BuildConfig.ENV_NAME,
+            "Publisher" to "Tablabs Technology Pvt. Ltd., Ahmednagar, Maharashtra, India",
+        ).forEachIndexed { i, (k, v) ->
+            if (i > 0) TayDivider()
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(k, style = MaterialTheme.typography.bodySmall, color = c.subtle)
+                Text(v, style = MaterialTheme.typography.bodyMedium, color = c.fg)
+            }
+        }
+    }
+    SettingsCard("Help & legal") {
+        listOf(
+            Triple("about", "About tay.co.in", Lucide.Info), Triple("support", "Support center", Lucide.LifeBuoy),
+            Triple("terms", "Terms of Use", Lucide.FileText), Triple("privacy", "Privacy Policy", Lucide.ShieldCheck),
+        ).forEach { (doc, label, icon) ->
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { onOpenHelp(doc) },
+                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(icon, null, Modifier.size(18.dp), tint = c.subtle)
+                Text(label, style = MaterialTheme.typography.bodyMedium, color = c.fg)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeveloperTab(state: SettingsUiState, vm: SettingsViewModel) {
+    val c = TayTheme.colors
+    InfoBanner("These tools are shown only in development and staging builds.", icon = Lucide.FlaskConical)
+    SettingsCard("Connectivity", "Exercise the offline queue without disconnecting your network.") {
+        TaySwitchRow(
+            state.simulatedOffline, vm::setSimulatedOffline, "Simulate offline",
+            description = if (state.simulatedOffline) "All API calls fail as offline. Changes are queued and sync when you turn this off." else "Requests go to the server normally.",
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Lucide.WifiOff, null, Modifier.size(14.dp), tint = c.subtle)
+            Text("The Offline & sync screen has the same switch.", style = MaterialTheme.typography.bodySmall, color = c.subtle)
+        }
+    }
+    SettingsCard("Build") {
+        Text("API: ${BuildConfig.API_BASE_URL}", style = MaterialTheme.typography.bodySmall, color = c.muted)
+        Text("Version ${BuildConfig.VERSION_NAME} (${BuildConfig.ENV_NAME})", style = MaterialTheme.typography.bodySmall, color = c.muted)
+    }
+}

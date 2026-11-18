@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="tay.co.in">
+  <defs>
+    <linearGradient id="tay-g" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#6366f1"/>
+      <stop offset="0.55" stop-color="#4f46e5"/>
+      <stop offset="1" stop-color="#7c3aed"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#tay-g)"/>
+  <!-- lowercase "t" whose tail sweeps up into a check mark: a task, done -->
+  <path d="M24 12.5v25c0 6.3 4.6 9.4 10 6.4L52 26" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M14.5 24h19" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round"/>
+  <!-- four-point spark: the AI assistant -->
+  <path d="M48 7.5c.7 3.6 2.4 5.3 6 6-3.6.7-5.3 2.4-6 6-.7-3.6-2.4-5.3-6-6 3.6-.7 5.3-2.4 6-6z" fill="#e0e7ff"/>
+</svg>

@@ -1,0 +1,95 @@
+package co.tay.app.core.navigation
+
+import androidx.compose.ui.graphics.vector.ImageVector
+import co.tay.app.domain.model.AccountType
+import co.tay.app.domain.model.Perm
+import co.tay.app.domain.model.SystemRole
+import co.tay.app.domain.model.User
+import com.composables.icons.lucide.*
+
+enum class BadgeKey { Notifications, Sync, Extensions, JoinRequests }
+
+/** One navigation entry. `perms` is any-of, like the web `NavItem`; the server enforces the same rules. */
+data class NavEntry(
+    val route: Any,
+    val label: String,
+    val icon: ImageVector,
+    val perms: List<String> = emptyList(),
+    val accountTypes: List<AccountType> = emptyList(),
+    val roles: List<SystemRole> = emptyList(),
+    val badge: BadgeKey? = null,
+)
+
+data class NavSection(val title: String?, val items: List<NavEntry>)
+
+/** Single source of truth for navigation (port of web/src/routes/nav.ts). Drawer, rail and route guards all use it. */
+object NavCatalog {
+    val workspace = NavSection(
+        "My work",
+        listOf(
+            NavEntry(Dashboard, "Dashboard", Lucide.LayoutDashboard),
+            NavEntry(Tasks, "Tasks", Lucide.ListChecks),
+            NavEntry(Capture, "Voice assistant", Lucide.Mic),
+            NavEntry(FollowUps, "Follow-ups", Lucide.CalendarClock),
+            NavEntry(Expenses, "Expenses", Lucide.Wallet),
+            NavEntry(MyExtensions, "My extension requests", Lucide.Hourglass, accountTypes = listOf(AccountType.Business), roles = listOf(SystemRole.Employee, SystemRole.Manager)),
+            NavEntry(Insights, "Productivity", Lucide.TrendingUp),
+            NavEntry(Notifications, "Notifications", Lucide.Bell, badge = BadgeKey.Notifications),
+            NavEntry(SyncCenter, "Offline & sync", Lucide.RefreshCw, badge = BadgeKey.Sync),
+        ),
+    )
+
+    val admin = listOf(
+        NavSection(
+            "Organisation",
+            listOf(
+                NavEntry(AdminDashboard, "Admin dashboard", Lucide.ChartColumn, perms = listOf(Perm.TASK_VIEW_ALL)),
+                NavEntry(AdminTasks, "Task manager", Lucide.ClipboardCheck, perms = listOf(Perm.TASK_VIEW_ALL)),
+                NavEntry(AdminAssign, "Assign tasks", Lucide.UserPlus, perms = listOf(Perm.TASK_ASSIGN)),
+                NavEntry(AdminBulk, "Bulk upload", Lucide.FileSpreadsheet, perms = listOf(Perm.TASK_BULK)),
+                NavEntry(AdminExtensions, "Extension approvals", Lucide.Hourglass, perms = listOf(Perm.EXTENSION_APPROVE), badge = BadgeKey.Extensions),
+                NavEntry(AdminReports, "Reports & analytics", Lucide.TrendingUp, perms = listOf(Perm.REPORT_VIEW)),
+                NavEntry(AdminCelebrations, "Birthdays & anniversaries", Lucide.Cake, perms = listOf(Perm.EMPLOYEE_MANAGE, Perm.TASK_VIEW_ALL), accountTypes = listOf(AccountType.Business)),
+            ),
+        ),
+        NavSection(
+            "Setup",
+            listOf(
+                NavEntry(AdminEmployees, "Employees", Lucide.Users, perms = listOf(Perm.EMPLOYEE_MANAGE)),
+                NavEntry(AdminTeams, "Teams", Lucide.UsersRound, perms = listOf(Perm.EMPLOYEE_MANAGE)),
+                NavEntry(AdminHierarchy, "Hierarchy & join link", Lucide.Network, perms = listOf(Perm.ROLE_MANAGE, Perm.EMPLOYEE_MANAGE), badge = BadgeKey.JoinRequests),
+                NavEntry(AdminRoles, "Roles & permissions", Lucide.ShieldCheck, perms = listOf(Perm.ROLE_MANAGE)),
+                NavEntry(AdminCategories, "Categories & numbering", Lucide.FolderTree, perms = listOf(Perm.CATEGORY_MANAGE)),
+                NavEntry(AdminNotificationRules, "Notification rules", Lucide.BellRing, perms = listOf(Perm.NOTIFICATION_RULES_MANAGE)),
+                NavEntry(AdminOrganization, "Organisation & branding", Lucide.Building2, perms = listOf(Perm.ORG_MANAGE, Perm.BRANDING_MANAGE)),
+            ),
+        ),
+    )
+
+    val account = NavSection(null, listOf(NavEntry(Settings, "Settings", Lucide.Settings)))
+
+    fun visible(user: User?, e: NavEntry): Boolean {
+        if (user == null) return false
+        if (e.accountTypes.isNotEmpty() && user.accountType !in e.accountTypes) return false
+        if (e.roles.isNotEmpty() && user.role !in e.roles) return false
+        if (e.perms.isNotEmpty() && !user.canAny(e.perms)) return false
+        return true
+    }
+
+    fun sectionsFor(user: User?): List<NavSection> =
+        (listOf(workspace) + (if (user?.canUseAdminPortal == true) admin else emptyList()) + account)
+            .map { s -> s.copy(items = s.items.filter { visible(user, it) }) }
+            .filter { it.items.isNotEmpty() }
+
+    /** Compact-window bottom bar: Home, Tasks, Capture, Notifications (the web `MOBILE_TABS`) + a "More" button. */
+    fun bottomTabs(user: User?): List<NavEntry> {
+        val home = Routes.homeFor(user)
+        val homeEntry = if (home is AdminDashboard) NavEntry(AdminDashboard, "Home", Lucide.House) else NavEntry(Dashboard, "Home", Lucide.House)
+        return listOf(
+            homeEntry,
+            NavEntry(Tasks, "Tasks", Lucide.ListChecks),
+            NavEntry(Capture, "Capture", Lucide.Mic),
+            NavEntry(Notifications, "Alerts", Lucide.Bell, badge = BadgeKey.Notifications),
+        )
+    }
+}

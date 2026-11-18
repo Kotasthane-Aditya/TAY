@@ -1,0 +1,46 @@
+# /etc/systemd/system/tay-api.service
+# sudo systemctl daemon-reload && sudo systemctl enable --now tay-api
+# Logs: journalctl -u tay-api -f   (JSON lines; pipe through `npx pino-pretty` to read)
+[Unit]
+Description=tay.co.in API (Fastify)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=tay
+Group=tay
+WorkingDirectory=/opt/tay/backend
+EnvironmentFile=/etc/tay/backend.env
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node src/server.js
+Restart=always
+RestartSec=5
+TimeoutStopSec=20
+KillSignal=SIGTERM
+LimitNOFILE=65536
+
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+RestrictNamespaces=true
+LockPersonality=true
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0027
+# Writable paths: local upload storage (only used with STORAGE_DRIVER=local; STORAGE_DIR must point here).
+ReadWritePaths=/var/lib/tay
+
+[Install]
+WantedBy=multi-user.target

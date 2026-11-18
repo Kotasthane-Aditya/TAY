@@ -1,0 +1,44 @@
+# /etc/systemd/system/tay-worker.service — BullMQ background jobs (overdue refresh, carry-forward, escalation,
+# due notifications, celebrations). Needs REDIS_URL (e.g. ElastiCache) in /etc/tay/backend.env.
+# Without Redis, leave this disabled; run single jobs with: node src/scripts/run-job.js <name>
+# sudo systemctl daemon-reload && sudo systemctl enable --now tay-worker
+[Unit]
+Description=tay.co.in background worker (BullMQ)
+After=network-online.target tay-api.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=tay
+Group=tay
+WorkingDirectory=/opt/tay/backend
+EnvironmentFile=/etc/tay/backend.env
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node src/worker.js
+Restart=always
+RestartSec=10
+TimeoutStopSec=30
+KillSignal=SIGTERM
+
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+RestrictNamespaces=true
+LockPersonality=true
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

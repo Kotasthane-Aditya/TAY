@@ -1,0 +1,23 @@
+openapi: 3.0.3
+info: { title: tay.co.in API, version: 0.1.0 }
+servers: [{ url: /api/v1 }]
+components:
+  securitySchemes: { bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT } }
+  schemas:
+    Error: { type: object, required: [error], properties: { error: { type: object, properties: { code: {type: string}, message: {type: string}, requestId: {type: string} } } } }
+    TaskInput: { type: object, required: [title], properties: { title: {type: string}, description: {type: string}, categoryId: {type: string, format: uuid}, priority: {type: string, enum: [LOW,MEDIUM,HIGH,URGENT]}, dueAt: {type: string, format: date-time}, assigneeIds: {type: array, items: {type: string, format: uuid}} } }
+    AiExtraction: { type: object, properties: { action_item: {type: string}, deadline: {type: string, format: date-time, nullable: true}, follow_up_required: {type: boolean}, follow_up_date: {type: string, format: date-time, nullable: true}, category_tag: {type: string, nullable: true}, confidence: {type: number}, needs_confirmation: {type: boolean} } }
+  parameters: { taskId: {name: taskId, in: path, required: true, schema: {type: string, format: uuid}} }
+  responses: { Unauthorized: {description: Authentication required, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}, Forbidden: {description: Permission denied, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}} }
+paths:
+  /auth/login:
+    post: { summary: Login, requestBody: {required: true, content: {application/json: {schema: {type: object, required: [email,password,organizationId], properties: {email: {type: string, format: email}, password: {type: string}, organizationId: {type: string, format: uuid}}}}}}, responses: {'200': {description: Tokens}, '401': {$ref: '#/components/responses/Unauthorized'}} }
+  /tasks:
+    get: { security: [{bearerAuth: []}], summary: List tasks, parameters: [{name: status, in: query, schema: {type: string}}, {name: assigneeId, in: query, schema: {type: string, format: uuid}}, {name: page, in: query, schema: {type: integer, minimum: 1}}], responses: {'200': {description: Tasks}} }
+    post: { security: [{bearerAuth: []}], summary: Create confirmed task, requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/TaskInput'}}}}, responses: {'201': {description: Task created}, '403': {$ref: '#/components/responses/Forbidden'}} }
+  /tasks/{taskId}/status:
+    patch: { security: [{bearerAuth: []}], summary: Transition task status, parameters: [{$ref: '#/components/parameters/taskId'}], requestBody: {required: true, content: {application/json: {schema: {type: object, required: [status], properties: {status: {type: string, enum: [PENDING,IN_PROGRESS,COMPLETED,CANCELLED]}, version: {type: integer}}}}}}, responses: {'200': {description: Updated task}, '409': {description: Invalid transition or version conflict}} }
+  /ai/intake/extract:
+    post: { security: [{bearerAuth: []}], summary: Extract a task draft from text, requestBody: {required: true, content: {application/json: {schema: {type: object, required: [text], properties: {text: {type: string}, timezone: {type: string}, locale: {type: string}}}}}}, responses: {'200': {description: Draft extraction, content: {application/json: {schema: {$ref: '#/components/schemas/AiExtraction'}}}}} }
+  /admin/categories:
+    post: { security: [{bearerAuth: []}], summary: Create task category, responses: {'201': {description: Category created}, '403': {$ref: '#/components/responses/Forbidden'}} }

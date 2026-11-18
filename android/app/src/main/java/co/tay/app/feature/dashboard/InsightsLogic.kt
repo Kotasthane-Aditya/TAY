@@ -1,0 +1,66 @@
+package co.tay.app.feature.dashboard
+
+import co.tay.app.core.utilities.Format
+import co.tay.app.data.remote.dto.ProductivityStats
+import co.tay.app.data.remote.dto.ProductivityTrendPoint
+import co.tay.app.domain.model.Task
+import co.tay.app.domain.model.TaskStatus
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
+import java.time.temporal.TemporalAdjusters
+import java.time.DayOfWeek
+
+data class TurnaroundPoint(val period: String, val avgHours: Int)
+data class Turnaround(val series: List<TurnaroundPoint>, val avgHours: Int)
+
+/**
+ * Productivity numbers computed on the device from cached tasks, mirroring the server's ProductivityStats so the Insights
+ * screen keeps working offline (web `InsightsPage.computeStats` / `computeTurnaround`).
+ */
+object InsightsLogic {
+    private fun day(iso: String?, zone: ZoneId): LocalDate? = Format.parse(iso)?.withZoneSameInstant(zone)?.toLocalDate()
+
+    fun computeStats(tasks: List<Task>, today: LocalDate = LocalDate.now(), zone: ZoneId = ZoneId.systemDefault()): ProductivityStats {
+        val completed = tasks.filter { it.status == TaskStatus.Completed }
+        val onTime = completed.filter { t ->
+            t.dueAt == null || (t.completedAt != null && Format.parse(t.completedAt)!!.toInstant() <= Format.parse(t.dueAt)!!.toInstant())
+        }
+        val trend = (13 downTo 0).map { back ->
+            val d = today.minusDays(back.toLong())
+            ProductivityTrendPoint(d.toString(), completed.count { day(it.completedAt, zone) == d }, tasks.count { day(it.createdAt, zone) == d })
+        }
+        return ProductivityStats(
+            completed = completed.size,
+            pending = tasks.count { it.status == TaskStatus.Pending },
+            overdue = tasks.count { it.status == TaskStatus.Overdue },
+            inProgress = tasks.count { it.status == TaskStatus.InProgress },
+            onTimeRate = if (completed.isEmpty()) 100.0 else Math.round(onTime.size * 100.0 / completed.size).toDouble(),
+            trend = trend,
+        )
+    }
+
+    /** Weekly average turnaround (created → completed, at least 1 h) over the last 30 days. */
+    fun computeTurnaround(tasks: List<Task>, now: Instant = Instant.now(), zone: ZoneId = ZoneId.systemDefault()): Turnaround {
+        val since = now.minus(30, ChronoUnit.DAYS)
+        val done = tasks.filter { t -> t.completedAt != null && Format.parse(t.completedAt)!!.toInstant() >= since }
+        fun weekStart(iso: String): LocalDate = day(iso, zone)!!.with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY))
+        fun hours(t: Task): Long = maxOf(Duration.between(Format.parse(t.createdAt)?.toInstant() ?: Instant.EPOCH, Format.parse(t.completedAt)!!.toInstant()).toHours(), 1)
+        fun avg(xs: List<Long>) = if (xs.isEmpty()) 0 else Math.round(xs.sum().toDouble() / xs.size).toInt()
+        val startDay = since.atZone(zone).toLocalDate()
+        val endDay = now.atZone(zone).toLocalDate()
+        val weeks = generateSequence(startDay) { it.plusDays(1) }.takeWhile { !it.isAfter(endDay) }
+            .map { it.with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY)) }.distinct().toList()
+        val fmt = java.time.format.DateTimeFormatter.ofPattern("dd MMM")
+        return Turnaround(
+            series = weeks.map { w -> TurnaroundPoint("Wk ${w.format(fmt)}", avg(done.filter { weekStart(it.completedAt!!) == w }.map(::hours))) },
+            avgHours = avg(done.map(::hours)),
+        )
+    }
+
+    fun formatHours(h: Int): String = if (h >= 48) "${Math.round(h / 24.0)}d" else "${h}h"
+
+    fun tone(rate: Double): Int = when { rate >= 80 -> 2; rate >= 60 -> 1; else -> 0 }
+}

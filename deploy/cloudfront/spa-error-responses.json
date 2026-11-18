@@ -1,0 +1,10 @@
+{
+  "_comment": "CustomErrorResponses for the web (SPA) CloudFront distribution: client-side routes like /app/tasks/123 or /join/<token> are not S3 objects, so S3 (private bucket via OAC) answers 403/404; serve /index.html with 200 instead. Paste into the distribution config (aws cloudfront get-distribution-config / update-distribution) or set the same values in the console under Error pages. Keep ErrorCachingMinTTL low so a fixed deploy is picked up quickly.",
+  "CustomErrorResponses": {
+    "Quantity": 2,
+    "Items": [
+      { "ErrorCode": 403, "ResponsePagePath": "/index.html", "ResponseCode": "200", "ErrorCachingMinTTL": 10 },
+      { "ErrorCode": 404, "ResponsePagePath": "/index.html", "ResponseCode": "200", "ErrorCachingMinTTL": 10 }
+    ]
+  }
+}

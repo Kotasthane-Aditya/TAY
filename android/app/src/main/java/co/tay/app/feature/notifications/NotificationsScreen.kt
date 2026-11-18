@@ -1,0 +1,174 @@
+package co.tay.app.feature.notifications
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import co.tay.app.core.common.ApiError
+import co.tay.app.core.common.ErrorKind
+import co.tay.app.core.common.Loadable
+import co.tay.app.core.designsystem.AppDimensions
+import co.tay.app.core.designsystem.AppShapes
+import co.tay.app.core.designsystem.ContentWidth
+import co.tay.app.core.designsystem.TayTheme
+import co.tay.app.core.designsystem.components.ButtonSize
+import co.tay.app.core.designsystem.components.ButtonVariant
+import co.tay.app.core.designsystem.components.ChoiceChips
+import co.tay.app.core.designsystem.components.EmptyState
+import co.tay.app.core.designsystem.components.ErrorState
+import co.tay.app.core.designsystem.components.Option
+import co.tay.app.core.designsystem.components.PullRefreshBox
+import co.tay.app.core.designsystem.components.ScreenScaffold
+import co.tay.app.core.designsystem.components.SkeletonList
+import co.tay.app.core.designsystem.components.TayButton
+import co.tay.app.core.designsystem.components.TayDivider
+import co.tay.app.core.notify.rememberNotificationPermissionRequester
+import co.tay.app.core.utilities.Format
+import co.tay.app.domain.model.AppNotification
+import com.composables.icons.lucide.AlarmClock
+import com.composables.icons.lucide.Bell
+import com.composables.icons.lucide.BellOff
+import com.composables.icons.lucide.CalendarClock
+import com.composables.icons.lucide.Cake
+import com.composables.icons.lucide.CheckCheck
+import com.composables.icons.lucide.Hourglass
+import com.composables.icons.lucide.Info
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.OctagonAlert
+import com.composables.icons.lucide.PencilLine
+import com.composables.icons.lucide.UserPlus
+import com.composables.icons.lucide.WifiOff
+
+@Composable
+fun NotificationsScreen(onNavigate: (Any) -> Unit, vm: NotificationsViewModel = hiltViewModel()) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    val requestPermission = rememberNotificationPermissionRequester()
+    // Opening the feed is one of the two moments the app asks for the notification permission.
+    LaunchedEffect(Unit) { requestPermission() }
+    NotificationsContent(state, vm) { n ->
+        vm.markRead(n)
+        co.tay.app.core.navigation.DeepLinks.fromWebPath(n.link)?.let(onNavigate)
+    }
+}
+
+private data class TypeMeta(val icon: ImageVector, val bg: @Composable () -> Color, val fg: @Composable () -> Color, val label: String)
+
+@Composable
+private fun metaFor(n: AppNotification): TypeMeta {
+    val c = TayTheme.colors
+    if (n.type == "system" && n.link?.startsWith("/admin/celebrations") == true) return TypeMeta(Lucide.Cake, { c.dangerSoft }, { c.danger }, "Celebration")
+    return when (n.type) {
+        "task_assigned" -> TypeMeta(Lucide.UserPlus, { c.brandSoftOpaque }, { c.brandStrong }, "Task assigned")
+        "task_updated" -> TypeMeta(Lucide.PencilLine, { c.infoSoft }, { c.info }, "Task updated")
+        "deadline_approaching" -> TypeMeta(Lucide.AlarmClock, { c.warningSoft }, { c.warning }, "Deadline approaching")
+        "follow_up_due" -> TypeMeta(Lucide.CalendarClock, { c.infoSoft }, { c.info }, "Follow-up due")
+        "task_overdue" -> TypeMeta(Lucide.OctagonAlert, { c.dangerSoft }, { c.danger }, "Overdue")
+        "extension" -> TypeMeta(Lucide.Hourglass, { c.warningSoft }, { c.warning }, "Extension")
+        "system" -> TypeMeta(Lucide.Info, { c.surface2 }, { c.muted }, "System")
+        else -> TypeMeta(Lucide.Bell, { c.surface2 }, { c.muted }, "Notification")
+    }
+}
+
+@Composable
+fun NotificationsContent(state: NotificationsUiState, actions: NotificationsActions, onOpen: (AppNotification) -> Unit) {
+    val c = TayTheme.colors
+    ScreenScaffold("Notifications") { padding ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            ContentWidth {
+                Column(Modifier.padding(horizontal = AppDimensions.gutter, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (state.content is Loadable.Content) Text(if (state.unread > 0) "${state.unread} unread" else "You’re all caught up", style = MaterialTheme.typography.bodyMedium, color = c.muted)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        ChoiceChips(
+                            options = listOf(Option(false, "All"), Option(true, "Unread${if (state.unread > 0) " (${state.unread})" else ""}")),
+                            selected = setOf(state.unreadOnly), onToggle = actions::setUnreadOnly,
+                        )
+                        TayButton("Mark all as read", actions::markAll, variant = ButtonVariant.Secondary, size = ButtonSize.Sm, loading = state.markingAll, enabled = state.unread > 0, leadingIcon = Lucide.CheckCheck)
+                    }
+                }
+            }
+            PullRefreshBox(state.refreshing, actions::refresh, Modifier.weight(1f).fillMaxWidth()) {
+                when (val content = state.content) {
+                    Loadable.Loading -> SkeletonList(5)
+                    is Loadable.Failed -> if (content.error.isConnectivity) {
+                        EmptyState(
+                            "You’re offline", icon = Lucide.WifiOff,
+                            body = "Notifications are delivered from the server. Reminders for tasks saved on this device still work; reconnect to see new notifications.",
+                            action = { TayButton("Try again", actions::retry, variant = ButtonVariant.Secondary) },
+                        )
+                    } else ErrorState(content.error, onRetry = actions::retry)
+                    is Loadable.Content -> {
+                        val groups = NotificationGrouping.group(content.data, state.unreadOnly)
+                        if (groups.isEmpty()) {
+                            EmptyState(
+                                title = if (state.unreadOnly) "No unread notifications" else "No notifications yet", icon = if (state.unreadOnly) Lucide.CheckCheck else Lucide.BellOff,
+                                body = if (state.unreadOnly) "You’ve read everything. Nice work." else "Assignments, approaching deadlines, follow-ups and extension decisions will appear here.",
+                                action = if (state.unreadOnly && content.data.isNotEmpty()) ({ TayButton("Show all", { actions.setUnreadOnly(false) }, variant = ButtonVariant.Ghost) }) else null,
+                            )
+                        } else ContentWidth {
+                            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = AppDimensions.gutter, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                groups.forEach { (group, items) ->
+                                    item(key = group.name) {
+                                        Column {
+                                            Text(group.title.uppercase(), Modifier.padding(start = 4.dp, bottom = 6.dp), style = MaterialTheme.typography.labelSmall, color = c.subtle)
+                                            Column(Modifier.fillMaxWidth().clip(AppShapes.card).background(c.surface)) {
+                                                items.forEachIndexed { i, n -> if (i > 0) TayDivider(); NotificationRow(n) { onOpen(n) } }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NotificationRow(n: AppNotification, onOpen: () -> Unit) {
+    val c = TayTheme.colors
+    val meta = metaFor(n)
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).background(if (n.read) Color.Transparent else c.brandSoftOpaque.copy(alpha = 0.4f)).clickable(onClick = onOpen)
+            .semantics { contentDescription = "${if (n.read) "" else "Unread. "}${meta.label}: ${n.title}" }.padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top,
+    ) {
+        Box(Modifier.size(36.dp).clip(AppShapes.control).background(meta.bg()), contentAlignment = Alignment.Center) { Icon(meta.icon, null, Modifier.size(18.dp), tint = meta.fg()) }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(n.title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontWeight = if (n.read) FontWeight.Normal else FontWeight.SemiBold, color = c.fg)
+                Text(Format.relative(n.at), style = MaterialTheme.typography.bodySmall, color = c.subtle)
+            }
+            if (n.body.isNotBlank()) Text(n.body, style = MaterialTheme.typography.bodyMedium, color = c.muted)
+        }
+        if (!n.read) Box(Modifier.padding(top = 8.dp).size(8.dp).clip(CircleShape).background(c.brand))
+    }
+}

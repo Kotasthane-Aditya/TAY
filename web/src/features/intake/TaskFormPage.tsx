@@ -1,0 +1,612 @@
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { AlertCircle, AlertTriangle, Mic, Paperclip, RefreshCw, Sparkles, Trash2, Upload } from 'lucide-react'
+import type * as C from '@/api/contracts'
+import { ApiError } from '@/api/http'
+import { aiApi, taskApi, uploadApi } from '@/api/services'
+import { AssigneePicker } from '@/components/intake/AssigneePicker'
+import { PRIORITY_OPTIONS } from '@/components/intake/CandidateCard'
+import { fmtPolishDue, fmtPriority, PolishSuggestion, type PolishField, type PolishRow } from '@/components/intake/PolishSuggestion'
+import { TagInput } from '@/components/intake/TagInput'
+import { Button, Card, ErrorState, Input, PageHeader, PageLoader, Segmented, Select, Switch, Textarea } from '@/components/ui/primitives'
+import { useAsync } from '@/hooks/useAsync'
+import { cn, fmtBytes, fmtDate, fromLocalInput, toLocalInput } from '@/lib/format'
+import { useAuthStore, usePermission } from '@/store/authStore'
+import { useLookupStore } from '@/store/lookupStore'
+import { useSyncStore } from '@/store/syncStore'
+import { fetchTaskDetail, taskCommands } from '@/store/taskStore'
+import { toast } from '@/store/uiStore'
+import type { Priority, Task } from '@/types/models'
+
+interface FileRef {
+  id: string
+  name: string
+  size: number
+  /** Already attached to the task on the server (edit mode). */
+  existing?: boolean
+}
+
+interface FormState {
+  title: string
+  description: string
+  categoryId: string
+  priority: Priority
+  dueAt: string
+  reminderAt: string
+  tags: string[]
+  files: FileRef[]
+  followUpEnabled: boolean
+  followUpNote: string
+  followUpDueAt: string
+  followUpUrgency: Priority
+  assigneeIds: string[]
+  numberOverride: string
+  changeReason: string
+}
+
+const PRIORITIES: Priority[] = ['high', 'medium', 'low']
+
+function emptyForm(params: URLSearchParams, userId?: string): FormState {
+  const p = params.get('priority') as Priority | null
+  const due = params.get('dueAt') ?? ''
+  return {
+    title: params.get('title') ?? '',
+    description: '',
+    categoryId: params.get('categoryId') ?? '',
+    priority: p && PRIORITIES.includes(p) ? p : 'medium',
+    dueAt: due ? toLocalInput(due) : '',
+    reminderAt: '',
+    tags: [],
+    files: [],
+    followUpEnabled: false,
+    followUpNote: '',
+    followUpDueAt: '',
+    followUpUrgency: 'medium',
+    assigneeIds: userId ? [userId] : [],
+    numberOverride: '',
+    changeReason: '',
+  }
+}
+
+function fromTask(t: Task): FormState {
+  const fu = t.followUp && t.followUp.status !== 'done' ? t.followUp : undefined
+  return {
+    title: t.title,
+    description: t.description ?? '',
+    categoryId: t.categoryId ?? '',
+    priority: t.priority,
+    dueAt: toLocalInput(t.dueAt),
+    reminderAt: toLocalInput(t.reminderAt),
+    tags: [...t.tags],
+    files: t.attachments.filter((a) => a.kind === 'attachment').map((a) => ({ id: a.id, name: a.name, size: a.size, existing: true })),
+    followUpEnabled: !!fu,
+    followUpNote: fu?.note ?? '',
+    followUpDueAt: toLocalInput(fu?.dueAt),
+    followUpUrgency: fu?.urgency ?? 'medium',
+    assigneeIds: [...t.assigneeIds],
+    numberOverride: '',
+    changeReason: '',
+  }
+}
+
+const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x))
+
+/** Form fields each AI suggestion row writes to. */
+const POLISH_KEYS: Record<PolishField, (keyof FormState)[]> = {
+  title: ['title'],
+  description: ['description'],
+  categoryId: ['categoryId'],
+  priority: ['priority'],
+  tags: ['tags'],
+  dueAt: ['dueAt'],
+  followUp: ['followUpEnabled', 'followUpNote', 'followUpDueAt', 'followUpUrgency'],
+}
+
+function polishPatch(s: C.PolishTaskResponse, field: PolishField, base: FormState): Partial<FormState> {
+  switch (field) {
+    case 'title':
+      return { title: s.title }
+    case 'description':
+      return { description: s.description ?? '' }
+    case 'categoryId':
+      return { categoryId: s.categoryId ?? '' }
+    case 'priority':
+      return { priority: s.priority }
+    case 'tags':
+      return { tags: Array.from(new Set([...base.tags, ...s.tags])) }
+    case 'dueAt':
+      return { dueAt: toLocalInput(s.dueAt) }
+    case 'followUp':
+      return s.followUp ? { followUpEnabled: true, followUpNote: s.followUp.note, followUpDueAt: toLocalInput(s.followUp.dueAt), followUpUrgency: s.followUp.urgency } : {}
+  }
+}
+
+interface PolishState {
+  suggestion: C.PolishTaskResponse
+  /** Form as it was when the suggestion arrived: rows are diffed against it and Undo restores it. */
+  base: FormState
+  applied: PolishField[]
+}
+
+export default function TaskFormPage() {
+  const { id } = useParams()
+  const editing = !!id
+  const [params] = useSearchParams()
+  const navigate = useNavigate()
+  const user = useAuthStore((s) => s.user)
+  const canAssign = usePermission('task.assign')
+  const showAssign = canAssign && user?.accountType === 'business'
+  const online = useSyncStore((s) => s.online)
+  const categories = useLookupStore((s) => s.categories)
+  const teams = useLookupStore((s) => s.teams)
+
+  const detail = useAsync(() => (id ? fetchTaskDetail(id) : Promise.resolve(null)), [id])
+  const task = detail.data?.task
+
+  const [form, setForm] = useState<FormState>(() => emptyForm(params, user?.id))
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [formError, setFormError] = useState<string>()
+  const [conflict, setConflict] = useState(false)
+  const [saving, setSaving] = useState<false | 'save' | 'another'>(false)
+  const [uploading, setUploading] = useState(0)
+  const fileInput = useRef<HTMLInputElement>(null)
+  const titleRef = useRef<HTMLInputElement>(null)
+  const [polish, setPolish] = useState<PolishState>()
+  const [polishing, setPolishing] = useState(false)
+
+  useEffect(() => {
+    void useLookupStore.getState().load()
+  }, [])
+
+  // (Re)initialise from the server copy — also after "Reload latest".
+  useEffect(() => {
+    if (task) {
+      setForm(fromTask(task))
+      setErrors({})
+    }
+  }, [task?.id, task?.version]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const set = <K extends keyof FormState>(key: K, value: FormState[K]) => {
+    setForm((f) => ({ ...f, [key]: value }))
+    if (errors[key]) setErrors(({ [key]: _omit, ...rest }) => rest)
+  }
+
+  const category = categories.find((c) => c.id === form.categoryId)
+  const numberPreview = category ? `${category.prefix}-${String(category.nextSequence).padStart(4, '0')}` : ''
+  const categoryOptions = categories.filter((c) => c.active || c.id === form.categoryId).map((c) => ({ value: c.id, label: `${c.name} (${c.prefix})` }))
+
+  const reminderAfterDue = !!form.reminderAt && !!form.dueAt && new Date(form.reminderAt) >= new Date(form.dueAt)
+  const followUpAfterDue = form.followUpEnabled && !!form.followUpDueAt && !!form.dueAt && new Date(form.followUpDueAt) >= new Date(form.dueAt)
+  const dueChanged = editing && !!task && form.dueAt !== toLocalInput(task.dueAt)
+  const assignedToOthers = !!task && task.assigneeIds.some((a) => a !== user?.id)
+  const needsReason = dueChanged && assignedToOthers
+
+  const patch = useMemo((): Omit<C.UpdateTaskRequest, 'version'> => {
+    if (!task) return {}
+    const p: Omit<C.UpdateTaskRequest, 'version'> = {}
+    if (form.title.trim() !== task.title) p.title = form.title.trim()
+    if (form.description !== (task.description ?? '')) p.description = form.description
+    if (form.categoryId !== (task.categoryId ?? '')) p.categoryId = form.categoryId || null
+    if (form.priority !== task.priority) p.priority = form.priority
+    if (!sameSet(form.tags, task.tags)) p.tags = form.tags
+    if (form.dueAt !== toLocalInput(task.dueAt)) p.dueAt = fromLocalInput(form.dueAt) ?? null
+    if (form.reminderAt !== toLocalInput(task.reminderAt)) p.reminderAt = fromLocalInput(form.reminderAt) ?? null
+    if (showAssign && !sameSet(form.assigneeIds, task.assigneeIds)) p.assigneeIds = form.assigneeIds
+    if (p.dueAt !== undefined && needsReason) p.changeReason = form.changeReason.trim()
+    return p
+  }, [form, task, showAssign, needsReason])
+
+  const followUpChanged = useMemo(() => {
+    if (!task) return false
+    const before = fromTask(task)
+    return (
+      before.followUpEnabled !== form.followUpEnabled ||
+      (form.followUpEnabled && (before.followUpNote !== form.followUpNote || before.followUpDueAt !== form.followUpDueAt || before.followUpUrgency !== form.followUpUrgency))
+    )
+  }, [form, task])
+  const newFiles = form.files.filter((f) => !f.existing)
+
+  const validate = () => {
+    const e: Record<string, string> = {}
+    if (!form.title.trim()) e.title = 'Give the task a title'
+    if (form.followUpEnabled && !form.followUpDueAt) e.followUpDueAt = 'Pick when to follow up'
+    if (needsReason && !form.changeReason.trim()) e.changeReason = 'Explain why the deadline is changing — assignees will see this'
+    setErrors(e)
+    if (e.title) titleRef.current?.focus()
+    else if (Object.keys(e).length) document.querySelector<HTMLElement>(`[data-field="${Object.keys(e)[0]}"]`)?.focus()
+    return !Object.keys(e).length
+  }
+
+  const handleError = (err: unknown) => {
+    if (err instanceof ApiError) {
+      if (err.code === 'VERSION_CONFLICT') {
+        setConflict(true)
+        setFormError(undefined)
+        return
+      }
+      if (err.fields) setErrors((prev) => ({ ...prev, ...err.fields }))
+      setFormError(err.message)
+    } else setFormError((err as Error).message || 'Something went wrong')
+  }
+
+  const onUpload = async (files: FileList | null) => {
+    if (!files?.length) return
+    for (const file of Array.from(files)) {
+      setUploading((n) => n + 1)
+      try {
+        const r = await uploadApi.upload(file)
+        setForm((f) => ({ ...f, files: [...f.files, { id: r.id, name: r.name, size: r.size }] }))
+      } catch (e) {
+        toast({ kind: 'error', title: `Couldn’t upload ${file.name}`, body: (e as Error).message })
+      } finally {
+        setUploading((n) => n - 1)
+      }
+    }
+    if (fileInput.current) fileInput.current.value = ''
+  }
+
+  // ---------- Improve with AI ----------
+  const improve = async () => {
+    if (!user || !form.title.trim()) return
+    setPolishing(true)
+    try {
+      const suggestion = await aiApi.polishTask({
+        title: form.title.trim(),
+        description: form.description.trim() || undefined,
+        language: user.language || 'en-IN',
+        timezone: user.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone,
+        referenceTime: new Date().toISOString(),
+      })
+      setPolish({ suggestion, base: form, applied: [] })
+    } catch (e) {
+      const err = e as ApiError
+      toast({
+        kind: 'error',
+        title: 'Couldn’t improve this task',
+        body: err.code === 'AI_UNAVAILABLE' ? 'The AI service is unavailable right now. Your text is unchanged.' : err.code === 'OFFLINE' ? 'You’re offline — try again once you’re connected.' : err.message,
+      })
+    } finally {
+      setPolishing(false)
+    }
+  }
+
+  const polishRows = useMemo((): PolishRow[] => {
+    if (!polish) return []
+    const { suggestion: s, base } = polish
+    const rows: PolishRow[] = []
+    const none = <span className="italic">None</span>
+    if (s.title && s.title !== base.title.trim()) rows.push({ field: 'title', label: 'Title', current: base.title || none, suggested: s.title })
+    if (s.description && s.description !== base.description.trim()) rows.push({ field: 'description', label: 'Description', current: base.description || none, suggested: <span className="whitespace-pre-line">{s.description}</span> })
+    const cat = categories.find((c) => c.id === s.categoryId)
+    if (cat && cat.id !== base.categoryId) rows.push({ field: 'categoryId', label: 'Category', current: categories.find((c) => c.id === base.categoryId)?.name ?? none, suggested: cat.name })
+    if (s.priority !== base.priority) rows.push({ field: 'priority', label: 'Priority', current: fmtPriority(base.priority), suggested: fmtPriority(s.priority) })
+    if (s.tags.some((t) => !base.tags.includes(t))) rows.push({ field: 'tags', label: 'Tags', current: base.tags.length ? base.tags.join(', ') : none, suggested: Array.from(new Set([...base.tags, ...s.tags])).join(', ') })
+    if (s.dueAt && toLocalInput(s.dueAt) !== base.dueAt) rows.push({ field: 'dueAt', label: 'Due date', current: base.dueAt ? fmtDate(fromLocalInput(base.dueAt), true) : none, suggested: fmtPolishDue(s) })
+    if (s.followUp && (!base.followUpEnabled || base.followUpNote !== s.followUp.note)) {
+      rows.push({ field: 'followUp', label: 'Follow-up', current: base.followUpEnabled ? base.followUpNote || 'Follow up' : none, suggested: `${s.followUp.note} · ${fmtDate(s.followUp.dueAt, true)}` })
+    }
+    return rows
+  }, [polish, categories])
+
+  const applyPolish = (fields: PolishField[]) => {
+    if (!polish) return
+    const patch = Object.assign({}, ...fields.map((f) => polishPatch(polish.suggestion, f, polish.base))) as Partial<FormState>
+    setForm((f) => ({ ...f, ...patch }))
+    setErrors({})
+    setPolish({ ...polish, applied: Array.from(new Set([...polish.applied, ...fields])) })
+  }
+
+  const undoPolish = () => {
+    if (!polish) return
+    const keys = polish.applied.flatMap((f) => POLISH_KEYS[f])
+    const restore = Object.fromEntries(keys.map((k) => [k, polish.base[k]])) as Partial<FormState>
+    setForm((f) => ({ ...f, ...restore }))
+    setPolish({ ...polish, applied: [] })
+    toast({ kind: 'info', title: 'AI changes undone' })
+  }
+
+  const followUpBody = () =>
+    form.followUpEnabled && form.followUpDueAt ? { note: form.followUpNote.trim() || 'Follow up', dueAt: fromLocalInput(form.followUpDueAt)!, urgency: form.followUpUrgency } : undefined
+
+  const create = async (another: boolean) => {
+    const fu = followUpBody()
+    const res = await taskCommands.create({
+      title: form.title.trim(),
+      description: form.description.trim() || undefined,
+      categoryId: form.categoryId || undefined,
+      numberOverride: showAssign && form.categoryId && form.numberOverride.trim() ? form.numberOverride.trim() : undefined,
+      tags: form.tags,
+      priority: form.priority,
+      dueAt: fromLocalInput(form.dueAt),
+      reminderAt: fromLocalInput(form.reminderAt),
+      assigneeIds: showAssign && form.assigneeIds.length ? form.assigneeIds : undefined,
+      source: 'form',
+      followUp: fu ? { ...fu, aiGenerated: false } : undefined,
+      attachmentIds: newFiles.length ? newFiles.map((f) => f.id) : undefined,
+    })
+    toast(res.queued ? { kind: 'warning', title: 'Saved offline', body: 'The task will sync when you’re back online.' } : { kind: 'success', title: 'Task created', body: res.data.number ? `${res.data.number} · ${res.data.title}` : res.data.title })
+    if (another) {
+      setForm({ ...emptyForm(new URLSearchParams(), user?.id), categoryId: form.categoryId, assigneeIds: form.assigneeIds })
+      setErrors({})
+      titleRef.current?.focus()
+      return
+    }
+    navigate(res.data.id.startsWith('local_') ? '/app/tasks' : `/app/tasks/${res.data.id}`)
+  }
+
+  const update = async () => {
+    if (!task) return
+    const hasPatch = Object.keys(patch).length > 0
+    let current = task
+    let queued = false
+    if (hasPatch) {
+      const res = await taskCommands.update(task, patch)
+      current = res.data
+      queued = res.queued
+    }
+    const extrasSkipped: string[] = []
+    if (followUpChanged) {
+      if (online && !task.id.startsWith('local_')) {
+        const fu = followUpBody()
+        if (fu) await taskApi.setFollowUp(task.id, fu)
+        else if (task.followUp && task.followUp.status !== 'done') await taskApi.updateFollowUp(task.id, { status: 'done' })
+      } else extrasSkipped.push('follow-up')
+    }
+    if (newFiles.length) {
+      if (online && !task.id.startsWith('local_')) await taskApi.attach(task.id, newFiles.map((f) => f.id))
+      else extrasSkipped.push('attachments')
+    }
+    if (!hasPatch && !followUpChanged && !newFiles.length) {
+      toast({ kind: 'info', title: 'No changes to save' })
+    } else {
+      toast(
+        queued
+          ? { kind: 'warning', title: 'Saved offline', body: 'Your changes will sync when you’re back online.' }
+          : { kind: 'success', title: 'Task updated' },
+      )
+      if (extrasSkipped.length) toast({ kind: 'warning', title: `Couldn’t update ${extrasSkipped.join(' and ')} offline`, body: 'Edit them again once you’re online.' })
+    }
+    navigate(current.id.startsWith('local_') ? '/app/tasks' : `/app/tasks/${current.id}`)
+  }
+
+  const submit = async (e: FormEvent | null, another = false) => {
+    e?.preventDefault()
+    setFormError(undefined)
+    if (!validate()) return
+    setSaving(another ? 'another' : 'save')
+    try {
+      if (editing) await update()
+      else await create(another)
+    } catch (err) {
+      handleError(err)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const reloadLatest = async () => {
+    setConflict(false)
+    await detail.reload()
+  }
+
+  // ---------- Loading / error (edit) ----------
+  if (editing && detail.loading && !task) return <PageLoader />
+  if (editing && detail.error && !task) return <ErrorState error={detail.error} onRetry={() => void detail.reload()} />
+
+  return (
+    <div className="mx-auto max-w-3xl">
+      <PageHeader
+        title={editing ? 'Edit task' : 'New task'}
+        subtitle={editing ? (task?.number ? `${task.number} · ${task.title}` : task?.title) : 'Fill in the details, or let the assistant do it for you.'}
+        breadcrumb={
+          <Link to="/app/tasks" className="hover:text-fg">
+            Tasks
+          </Link>
+        }
+        actions={
+          !editing && (
+            <Link to="/app/capture" className="inline-flex h-9 items-center gap-2 rounded-lg border border-border bg-surface-2 px-3 text-sm font-medium text-fg hover:bg-surface-3">
+              <Mic className="h-4 w-4" aria-hidden />
+              Faster: speak it
+            </Link>
+          )
+        }
+      />
+
+      {conflict && (
+        <div role="alert" className="mb-4 flex flex-col gap-3 rounded-lg border border-warning/40 bg-warning-soft p-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="flex items-start gap-2 text-sm text-warning">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+            Someone else changed this task while you were editing. Reload the latest version and re-apply your changes.
+          </p>
+          <Button size="sm" variant="secondary" icon={<RefreshCw className="h-4 w-4" aria-hidden />} onClick={() => void reloadLatest()}>
+            Reload latest
+          </Button>
+        </div>
+      )}
+
+      <form onSubmit={(e) => void submit(e)} noValidate>
+        <Card className="flex flex-col gap-5 p-4 sm:p-6">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
+            <Input ref={titleRef} label="Title" required value={form.title} error={errors.title} onChange={(e) => set('title', e.target.value)} placeholder="e.g. Send Q3 budget report to finance" maxLength={200} wrapperClassName="flex-1" />
+            <Button
+              type="button"
+              variant="secondary"
+              className="sm:mt-[26px]"
+              icon={<Sparkles className="h-4 w-4 text-brand" aria-hidden />}
+              loading={polishing}
+              disabled={!form.title.trim() || !online || polishing}
+              onClick={() => void improve()}
+              title={!online ? 'Needs a connection' : !form.title.trim() ? 'Type a title first' : 'Rewrite this as a clear task and suggest details'}
+            >
+              Improve with AI
+            </Button>
+          </div>
+          {polish && (
+            <PolishSuggestion
+              suggestion={polish.suggestion}
+              rows={polishRows}
+              applied={polish.applied}
+              onApply={(f) => applyPolish([f])}
+              onApplyAll={() => applyPolish(polishRows.map((r) => r.field))}
+              onDismiss={() => setPolish(undefined)}
+              onUndo={polish.applied.length ? undoPolish : undefined}
+            />
+          )}
+          <Textarea label="Description" value={form.description} error={errors.description} onChange={(e) => set('description', e.target.value)} rows={3} placeholder="Add context, links or acceptance criteria" />
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Select label="Category" value={form.categoryId} error={errors.categoryId} onChange={(e) => set('categoryId', e.target.value)} options={categoryOptions} placeholder="None" />
+            <div className="flex flex-col gap-1.5">
+              <span className="text-sm font-medium text-fg">Priority</span>
+              <div>
+                <Segmented label="Priority" value={form.priority} onChange={(v) => set('priority', v)} options={PRIORITY_OPTIONS} />
+              </div>
+            </div>
+          </div>
+
+          {showAssign && form.categoryId && !editing && (
+            <Input
+              label="Task number override"
+              value={form.numberOverride}
+              error={errors.numberOverride}
+              onChange={(e) => set('numberOverride', e.target.value)}
+              placeholder={numberPreview}
+              hint={`Leave blank to use the next number automatically (${numberPreview}).`}
+              wrapperClassName="sm:max-w-xs"
+            />
+          )}
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Input label="Due date & time" type="datetime-local" value={form.dueAt} error={errors.dueAt} onChange={(e) => set('dueAt', e.target.value)} />
+            <Input
+              label="Reminder"
+              type="datetime-local"
+              value={form.reminderAt}
+              error={errors.reminderAt}
+              onChange={(e) => set('reminderAt', e.target.value)}
+              hint={reminderAfterDue ? undefined : 'Optional'}
+              className={reminderAfterDue ? 'border-warning' : undefined}
+            />
+            {reminderAfterDue && (
+              <p className="flex items-center gap-1 text-xs font-medium text-warning sm:col-span-2" role="status">
+                <AlertTriangle className="h-3.5 w-3.5" aria-hidden />
+                The reminder is at or after the due time — you may want it earlier.
+              </p>
+            )}
+          </div>
+
+          {needsReason && (
+            <Textarea
+              data-field="changeReason"
+              label="Reason for deadline change"
+              required
+              rows={2}
+              value={form.changeReason}
+              error={errors.changeReason}
+              onChange={(e) => set('changeReason', e.target.value)}
+              hint="This task is assigned to other people — they’ll see why the deadline moved."
+            />
+          )}
+
+          <TagInput label="Tags" value={form.tags} onChange={(v) => set('tags', v)} />
+
+          {showAssign && (
+            <AssigneePicker label="Assignees" value={form.assigneeIds} onChange={(v) => set('assigneeIds', v)} teams={teams} error={errors.assigneeIds} hint="Add people individually or a whole team at once." />
+          )}
+
+          {/* Attachments */}
+          <div className="flex flex-col gap-2">
+            <span className="text-sm font-medium text-fg" id="attach-label">
+              Attachments
+            </span>
+            {form.files.length > 0 && (
+              <ul className="divide-y divide-border rounded-lg border border-border" aria-labelledby="attach-label">
+                {form.files.map((f) => (
+                  <li key={f.id} className="flex items-center gap-3 px-3 py-2 text-sm">
+                    <Paperclip className="h-4 w-4 shrink-0 text-subtle" aria-hidden />
+                    <span className="min-w-0 flex-1 truncate text-fg">{f.name}</span>
+                    <span className="text-xs text-subtle">{fmtBytes(f.size)}</span>
+                    {!f.existing && (
+                      <button
+                        type="button"
+                        onClick={() => set('files', form.files.filter((x) => x.id !== f.id))}
+                        className="rounded p-1 text-subtle hover:bg-surface-2 hover:text-danger focus-visible:outline-2 focus-visible:outline-brand"
+                        aria-label={`Remove ${f.name}`}
+                      >
+                        <Trash2 className="h-4 w-4" aria-hidden />
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="flex flex-wrap items-center gap-3">
+              <input ref={fileInput} type="file" multiple className="sr-only" id="task-files" onChange={(e) => void onUpload(e.target.files)} disabled={!online} tabIndex={-1} />
+              <Button type="button" variant="secondary" size="sm" disabled={!online} loading={uploading > 0} icon={<Upload className="h-4 w-4" aria-hidden />} onClick={() => fileInput.current?.click()} aria-describedby="attach-hint">
+                {uploading > 0 ? 'Uploading…' : 'Add files'}
+              </Button>
+              <span id="attach-hint" className={cn('text-xs', online ? 'text-subtle' : 'text-warning')}>
+                {online ? 'Up to 20 MB per file.' : 'Attachments need a connection — add them once you’re back online.'}
+              </span>
+            </div>
+          </div>
+
+          {/* Follow-up */}
+          <div className="flex flex-col gap-3 rounded-lg border border-border p-4">
+            <Switch checked={form.followUpEnabled} onChange={(v) => set('followUpEnabled', v)} label="Follow-up needed" description="Get nudged to chase someone before the deadline." />
+            {form.followUpEnabled && (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Input label="Follow-up note" wrapperClassName="sm:col-span-2" value={form.followUpNote} onChange={(e) => set('followUpNote', e.target.value)} placeholder="e.g. Check with legal on approval" />
+                <Input
+                  data-field="followUpDueAt"
+                  label="Follow up on"
+                  type="datetime-local"
+                  required
+                  value={form.followUpDueAt}
+                  error={errors.followUpDueAt}
+                  onChange={(e) => set('followUpDueAt', e.target.value)}
+                  className={followUpAfterDue ? 'border-warning' : undefined}
+                />
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-sm font-medium text-fg">Urgency</span>
+                  <div>
+                    <Segmented label="Follow-up urgency" value={form.followUpUrgency} onChange={(v) => set('followUpUrgency', v)} options={PRIORITY_OPTIONS} />
+                  </div>
+                </div>
+                {followUpAfterDue && (
+                  <p className="flex items-center gap-1 text-xs font-medium text-warning sm:col-span-2" role="status">
+                    <AlertTriangle className="h-3.5 w-3.5" aria-hidden />
+                    The follow-up is on or after the due date.
+                  </p>
+                )}
+              </div>
+            )}
+            {editing && !form.followUpEnabled && task?.followUp && task.followUp.status !== 'done' && <p className="text-xs text-subtle">Turning this off marks the existing follow-up as done.</p>}
+          </div>
+
+          {formError && (
+            <p role="alert" className="flex items-start gap-2 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+              {formError}
+            </p>
+          )}
+
+          <div className="flex flex-col-reverse gap-2 border-t border-border pt-4 sm:flex-row sm:justify-end">
+            <Button type="button" variant="ghost" onClick={() => navigate(-1)} disabled={!!saving}>
+              Cancel
+            </Button>
+            {!editing && (
+              <Button type="button" variant="secondary" loading={saving === 'another'} disabled={!!saving || uploading > 0} onClick={() => void submit(null, true)}>
+                Save & add another
+              </Button>
+            )}
+            <Button type="submit" loading={saving === 'save'} disabled={!!saving || uploading > 0}>
+              {editing ? 'Save changes' : 'Create task'}
+            </Button>
+          </div>
+        </Card>
+      </form>
+    </div>
+  )
+}

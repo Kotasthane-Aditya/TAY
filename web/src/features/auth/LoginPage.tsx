@@ -1,0 +1,110 @@
+import { useState, type FormEvent } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router'
+import { Building2, LogIn, Mail } from 'lucide-react'
+import { Button, Input } from '@/components/ui/primitives'
+import { homePathFor, useAuthStore } from '@/store/authStore'
+import type { User } from '@/types/models'
+import { AuthHeader, FormAlert, PasswordInput, splitError } from './shared'
+
+/** Only allow in-app relative redirects (prevents open-redirects via ?next=). */
+function safeNext(next: string | null) {
+  if (!next || !next.startsWith('/') || next.startsWith('//')) return undefined
+  return next
+}
+
+export default function LoginPage() {
+  const navigate = useNavigate()
+  const [params] = useSearchParams()
+  const login = useAuthStore((s) => s.login)
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState<string | null>(null)
+  const [fields, setFields] = useState<Record<string, string>>({})
+  const [error, setError] = useState<{ message: string; kind: 'failed' | 'deactivated' | 'pending' | 'declined' } | null>(null)
+
+  const signIn = async (creds: { email: string; password: string }, key: string) => {
+    setBusy(key)
+    setError(null)
+    setFields({})
+    try {
+      const user: User = await login({ email: creds.email.trim(), password: creds.password })
+      navigate(safeNext(params.get('next')) ?? homePathFor(user), { replace: true })
+    } catch (e) {
+      const { fields: f, message, code } = splitError(e)
+      setFields(f)
+      if (message) setError({ message, kind: code !== 'FORBIDDEN' ? 'failed' : /waiting for approval|verify your email/i.test(message) ? 'pending' : /declined/i.test(message) ? 'declined' : 'deactivated' })
+      setBusy(null)
+    }
+  }
+
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault()
+    const f: Record<string, string> = {}
+    if (!email.trim()) f.email = 'Email is required'
+    if (!password) f.password = 'Password is required'
+    if (Object.keys(f).length) return setFields(f)
+    void signIn({ email, password }, 'form')
+  }
+
+  return (
+    <div>
+      <AuthHeader title="Welcome back" subtitle="Sign in to capture, track and follow up on your tasks." />
+
+      <form onSubmit={onSubmit} noValidate className="space-y-4">
+        <div aria-live="assertive">
+          {error && (
+            <FormAlert tone={error.kind === 'pending' ? 'info' : 'danger'}>
+              <p className="font-medium">{{ failed: 'Sign-in failed', deactivated: 'Account deactivated', pending: 'Waiting for approval', declined: 'Join request declined' }[error.kind]}</p>
+              <p className="mt-0.5 opacity-90">{error.message}</p>
+              {error.kind === 'failed' && (
+                <p className="mt-1 text-xs opacity-90">
+                  Forgot it?{' '}
+                  <Link to="/forgot-password" className="font-medium underline">
+                    Reset your password
+                  </Link>
+                </p>
+              )}
+            </FormAlert>
+          )}
+        </div>
+
+        <Input
+          label="Email"
+          type="email"
+          autoComplete="email"
+          inputMode="email"
+          required
+          leading={<Mail className="h-4 w-4" />}
+          placeholder="you@company.com"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          error={fields.email}
+          autoFocus
+        />
+        <div>
+          <PasswordInput label="Password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} error={fields.password} />
+          <div className="mt-1.5 text-right">
+            <Link to="/forgot-password" className="text-xs font-medium text-brand-strong hover:underline">
+              Forgot password?
+            </Link>
+          </div>
+        </div>
+
+        <Button type="submit" size="lg" className="w-full" loading={busy === 'form'} disabled={!!busy} icon={<LogIn className="h-4 w-4" aria-hidden />}>
+          Sign in
+        </Button>
+      </form>
+
+      <p className="mt-6 text-center text-sm text-muted">
+        New here?{' '}
+        <Link to="/register" className="font-medium text-brand-strong hover:underline">
+          Create an account
+        </Link>
+      </p>
+      <p className="mt-2 flex items-start justify-center gap-1.5 text-center text-xs text-subtle">
+        <Building2 className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden />
+        <span>Joining your company? Open the link your administrator shared.</span>
+      </p>
+    </div>
+  )
+}

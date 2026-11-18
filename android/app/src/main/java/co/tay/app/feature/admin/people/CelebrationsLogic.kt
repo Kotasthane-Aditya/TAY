@@ -1,0 +1,97 @@
+package co.tay.app.feature.admin.people
+
+import co.tay.app.data.remote.dto.CelebrationItem
+import co.tay.app.data.remote.dto.CelebrationsResponse
+import co.tay.app.domain.model.MembershipStatus
+import co.tay.app.domain.model.User
+import java.net.URLEncoder
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+// Pure helpers for birthdays & work anniversaries (web features/admin/components/celebrations.tsx + CelebrationsPage).
+
+enum class CelebrationKind { Birthday, Anniversary }
+
+data class CelebrationEntry(val kind: CelebrationKind, val item: CelebrationItem)
+
+/** Selectable look-ahead windows (web `Segmented`: 7 / 30 / 90 days). */
+val CELEBRATION_WINDOWS = listOf(7, 30, 90)
+
+object CelebrationRules {
+    fun whenLabel(daysAway: Int) = when (daysAway) {
+        0 -> "Today"
+        1 -> "Tomorrow"
+        else -> "In $daysAway days"
+    }
+
+    /** "Sat, 18 Oct" — never the year (the birth year must not be exposed). */
+    fun dayMonth(ymd: String, locale: Locale = Locale.getDefault()): String =
+        parseYmd(ymd)?.format(DateTimeFormatter.ofPattern("EEE, d MMM", locale)) ?: ymd
+
+    fun occasion(kind: CelebrationKind, item: CelebrationItem, orgName: String?): String {
+        if (kind == CelebrationKind.Birthday) return "Birthday"
+        val y = item.years ?: 0
+        return "$y year${if (y == 1) "" else "s"} at ${orgName ?: "the company"}"
+    }
+
+    fun todays(r: CelebrationsResponse): List<CelebrationEntry> =
+        r.birthdays.filter { it.daysAway == 0 }.map { CelebrationEntry(CelebrationKind.Birthday, it) } +
+            r.anniversaries.filter { it.daysAway == 0 }.map { CelebrationEntry(CelebrationKind.Anniversary, it) }
+
+    /** Items 1..6 days away. */
+    fun thisWeek(items: List<CelebrationItem>) = items.filter { it.daysAway in 1..6 }
+    fun later(items: List<CelebrationItem>) = items.filter { it.daysAway >= 7 }
+
+    /** Dashboard widget: today and this week, birthdays and anniversaries merged, soonest first, at most [limit]. */
+    fun widgetItems(r: CelebrationsResponse, limit: Int = 5): List<CelebrationEntry> =
+        (r.birthdays.map { CelebrationEntry(CelebrationKind.Birthday, it) } + r.anniversaries.map { CelebrationEntry(CelebrationKind.Anniversary, it) })
+            .sortedWith(compareBy<CelebrationEntry>({ it.item.daysAway }, { it.item.name }))
+            .take(limit)
+
+    fun missingTotal(r: CelebrationsResponse) = r.missing.dateOfBirth + r.missing.joinedOn
+
+    /** "2 employees have no date of birth and 1 has no joining date — add them so nobody is missed." */
+    fun missingMessage(r: CelebrationsResponse): String {
+        val dob = r.missing.dateOfBirth
+        val joined = r.missing.joinedOn
+        val parts = listOfNotNull(
+            if (dob > 0) "$dob employee${if (dob == 1) " has" else "s have"} no date of birth" else null,
+            if (joined > 0) "$joined ${if (joined == 1) "has" else "have"} no joining date" else null,
+        )
+        return parts.joinToString(" and ") + " — add them so nobody is missed."
+    }
+
+    /** Active, approved employees lacking a date (for the "fill missing dates" sheet). */
+    fun missingDates(employees: List<User>): List<User> =
+        employees.filter { it.active && (it.membershipStatus == null || it.membershipStatus == MembershipStatus.Active) && (it.dateOfBirth.isNullOrEmpty() || it.joinedOn.isNullOrEmpty()) }
+            .sortedBy { it.name.lowercase() }
+
+    private fun enc(s: String) = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
+
+    fun wishesSubject(kind: CelebrationKind, name: String): String {
+        val first = name.split(' ').first()
+        return if (kind == CelebrationKind.Birthday) "Happy birthday, $first!" else "Happy work anniversary, $first!"
+    }
+
+    fun wishesBody(kind: CelebrationKind, item: CelebrationItem, orgName: String?): String {
+        val first = item.name.split(' ').first()
+        return if (kind == CelebrationKind.Birthday) "Hi $first,\n\nWishing you a very happy birthday and a wonderful year ahead!\n\n"
+        else {
+            val y = item.years ?: 0
+            "Hi $first,\n\nCongratulations on completing $y year${if (y == 1) "" else "s"} at ${orgName ?: "the company"}! Thank you for everything you do.\n\n"
+        }
+    }
+
+    /** `mailto:` URI for a wish (web `wishesHref`). */
+    fun wishesMailto(kind: CelebrationKind, item: CelebrationItem, email: String?, orgName: String?): String =
+        "mailto:${email?.let(::enc) ?: ""}?subject=${enc(wishesSubject(kind, item.name))}&body=${enc(wishesBody(kind, item, orgName))}"
+
+    fun validateDates(dob: LocalDate?, joined: LocalDate?, today: LocalDate): Map<String, String> {
+        val e = linkedMapOf<String, String>()
+        if (dob != null && !dob.isBefore(today)) e["dateOfBirth"] = "Date of birth must be in the past"
+        if (joined != null && joined.isAfter(today)) e["joinedOn"] = "Joining date can’t be in the future"
+        else if (joined != null && dob != null && !joined.isAfter(dob)) e["joinedOn"] = "Joining date must be after the date of birth"
+        return e
+    }
+}

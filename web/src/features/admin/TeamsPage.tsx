@@ -1,0 +1,205 @@
+import { useEffect, useState } from 'react'
+import { Pencil, Plus, Trash2, UsersRound } from 'lucide-react'
+import type { Team } from '@/types/models'
+import { orgApi } from '@/api/services'
+import { Avatar, AvatarStack, Button, Card, EmptyState, ErrorState, Input, PageHeader, Skeleton } from '@/components/ui/primitives'
+import { ConfirmDialog, Modal } from '@/components/ui/Modal'
+import { useAsync } from '@/hooks/useAsync'
+import { useLookupStore } from '@/store/lookupStore'
+import { toast } from '@/store/uiStore'
+import { PeoplePicker } from './components/PeoplePicker'
+import { errorFields, errorMessage } from './shared'
+
+export default function TeamsPage() {
+  const { data, error, loading, reload } = useAsync(() => orgApi.teams(), [])
+  const { people, load } = useLookupStore()
+  const [editing, setEditing] = useState<Team | 'new'>()
+  const [deleting, setDeleting] = useState<Team>()
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  const after = () => {
+    void reload()
+    void load(true)
+  }
+
+  async function remove() {
+    if (!deleting) return
+    setBusy(true)
+    try {
+      await orgApi.deleteTeam(deleting.id)
+      toast({ kind: 'success', title: `Team "${deleting.name}" deleted` })
+      setDeleting(undefined)
+      after()
+    } catch (e) {
+      toast({ kind: 'error', title: 'Could not delete team', body: errorMessage(e) })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div>
+      <PageHeader
+        title="Teams"
+        subtitle="Group people so you can assign work to a whole team at once"
+        actions={
+          <Button icon={<Plus className="h-4 w-4" />} onClick={() => setEditing('new')}>
+            New team
+          </Button>
+        }
+      />
+      {error && !data ? (
+        <ErrorState error={error} onRetry={reload} />
+      ) : !data && loading ? (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {Array.from({ length: 3 }, (_, i) => (
+            <Skeleton key={i} className="h-44" />
+          ))}
+        </div>
+      ) : !data?.length ? (
+        <Card>
+          <EmptyState
+            icon={<UsersRound className="h-5 w-5" />}
+            title="No teams yet"
+            body="Create a team to quickly assign tasks to a group of people."
+            action={
+              <Button icon={<Plus className="h-4 w-4" />} onClick={() => setEditing('new')}>
+                New team
+              </Button>
+            }
+          />
+        </Card>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {data.map((t) => {
+            const members = t.memberIds.map((id) => people.find((p) => p.id === id)).filter((p): p is NonNullable<typeof p> => !!p)
+            return (
+              <Card key={t.id} className="flex flex-col">
+                <div className="flex items-start justify-between gap-3 p-5 pb-3">
+                  <div className="min-w-0">
+                    <h2 className="truncate font-semibold text-fg">{t.name}</h2>
+                    <p className="text-xs text-subtle">
+                      {t.memberIds.length} member{t.memberIds.length === 1 ? '' : 's'}
+                    </p>
+                  </div>
+                  <AvatarStack people={members.map((m) => ({ name: m.name, color: m.avatarColor }))} max={4} />
+                </div>
+                <ul className="flex flex-1 flex-col gap-2 px-5 pb-4">
+                  {members.slice(0, 6).map((m) => (
+                    <li key={m.id} className="flex items-center gap-2 text-sm">
+                      <Avatar name={m.name} color={m.avatarColor} size={22} />
+                      <span className="truncate text-fg">{m.name}</span>
+                      {!m.active && <span className="text-xs text-danger">(deactivated)</span>}
+                    </li>
+                  ))}
+                  {members.length > 6 && <li className="text-xs text-subtle">+{members.length - 6} more</li>}
+                  {members.length === 0 && <li className="text-sm text-muted">No members yet.</li>}
+                </ul>
+                <div className="flex justify-end gap-1 border-t border-border px-3 py-2">
+                  <Button size="sm" variant="ghost" icon={<Pencil className="h-4 w-4" />} onClick={() => setEditing(t)}>
+                    Edit
+                  </Button>
+                  <Button size="sm" variant="ghost" icon={<Trash2 className="h-4 w-4" />} onClick={() => setDeleting(t)} className="hover:text-danger">
+                    Delete
+                  </Button>
+                </div>
+              </Card>
+            )
+          })}
+        </div>
+      )}
+
+      <TeamModal
+        target={editing}
+        onClose={() => setEditing(undefined)}
+        onSaved={() => {
+          setEditing(undefined)
+          after()
+        }}
+      />
+      <ConfirmDialog
+        open={!!deleting}
+        onClose={() => setDeleting(undefined)}
+        onConfirm={remove}
+        loading={busy}
+        danger
+        title={`Delete team "${deleting?.name}"?`}
+        body="Members keep their accounts and tasks. Tasks previously assigned to this team stay assigned to the same people."
+        confirmLabel="Delete team"
+      />
+    </div>
+  )
+}
+
+function TeamModal({ target, onClose, onSaved }: { target?: Team | 'new'; onClose: () => void; onSaved: () => void }) {
+  const isNew = target === 'new'
+  const [name, setName] = useState('')
+  const [members, setMembers] = useState<string[]>([])
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    if (!target) return
+    setErrors({})
+    setName(target === 'new' ? '' : target.name)
+    setMembers(target === 'new' ? [] : target.memberIds)
+  }, [target])
+
+  async function save() {
+    if (!name.trim()) return setErrors({ name: 'Name is required' })
+    setBusy(true)
+    try {
+      const body = { name: name.trim(), memberIds: members }
+      if (isNew) await orgApi.createTeam(body)
+      else if (target) await orgApi.updateTeam(target.id, body)
+      toast({ kind: 'success', title: isNew ? 'Team created' : 'Team updated' })
+      onSaved()
+    } catch (e) {
+      setErrors(errorFields(e))
+      toast({ kind: 'error', title: 'Could not save team', body: errorMessage(e) })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Modal
+      open={!!target}
+      onClose={onClose}
+      title={isNew ? 'New team' : 'Edit team'}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button loading={busy} onClick={save}>
+            {isNew ? 'Create team' : 'Save changes'}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        <Input
+          label="Team name"
+          required
+          value={name}
+          onChange={(e) => {
+            setName(e.target.value)
+            setErrors({})
+          }}
+          error={errors.name}
+          placeholder="e.g. People Ops"
+        />
+        <div className="flex flex-col gap-1.5">
+          <span className="text-sm font-medium text-fg">Members</span>
+          <PeoplePicker selected={members} onChange={setMembers} label="Members" />
+          {errors.memberIds && <p className="text-xs text-danger">{errors.memberIds}</p>}
+        </div>
+      </div>
+    </Modal>
+  )
+}

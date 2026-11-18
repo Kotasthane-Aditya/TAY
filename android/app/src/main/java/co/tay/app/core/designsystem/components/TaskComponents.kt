@@ -1,0 +1,117 @@
+package co.tay.app.core.designsystem.components
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import co.tay.app.core.designsystem.TayTheme
+import co.tay.app.core.designsystem.parseHexColor
+import co.tay.app.core.utilities.Format
+import co.tay.app.domain.model.Category
+import co.tay.app.domain.model.Priority
+import co.tay.app.domain.model.Task
+import co.tay.app.domain.model.TaskSource
+import co.tay.app.domain.model.TaskStatus
+import com.composables.icons.lucide.AlarmClock
+import com.composables.icons.lucide.CalendarClock
+import com.composables.icons.lucide.CloudOff
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Mic
+import com.composables.icons.lucide.Paperclip
+import com.composables.icons.lucide.Repeat2
+import com.composables.icons.lucide.ShieldAlert
+
+// Task-related display pieces shared by Tasks, Dashboards, Follow-ups and the Admin portal (web `TaskBits.tsx`).
+
+@Composable
+fun PriorityBadge(priority: Priority, modifier: Modifier = Modifier) {
+    val tone = when (priority) { Priority.High -> Tone.Danger; Priority.Medium -> Tone.Warning; Priority.Low -> Tone.Neutral }
+    TayBadge(priority.label, modifier.semantics { contentDescription = "Priority: ${priority.label}" }, tone)
+}
+
+@Composable
+fun StatusBadge(status: TaskStatus, modifier: Modifier = Modifier) {
+    val tone = when (status) { TaskStatus.Completed -> Tone.Success; TaskStatus.Overdue -> Tone.Danger; TaskStatus.InProgress -> Tone.Info; TaskStatus.Pending -> Tone.Neutral }
+    TayBadge(status.label, modifier, tone)
+}
+
+@Composable
+fun CategoryChip(category: Category?, modifier: Modifier = Modifier) {
+    if (category != null) TayBadge(category.name, modifier, dot = parseHexColor(category.color))
+}
+
+@Composable
+fun DueLabel(dueAt: String?, status: TaskStatus, modifier: Modifier = Modifier) {
+    val c = TayTheme.colors
+    if (dueAt == null) { Text("No deadline", modifier, style = MaterialTheme.typography.bodySmall, color = c.subtle); return }
+    val color = when (Format.dueTone(dueAt, status)) { Format.DueTone.Danger -> c.danger; Format.DueTone.Warning -> c.warning; Format.DueTone.Muted -> c.muted }
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Icon(Lucide.CalendarClock, null, Modifier.size(14.dp), tint = color)
+        Text(Format.date(dueAt, withTime = true), style = MaterialTheme.typography.bodySmall, color = color)
+    }
+}
+
+@Composable
+fun TaskFlags(task: Task, modifier: Modifier = Modifier) {
+    val c = TayTheme.colors
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (task.pendingSync) Icon(Lucide.CloudOff, "Waiting to sync", Modifier.size(14.dp), tint = c.warning)
+        if (task.source == TaskSource.Voice) Icon(Lucide.Mic, "Captured by voice", Modifier.size(14.dp), tint = c.subtle)
+        if (task.followUp != null && task.followUp.status.name != "Done") Icon(Lucide.AlarmClock, "Has follow-up", Modifier.size(14.dp), tint = c.subtle)
+        if (task.carryForwardCount > 0) {
+            Icon(Lucide.Repeat2, null, Modifier.size(14.dp), tint = c.subtle)
+            Text("${task.carryForwardCount}", style = MaterialTheme.typography.bodySmall, color = c.subtle, modifier = Modifier.semantics { contentDescription = "Carried forward ${task.carryForwardCount} times" })
+        }
+        if (task.attachments.isNotEmpty()) Icon(Lucide.Paperclip, "Has attachments", Modifier.size(14.dp), tint = c.subtle)
+        if (task.escalated == true && task.status != TaskStatus.Completed) Icon(Lucide.ShieldAlert, "Escalated", Modifier.size(14.dp), tint = c.danger)
+    }
+}
+
+/** Compact task card used by lists, Kanban and dashboards. */
+@Composable
+fun TaskCard(
+    task: Task,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    category: Category? = null,
+    assignees: List<AvatarPerson> = emptyList(),
+    compact: Boolean = false,
+) {
+    val c = TayTheme.colors
+    TayCard(modifier, onClick = onClick, contentPadding = 12.dp) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+                Column(Modifier.weight(1f)) {
+                    task.number?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = c.subtle) }
+                    Text(
+                        task.title, style = MaterialTheme.typography.titleSmall,
+                        color = if (task.status == TaskStatus.Completed) c.muted else c.fg,
+                        textDecoration = if (task.status == TaskStatus.Completed) TextDecoration.LineThrough else null,
+                        maxLines = 3, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                PriorityBadge(task.priority)
+            }
+            if (!compact && category != null) CategoryChip(category)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                DueLabel(task.dueAt, task.status, Modifier.weight(1f, fill = false))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TaskFlags(task)
+                    if (!compact && assignees.isNotEmpty()) AvatarStack(assignees)
+                }
+            }
+        }
+    }
+}

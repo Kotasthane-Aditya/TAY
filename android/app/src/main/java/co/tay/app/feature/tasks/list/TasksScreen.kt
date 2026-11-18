@@ -1,0 +1,298 @@
+package co.tay.app.feature.tasks.list
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import co.tay.app.core.datastore.TaskViewMode
+import co.tay.app.core.designsystem.AppDimensions
+import co.tay.app.core.designsystem.ContentWidth
+import co.tay.app.core.designsystem.TayTheme
+import co.tay.app.core.designsystem.components.ButtonSize
+import co.tay.app.core.designsystem.components.ButtonVariant
+import co.tay.app.core.designsystem.components.ChoiceChips
+import co.tay.app.core.designsystem.components.DateField
+import co.tay.app.core.designsystem.components.EmptyState
+import co.tay.app.core.designsystem.components.ErrorState
+import co.tay.app.core.designsystem.components.FieldFrame
+import co.tay.app.core.designsystem.components.InfoBanner
+import co.tay.app.core.designsystem.components.InlineLoader
+import co.tay.app.core.designsystem.components.Option
+import co.tay.app.core.designsystem.components.PullRefreshBox
+import co.tay.app.core.designsystem.components.ScreenScaffold
+import co.tay.app.core.designsystem.components.SearchField
+import co.tay.app.core.designsystem.components.SkeletonList
+import co.tay.app.core.designsystem.components.TayBottomSheet
+import co.tay.app.core.designsystem.components.TayButton
+import co.tay.app.core.designsystem.components.TayDropdown
+import co.tay.app.core.designsystem.components.TayIconButton
+import co.tay.app.core.designsystem.components.TayPickerField
+import co.tay.app.core.designsystem.components.Tone
+import co.tay.app.core.navigation.LocalCurrentUser
+import co.tay.app.domain.model.Perm
+import co.tay.app.domain.model.Priority
+import co.tay.app.domain.model.Task
+import co.tay.app.domain.model.TaskStatus
+import co.tay.app.domain.model.User
+import co.tay.app.feature.tasks.components.Lookups
+import co.tay.app.feature.tasks.logic.TaskFilterState
+import co.tay.app.feature.tasks.logic.TaskPermissions
+import co.tay.app.feature.tasks.logic.TaskScope
+import co.tay.app.feature.tasks.logic.TaskSort
+import com.composables.icons.lucide.CalendarDays
+import com.composables.icons.lucide.CheckCheck
+import com.composables.icons.lucide.CloudOff
+import com.composables.icons.lucide.Columns3
+import com.composables.icons.lucide.List
+import com.composables.icons.lucide.ListChecks
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Mic
+import com.composables.icons.lucide.Plus
+import com.composables.icons.lucide.SlidersHorizontal
+import com.composables.icons.lucide.X
+
+@Composable
+fun TasksScreen(
+    onOpenTask: (String) -> Unit,
+    onNewTask: () -> Unit,
+    onVoice: () -> Unit,
+    vm: TasksViewModel = hiltViewModel(),
+) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    val lookups by vm.lookups.collectAsStateWithLifecycle()
+    TasksContent(state, lookups, LocalCurrentUser.current, vm, onOpenTask, onNewTask, onVoice)
+}
+
+@Composable
+fun TasksContent(
+    state: TasksUiState,
+    lookups: Lookups,
+    user: User?,
+    actions: TasksActions,
+    onOpenTask: (String) -> Unit,
+    onNewTask: () -> Unit,
+    onVoice: () -> Unit,
+) {
+    val c = TayTheme.colors
+    var filterSheet by rememberSaveable { mutableStateOf(false) }
+    val list = state.view == TaskViewMode.List
+    ScreenScaffold(
+        title = "Tasks",
+        actions = {
+            if (list && state.items.isNotEmpty()) {
+                TayIconButton(if (state.selecting) Lucide.X else Lucide.CheckCheck, if (state.selecting) "Cancel selection" else "Select tasks", { actions.setSelecting(!state.selecting) })
+            }
+            TayIconButton(Lucide.Mic, "Capture a task by voice", onVoice)
+        },
+        floatingActionButton = {
+            if (!state.selecting) {
+                ExtendedFloatingActionButton(onClick = onNewTask, containerColor = c.brand, contentColor = c.brandFg) {
+                    Icon(Lucide.Plus, null, Modifier.padding(end = 0.dp))
+                    Text("New task", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        },
+        bottomBar = {
+            if (state.selecting) SelectionBar(state.selected.size, state.bulkBusy, { actions.setSelecting(false) }, actions::completeSelected)
+        },
+    ) { padding ->
+        val header: @Composable () -> Unit = { TasksHeader(state, lookups, user, actions, onOpenFilters = { filterSheet = true }) }
+        Box(Modifier.fillMaxSize().padding(padding)) {
+            PullRefreshBox(state.refreshing, actions::refresh, Modifier.fillMaxSize()) {
+                when {
+                    state.error != null && state.items.isEmpty() && !state.loading ->
+                        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                            ContentWidth { Column { Box(Modifier.padding(horizontal = AppDimensions.gutter, vertical = 8.dp)) { header() }; ErrorState(state.error, onRetry = actions::retry) } }
+                        }
+                    state.view == TaskViewMode.Calendar -> TaskCalendarPane(state, lookups, user, actions, onOpenTask, header)
+                    state.view == TaskViewMode.Board -> TaskBoardPane(state, lookups, user, actions, onOpenTask, header)
+                    else -> TaskListPane(state, lookups, user, actions, onOpenTask, header, onNewTask)
+                }
+            }
+        }
+    }
+    if (filterSheet) FilterSheet(state, lookups, user, actions, onDismiss = { filterSheet = false })
+}
+
+@Composable
+private fun SelectionBar(count: Int, busy: Boolean, onCancel: () -> Unit, onComplete: () -> Unit) {
+    val c = TayTheme.colors
+    Surface(color = c.brandSoftOpaque, tonalElevation = 2.dp) {
+        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("$count selected", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = c.brandStrong)
+            TayButton("Clear", onCancel, variant = ButtonVariant.Ghost, size = ButtonSize.Sm)
+            TayButton("Mark complete", onComplete, variant = ButtonVariant.Success, size = ButtonSize.Sm, enabled = count > 0, loading = busy, leadingIcon = Lucide.CheckCheck)
+        }
+    }
+}
+
+/** Search, filters button, view switcher, scope chips and the offline banner. */
+@Composable
+fun TasksHeader(state: TasksUiState, lookups: Lookups, user: User?, actions: TasksActions, onOpenFilters: () -> Unit) {
+    val c = TayTheme.colors
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (state.fromCache) InfoBanner("Showing saved tasks (offline)", tone = Tone.Warning, icon = Lucide.CloudOff)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SearchField(state.filters.q, actions::setSearch, Modifier.weight(1f), placeholder = "Search title, number or tag")
+            val n = state.filters.sheetCount
+            TayButton(if (n > 0) "Filters ($n)" else "Filters", onOpenFilters, variant = ButtonVariant.Secondary, leadingIcon = Lucide.SlidersHorizontal)
+        }
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            ChoiceChips(
+                options = listOf(Option(TaskViewMode.List, "List"), Option(TaskViewMode.Board, "Board"), Option(TaskViewMode.Calendar, "Calendar")),
+                selected = setOf(state.view), onToggle = actions::setView,
+            )
+            if (user?.isBusiness == true) {
+                val scopes = buildList { add(TaskScope.Mine); add(TaskScope.Assigned); if (user.can(Perm.TASK_VIEW_ALL)) add(TaskScope.Org) }
+                ChoiceChips(options = scopes.map { Option(it, it.label) }, selected = setOf(state.filters.scope), onToggle = { s -> actions.updateFilters { it.copy(scope = s) } })
+            }
+        }
+        val active = state.filters.activeCount
+        if (state.view == TaskViewMode.List || active > 0) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                val countText = if (state.loading && state.items.isEmpty()) "Loading…" else "${state.total.coerceAtLeast(state.items.size)} task${if (state.total == 1) "" else "s"}"
+                Text(
+                    countText + if (active > 0) " · $active filter${if (active > 1) "s" else ""} applied" else "",
+                    style = MaterialTheme.typography.bodySmall, color = c.muted,
+                )
+                if (active > 0) TayButton("Clear filters", actions::clearFilters, variant = ButtonVariant.Ghost, size = ButtonSize.Sm)
+            }
+        }
+        if (state.loading && state.items.isNotEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth(), color = c.brand, trackColor = c.surface3)
+    }
+}
+
+@Composable
+private fun TaskListPane(
+    state: TasksUiState,
+    lookups: Lookups,
+    user: User?,
+    actions: TasksActions,
+    onOpenTask: (String) -> Unit,
+    header: @Composable () -> Unit,
+    onNewTask: () -> Unit,
+) {
+    val gridState: LazyGridState = rememberLazyGridState()
+    ContentWidth {
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = 320.dp), state = gridState, modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = AppDimensions.gutter, end = AppDimensions.gutter, top = 8.dp, bottom = 96.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            item(span = { GridItemSpan(maxLineSpan) }, key = "header") { header() }
+            when {
+                state.isEmptyAndLoading -> item(span = { GridItemSpan(maxLineSpan) }) { SkeletonList(5) }
+                state.items.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) {
+                    val filtered = state.filters.activeCount > 0
+                    EmptyState(
+                        title = if (filtered) "No tasks match these filters" else "No tasks yet",
+                        body = if (filtered) "Try clearing a filter or searching for something else." else "Capture your first task by voice or with the form.",
+                        icon = Lucide.ListChecks,
+                        action = { if (filtered) TayButton("Clear filters", actions::clearFilters, variant = ButtonVariant.Secondary) else TayButton("New task", onNewTask, leadingIcon = Lucide.Plus) },
+                    )
+                }
+                else -> {
+                    items(state.items, key = { it.id }) { t ->
+                        TaskListItem(t, state, lookups, user, actions, onOpenTask)
+                    }
+                    if (state.hasMore) item(span = { GridItemSpan(maxLineSpan) }, key = "more") {
+                        LaunchedEffect(state.items.size) { actions.loadMore() }
+                        InlineLoader()
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TaskListItem(t: Task, state: TasksUiState, lookups: Lookups, user: User?, actions: TasksActions, onOpenTask: (String) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+        if (state.selecting) {
+            androidx.compose.material3.Checkbox(
+                checked = t.id in state.selected, onCheckedChange = { actions.toggleSelected(t.id) },
+                modifier = Modifier.padding(top = 8.dp),
+                colors = androidx.compose.material3.CheckboxDefaults.colors(checkedColor = TayTheme.colors.brand),
+            )
+        }
+        TaskRowCard(
+            task = t, lookups = lookups, canChangeStatus = !state.selecting && TaskPermissions.canChangeStatus(user, t), busy = t.id in state.busyIds,
+            meId = user?.id, meName = user?.name,
+            onOpen = { if (state.selecting) actions.toggleSelected(t.id) else onOpenTask(t.id) },
+            onMove = { actions.moveTo(t, it) }, modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun FilterSheet(state: TasksUiState, lookups: Lookups, user: User?, actions: TasksActions, onDismiss: () -> Unit) {
+    val f = state.filters
+    TayBottomSheet(onDismiss, title = "Filters & sort") {
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            FieldFrame("Status") {
+                ChoiceChips(
+                    options = listOf(TaskStatus.Pending, TaskStatus.InProgress, TaskStatus.Overdue, TaskStatus.Completed).map { Option(it, it.label) },
+                    selected = f.statuses, onToggle = { s -> actions.updateFilters { it.toggleStatus(s) } },
+                )
+            }
+            FieldFrame("Priority") {
+                ChoiceChips(options = Priority.entries.map { Option(it, it.label) }, selected = f.priorities, onToggle = { p -> actions.updateFilters { it.togglePriority(p) } })
+            }
+            TayDropdown<String?>(
+                options = buildList<Option<String?>> { add(Option(null, "All categories")); lookups.categories.filter { it.active || it.id == f.categoryId }.forEach { add(Option(it.id, it.name)) } },
+                selected = f.categoryId, onSelected = { id -> actions.updateFilters { it.copy(categoryId = id) } }, label = "Category",
+            )
+            if (user?.isBusiness == true && lookups.people.size > 1) {
+                val people = lookups.people.filter { it.active || it.id == f.assigneeId }
+                TayPickerField(
+                    options = listOf(Option("", "Anyone")) + people.map { Option(it.id, if (it.id == user.id) "${it.name} (me)" else it.name, hint = it.email) },
+                    selected = setOf(f.assigneeId ?: ""), onChange = { sel -> actions.updateFilters { it.copy(assigneeId = sel.firstOrNull()?.takeIf { s -> s.isNotEmpty() }) } },
+                    multi = false, label = "Assignee", placeholder = "Anyone",
+                )
+            }
+            if (state.view != TaskViewMode.Calendar) {
+                DateField(f.dueFrom, { d -> actions.updateFilters { it.copy(dueFrom = d) } }, label = "Due from", placeholder = "Any", maxDate = f.dueTo)
+                DateField(f.dueTo, { d -> actions.updateFilters { it.copy(dueTo = d) } }, label = "Due to", placeholder = "Any", minDate = f.dueFrom)
+            }
+            TayDropdown(options = TaskSort.entries.map { Option(it, it.label) }, selected = f.sort, onSelected = { s -> actions.updateFilters { it.copy(sort = s) } }, label = "Sort by")
+        }
+        Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TayButton("Clear filters", { actions.updateFilters { it.copy(statuses = emptySet(), priorities = emptySet(), categoryId = null, assigneeId = null, dueFrom = null, dueTo = null) } }, Modifier.weight(1f), variant = ButtonVariant.Outline, enabled = f.sheetCount > 0)
+            TayButton("Done", onDismiss, Modifier.weight(1f))
+        }
+    }
+}

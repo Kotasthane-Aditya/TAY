@@ -1,0 +1,218 @@
+package co.tay.app.feature.capture
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import co.tay.app.core.common.ApplicationScope
+import co.tay.app.core.common.AppResult
+import co.tay.app.core.network.NetworkMonitor
+import co.tay.app.core.session.SessionManager
+import co.tay.app.core.utilities.Format
+import co.tay.app.core.voice.VoiceFactory
+import co.tay.app.data.remote.dto.CreateExpenseRequest
+import co.tay.app.domain.model.Category
+import co.tay.app.domain.model.DirectoryEntry
+import co.tay.app.domain.model.ExpenseSource
+import co.tay.app.domain.model.Perm
+import co.tay.app.domain.repository.AiRepository
+import co.tay.app.domain.repository.ExpenseRepository
+import co.tay.app.domain.repository.LookupRepository
+import co.tay.app.domain.repository.TaskRepository
+import co.tay.app.feature.expenses.ExpenseDraft
+import co.tay.app.feature.expenses.ExpenseField
+import co.tay.app.feature.expenses.ExpenseRules
+import co.tay.app.feature.expenses.toDraft
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+enum class ReviewStatus { Empty, Review, Saving, Done }
+
+data class SavedTask(val candidateId: String, val id: String, val title: String, val queued: Boolean)
+data class SavedExpenseItem(val candidateId: String, val id: String, val description: String, val amount: Double, val currency: String, val queued: Boolean)
+
+data class ReviewUiState(
+    val status: ReviewStatus = ReviewStatus.Empty,
+    val payload: ReviewPayload? = null,
+    val candidates: List<CandidateDraft> = emptyList(),
+    val expenses: List<ExpenseDraft> = emptyList(),
+    val error: String? = null,
+    /** After the first save attempt, expense validation errors become visible. */
+    val showErrors: Boolean = false,
+    val taskErrors: Map<String, Map<String, String>> = emptyMap(),
+    val expenseErrors: Map<String, Map<String, String>> = emptyMap(),
+    val savedTasks: List<SavedTask> = emptyList(),
+    val savedExpenses: List<SavedExpenseItem> = emptyList(),
+    val online: Boolean = true,
+    val userId: String = "",
+    val canAssign: Boolean = false,
+    val categories: List<Category> = emptyList(),
+    val people: List<DirectoryEntry> = emptyList(),
+    val speaking: Boolean = false,
+    val speechNotice: String? = null,
+) {
+    val queuedSaves: Int get() = savedTasks.count { it.queued } + savedExpenses.count { it.queued }
+    val issues: List<ReviewIssue> get() = ReviewLogic.issues(candidates, expenses)
+    val selectedTasks: Int get() = candidates.count { it.include }
+    val selectedExpenses: Int get() = expenses.count { it.include }
+    val saving: Boolean get() = status == ReviewStatus.Saving
+    val blocked: Boolean get() = issues.isNotEmpty() || selectedTasks + selectedExpenses == 0
+    val editCount: Int get() = ReviewLogic.editCount(candidates, expenses)
+}
+
+@HiltViewModel
+class ReviewViewModel @Inject constructor(
+    private val session: ReviewSession,
+    private val tasks: TaskRepository,
+    private val expenses: ExpenseRepository,
+    private val ai: AiRepository,
+    private val lookup: LookupRepository,
+    private val auth: SessionManager,
+    private val monitor: NetworkMonitor,
+    voice: VoiceFactory,
+    @ApplicationScope private val appScope: CoroutineScope,
+) : ViewModel() {
+    private val speech = voice.speechOutput()
+    private val user = auth.currentUser
+    private val _state = MutableStateFlow(
+        ReviewUiState(userId = user?.id.orEmpty(), canAssign = user?.can(Perm.TASK_ASSIGN) == true, online = monitor.isOnline.value),
+    )
+    val state: StateFlow<ReviewUiState> = _state.asStateFlow()
+
+    init {
+        session.payload.value?.let(::load)
+        viewModelScope.launch { lookup.load() }
+        viewModelScope.launch { lookup.categories.collect { c -> _state.update { it.copy(categories = c) } } }
+        viewModelScope.launch { lookup.people.collect { p -> _state.update { it.copy(people = p.filter { e -> e.active }) } } }
+        viewModelScope.launch { monitor.isOnline.collect { o -> _state.update { it.copy(online = o) } } }
+        viewModelScope.launch { speech.speaking.collect { s -> _state.update { it.copy(speaking = s) } } }
+        viewModelScope.launch { speech.notice.collect { n -> _state.update { it.copy(speechNotice = n) } } }
+    }
+
+    private fun load(p: ReviewPayload) {
+        val uid = user?.id.orEmpty()
+        _state.update {
+            it.copy(
+                status = if (p.taskCount + p.expenseCount > 0) ReviewStatus.Review else ReviewStatus.Empty,
+                payload = p,
+                candidates = p.extraction.candidates.map { c -> ReviewLogic.toDraft(c, uid) },
+                expenses = p.extraction.expenses.map { e -> e.toDraft() },
+            )
+        }
+    }
+
+    // ---------------------------------------------------------------- editing
+
+    fun editCandidate(id: String, field: EditableField?, change: (CandidateDraft) -> CandidateDraft) = updateCandidates { c ->
+        if (c.candidateId == id) ReviewLogic.edit(c, field, change) else c
+    }
+
+    fun resetField(id: String, field: EditableField) = updateCandidates { c -> if (c.candidateId == id) ReviewLogic.reset(c, field) else c }
+
+    fun pickAlternative(id: String, iso: String) = updateCandidates { c -> if (c.candidateId == id) ReviewLogic.pickAlternative(c, iso) else c }
+    fun setDeadline(id: String, iso: String?) = updateCandidates { c -> if (c.candidateId == id) ReviewLogic.setDeadline(c, iso) else c }
+    fun chipDeadline(id: String, iso: String?) = updateCandidates { c -> if (c.candidateId == id) ReviewLogic.chipDeadline(c, iso) else c }
+
+    private fun updateCandidates(f: (CandidateDraft) -> CandidateDraft) = _state.update { it.copy(candidates = it.candidates.map(f), error = null) }
+
+    fun editExpense(id: String, field: ExpenseField?, change: (ExpenseDraft) -> ExpenseDraft) = _state.update { s ->
+        s.copy(expenses = s.expenses.map { if (it.candidateId == id) it.edited(field, change) else it }, error = null)
+    }
+
+    fun acceptAll() = _state.update { s -> ReviewLogic.acceptAll(s.candidates, s.expenses).let { (c, e) -> s.copy(candidates = c, expenses = e) } }
+
+    // ---------------------------------------------------------------- read aloud
+
+    fun toggleReadAloud() {
+        val s = _state.value
+        if (s.speaking) { speech.stop(); return }
+        val text = ReviewLogic.readout(s.candidates, s.expenses) { Format.date(it, withTime = true) }
+        speech.speak(text, s.payload?.language)
+    }
+
+    fun clearSpeechNotice() = speech.clearNotice()
+
+    // ---------------------------------------------------------------- save / discard
+
+    fun save() {
+        val s = _state.value
+        if (s.status != ReviewStatus.Review) return
+        if (s.blocked) {
+            _state.update { it.copy(showErrors = true, error = if (it.selectedTasks + it.selectedExpenses == 0) "Select at least one item to save." else "Fix the items listed below before saving.") }
+            return
+        }
+        val payload = s.payload ?: return
+        val extractionId = payload.extraction.extractionId
+        _state.update { it.copy(status = ReviewStatus.Saving, error = null, showErrors = true, taskErrors = emptyMap(), expenseErrors = emptyMap()) }
+        viewModelScope.launch {
+            // Anything already saved (earlier attempt) is skipped, so a retry never creates a duplicate.
+            for (c in _state.value.candidates.filter { it.include && it.savedTaskId == null }) {
+                val request = ReviewLogic.toCreateRequest(c, extractionId, payload.source, s.userId)
+                when (val r = tasks.create(request)) {
+                    is AppResult.Success -> _state.update { st ->
+                        st.copy(
+                            candidates = st.candidates.map { if (it.candidateId == c.candidateId) it.copy(savedTaskId = r.value.data.id) else it },
+                            savedTasks = st.savedTasks + SavedTask(c.candidateId, r.value.data.id, c.title.trim(), r.value.queued),
+                        )
+                    }
+                    is AppResult.Failure -> {
+                        _state.update { it.copy(status = ReviewStatus.Review, error = "Couldn't save: ${r.error.message}", taskErrors = it.taskErrors + (c.candidateId to r.error.fields)) }
+                        return@launch
+                    }
+                }
+            }
+            for (x in _state.value.expenses.filter { it.include && it.candidateId !in _state.value.savedExpenses.map { e -> e.candidateId } }) {
+                val amount = ExpenseRules.parseAmount(x.amount) ?: continue
+                val request = CreateExpenseRequest(
+                    amount = amount, currency = x.currency, category = x.category, description = x.description.trim(), spentOn = x.spentOn,
+                    paymentMethod = x.paymentMethod, merchant = x.merchant.trim().ifBlank { null },
+                    source = if (payload.source == CaptureSource.Voice) ExpenseSource.Voice else ExpenseSource.Text,
+                    extraction = x.extractionLink(extractionId),
+                )
+                when (val r = expenses.create(request)) {
+                    is AppResult.Success -> _state.update { st ->
+                        st.copy(savedExpenses = st.savedExpenses + SavedExpenseItem(x.candidateId, r.value.data.id, r.value.data.description, r.value.data.amount, r.value.data.currency, r.value.queued))
+                    }
+                    is AppResult.Failure -> {
+                        _state.update { it.copy(status = ReviewStatus.Review, error = "Couldn't save: ${r.error.message}", expenseErrors = it.expenseErrors + (x.candidateId to r.error.fields)) }
+                        return@launch
+                    }
+                }
+            }
+            // Correction feedback powers the accuracy KPI: best effort, online only, and it outlives this screen.
+            val feedback = ReviewLogic.feedback(extractionId, _state.value.candidates, _state.value.expenses)
+            if (monitor.isOnline.value) appScope.launch { feedback.forEach { runCatching { ai.feedback(it) } } }
+            payload.draftId?.let { runCatching { ai.deleteDraft(it) } }
+            session.clear()
+            _state.update { it.copy(status = ReviewStatus.Done) }
+        }
+    }
+
+    /** Throws the extraction away (and its offline draft, as the web does; the dialog warns about it). */
+    fun discard() {
+        speech.stop()
+        val draftId = _state.value.payload?.draftId
+        viewModelScope.launch {
+            draftId?.let { runCatching { ai.deleteDraft(it) } }
+            session.clear()
+            _state.update { ReviewUiState(userId = it.userId, canAssign = it.canAssign, online = it.online, categories = it.categories, people = it.people) }
+        }
+    }
+
+    /** Hands the transcript back to the capture screen for editing; the extraction stays available there ("Continue reviewing"). */
+    fun editTranscript() {
+        val p = _state.value.payload ?: return
+        speech.stop()
+        session.requestEdit(ReviewSession.EditRequest(p.transcript, p.language, p.source))
+    }
+
+    fun stopSpeaking() = speech.stop()
+
+    override fun onCleared() {
+        speech.release()
+    }
+}

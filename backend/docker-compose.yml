@@ -1,0 +1,18 @@
+services:
+  mysql:
+    image: mysql:8.4
+    # Binary logging is on by default in MySQL 8: let the non-root app user create the schema's triggers
+    # (same setting as the RDS parameter group).
+    command: ["--log-bin-trust-function-creators=1"]
+    environment:
+      MYSQL_DATABASE: ai_task_manager
+      MYSQL_USER: task_manager
+      MYSQL_PASSWORD: change-me
+      MYSQL_ROOT_PASSWORD: root-change-me
+    ports: ["3306:3306"]
+    volumes: ["mysql-data:/var/lib/mysql"]
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+volumes:
+  mysql-data:
