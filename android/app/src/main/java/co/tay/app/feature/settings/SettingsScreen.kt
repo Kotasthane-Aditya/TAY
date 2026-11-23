@@ -17,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -73,6 +74,7 @@ import co.tay.app.core.utilities.Format
 import co.tay.app.domain.model.CategoryType
 import co.tay.app.domain.model.Perm
 import co.tay.app.domain.model.SystemRole
+import co.tay.app.core.voice.DisclosureBody
 import co.tay.app.feature.capture.VoiceLanguages
 import com.composables.icons.lucide.Calendar
 import com.composables.icons.lucide.CalendarDays
@@ -204,18 +206,19 @@ private fun PreferencesTab(state: SettingsUiState, vm: SettingsViewModel) {
     val user = state.user ?: return
     val zones = remember(user.timezone) { TimeZones.options(user.timezone) }
     SettingsCard(
-        "Language & region", "Language is the default for voice input. Relative dates like “tomorrow” resolve in your time zone.",
+        "Language & region", "Your preferred language for the account. Relative dates like “tomorrow” resolve in your time zone.",
         footer = {
             state.prefsError?.let { InfoBanner(it, tone = Tone.Danger) }
             TayButton("Save preferences", vm::savePreferences, Modifier.fillMaxWidth(), loading = state.savingPrefs, enabled = state.prefsDirty, leadingIcon = Lucide.Save)
         },
     ) {
-        TayDropdown(VoiceLanguages.all.map { Option(it.code, it.label) }, state.language.takeIf { l -> VoiceLanguages.all.any { it.code == l } }, vm::setLanguage, label = "Voice input language", placeholder = state.language)
+        TayDropdown(VoiceLanguages.concrete.map { Option(it.code, it.label) }, state.language.takeIf { l -> VoiceLanguages.concrete.any { it.code == l } }, vm::setLanguage, label = "Preferred language", placeholder = state.language)
         TayPickerField(
             options = (zones + state.timezone).distinct().map { Option(it, it.replace('_', ' ')) }, selected = setOf(state.timezone),
             onChange = { s -> s.firstOrNull()?.let(vm::setTimezone) }, label = "Time zone", multi = false, sheetTitle = "Time zone",
         )
     }
+    VoiceInputCard(state, vm)
     SettingsCard("Appearance", "Applies immediately on this device.") {
         Text("Theme", style = MaterialTheme.typography.labelLarge, color = c.fg)
         ThemeChoice(state.prefs.theme, vm::setTheme)
@@ -228,6 +231,51 @@ private fun PreferencesTab(state: SettingsUiState, vm: SettingsViewModel) {
                 description = "Applies ${org.name}'s colour across the app. Turn off to keep the tay colours.",
             )
             BrandingPreview(org.branding.appName.ifBlank { org.name }, org.branding.primaryColor, state.prefs.useOrgBranding)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun VoiceInputCard(state: SettingsUiState, vm: SettingsViewModel) {
+    val c = TayTheme.colors
+    val v = state.voice
+    val status = VoiceSettingsLogic.status(v)
+    var showDisclosure by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) { vm.loadSpeechConfig() }
+    SettingsCard("Voice input", "Which language tay listens for, and whether recordings may be transcribed on the server.") {
+        TayDropdown(
+            VoiceLanguages.all.map { Option(it.code, it.label, hint = if (it.serverCapable) null else VoiceLanguages.ON_DEVICE_ONLY_HINT) },
+            state.voiceLanguage, vm::setVoiceLanguage, label = "Voice language",
+            hint = "Auto-detect and the first four languages use server transcription. “On this device only” languages use your phone's own speech recognition. Saved on this device.",
+        )
+        TayDivider()
+        Row(horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.weight(1f)) {
+                Text("Speech transcription", style = MaterialTheme.typography.labelLarge, color = c.fg)
+                Text("Recordings are sent to Google's Gemini service to be transcribed. The app does not store them.", style = MaterialTheme.typography.bodySmall, color = c.subtle)
+            }
+            if (v.loading && v.config == null) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = c.brand)
+            else TayBadge(
+                VoiceSettingsLogic.statusText(status),
+                tone = when (status) { VoiceSettingsLogic.Status.Granted -> Tone.Success; VoiceSettingsLogic.Status.NotGranted, VoiceSettingsLogic.Status.Withdrawn -> Tone.Warning; else -> Tone.Neutral },
+            )
+        }
+        when {
+            v.config != null && !v.config.enabled ->
+                InfoBanner("Server transcription isn't available right now. Voice input uses your phone's speech recognition.", icon = Lucide.Info)
+            v.loadFailed && v.config == null ->
+                InfoBanner("Couldn't load your transcription setting. Connect to the internet and try again.", tone = Tone.Warning, icon = Lucide.Info)
+        }
+        v.error?.let { InfoBanner(it, tone = Tone.Danger) }
+        v.config?.takeIf { it.enabled }?.let { cfg ->
+            if (cfg.consent.granted) cfg.consent.grantedAt?.let { Text(Format.date(it).let { d -> if (d == "Today" || d == "Yesterday") "Allowed ${d.lowercase()}" else "Allowed on $d" }, style = MaterialTheme.typography.bodySmall, color = c.subtle) }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (VoiceSettingsLogic.canAllow(v)) TayButton("Allow", { vm.setSpeechConsent(true) }, loading = v.busy, leadingIcon = Lucide.Check)
+                if (VoiceSettingsLogic.canWithdraw(v)) TayButton("Withdraw", { vm.setSpeechConsent(false) }, variant = ButtonVariant.Outline, loading = v.busy)
+                TayButton(if (showDisclosure) "Hide details" else "What is sent?", { showDisclosure = !showDisclosure }, variant = ButtonVariant.Ghost)
+            }
+            if (showDisclosure) DisclosureBody(cfg.consent.disclosure)
         }
     }
 }

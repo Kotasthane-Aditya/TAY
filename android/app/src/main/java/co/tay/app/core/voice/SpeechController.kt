@@ -23,6 +23,8 @@ import javax.inject.Singleton
 class VoiceFactory @Inject constructor(@dagger.hilt.android.qualifiers.ApplicationContext private val context: Context) {
     fun speechController(): SpeechController = SpeechController(context)
     fun speechOutput(): SpeechOutput = SpeechOutput(context)
+    /** In-memory WAV recorder for server transcription. Release it in `onCleared`. */
+    fun audioRecorder(): AudioRecorder = AudioRecorderController(context)
     fun recognitionAvailable(): Boolean = SpeechRecognizer.isRecognitionAvailable(context)
 }
 

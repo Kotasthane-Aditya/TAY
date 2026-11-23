@@ -80,16 +80,31 @@ export const extensionApi = {
   decide: (id: string, b: C.DecideExtensionRequest) => http.post<ExtensionRequest>(`/extensions/${id}/decision`, b),
 }
 
+function audioFilename(audio: Blob) {
+  const t = audio.type.toLowerCase()
+  if (t.includes('wav')) return 'intake.wav'
+  if (t.includes('ogg')) return 'intake.ogg'
+  if (t.includes('mp4') || t.includes('m4a') || t.includes('aac')) return 'intake.m4a'
+  if (t.includes('mpeg') || t.includes('mp3')) return 'intake.mp3'
+  return 'intake.webm'
+}
+
 export const aiApi = {
-  /** Uploads recorded audio for server-side STT. `transcriptHint` is used by the mock only. */
+  /**
+   * Uploads recorded audio for server-side speech-to-text. `language` is 'auto' or one hint code (never two).
+   * `transcriptHint` is legacy and only used by the mock server; the real flow never sends it.
+   */
   transcribe(audio: Blob, language: string, durationMs: number, transcriptHint?: string) {
     const form = new FormData()
-    form.append('audio', audio, 'intake.webm')
+    form.append('audio', audio, audioFilename(audio))
     form.append('language', language)
-    form.append('durationMs', String(durationMs))
+    form.append('client', 'web')
+    form.append('durationMs', String(Math.round(durationMs)))
     if (transcriptHint) form.append('transcriptHint', transcriptHint)
     return http.upload<C.TranscribeResponse>('/ai/transcribe', form)
   },
+  speechConfig: () => http.get<C.SpeechConfig>('/ai/speech/config'),
+  setSpeechConsent: (granted: boolean, version: string) => http.put<C.SpeechConsent>('/ai/speech/consent', { granted, version }),
   extract: (b: C.ExtractRequest) => http.post<C.ExtractResponse>('/ai/extract', b),
   /** 'Improve with AI' on the task form. Never saves anything. */
   polishTask: (b: C.PolishTaskRequest) => http.post<C.PolishTaskResponse>('/ai/polish-task', b),

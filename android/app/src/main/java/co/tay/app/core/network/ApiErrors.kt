@@ -41,6 +41,8 @@ object ApiErrors {
             "INVALID_OTP" -> ErrorKind.InvalidOtp
             "RATE_LIMITED" -> ErrorKind.RateLimited
             "AI_UNAVAILABLE" -> ErrorKind.AiUnavailable
+            ApiError.SPEECH_CONSENT_REQUIRED -> ErrorKind.SpeechConsentRequired
+            ApiError.SPEECH_QUOTA_EXCEEDED -> ErrorKind.RateLimited
             "SERVICE_UNAVAILABLE" -> ErrorKind.ServiceUnavailable
             else -> when {
                 status == 401 -> ErrorKind.Unauthenticated
@@ -73,6 +75,7 @@ object ApiErrors {
         ErrorKind.Forbidden -> "You don't have permission to do this."
         ErrorKind.NotFound -> "We couldn't find that."
         ErrorKind.RateLimited -> "Too many attempts. Please wait a minute and try again."
+        ErrorKind.SpeechConsentRequired -> "Allow voice transcription to use this feature."
         ErrorKind.ServiceUnavailable -> "This service is temporarily unavailable."
         ErrorKind.Server -> "The server ran into a problem. Please try again."
         else -> "Request failed ($status)"

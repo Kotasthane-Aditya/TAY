@@ -102,8 +102,9 @@ fun MicPermissionDialogs(state: MicPermissionState) {
     if (state.showRationale) {
         ConfirmDialog(
             title = "Allow microphone access?",
-            message = "tay uses the microphone only while you are dictating, to turn what you say into text. " +
-                "The text is sent to the assistant to find your tasks; no audio is uploaded or stored by the app.",
+            message = "tay uses the microphone only while you are recording, to turn what you say into text. " +
+                "If you allow voice transcription, the recording is sent to be transcribed when you stop; otherwise your device's own " +
+                "speech recognition is used. The app does not store recordings, and the text is sent to the assistant to find your tasks.",
             confirmLabel = "Continue",
             dismissLabel = "Not now",
             onConfirm = state::requestNow,

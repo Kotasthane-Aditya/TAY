@@ -132,7 +132,8 @@ type SelectProps = SelectHTMLAttributes<HTMLSelectElement> & {
   hint?: ReactNode
   error?: string
   wrapperClassName?: string
-  options: { value: string; label: string; disabled?: boolean }[]
+  /** `group` renders the option inside an <optgroup> with that label (ungrouped options come first). */
+  options: { value: string; label: string; disabled?: boolean; group?: string }[]
   placeholder?: string
 }
 
@@ -150,10 +151,23 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
           {...rest}
         >
           {placeholder !== undefined && <option value="">{placeholder}</option>}
-          {options.map((o) => (
-            <option key={o.value} value={o.value} disabled={o.disabled}>
-              {o.label}
-            </option>
+          {options
+            .filter((o) => !o.group)
+            .map((o) => (
+              <option key={o.value} value={o.value} disabled={o.disabled}>
+                {o.label}
+              </option>
+            ))}
+          {[...new Set(options.map((o) => o.group).filter((g): g is string => !!g))].map((g) => (
+            <optgroup key={g} label={g}>
+              {options
+                .filter((o) => o.group === g)
+                .map((o) => (
+                  <option key={o.value} value={o.value} disabled={o.disabled}>
+                    {o.label}
+                  </option>
+                ))}
+            </optgroup>
           ))}
         </select>
       )}

@@ -84,6 +84,11 @@ interface AiRepository {
     suspend fun parseExpense(request: ParseExpenseRequest): AppResult<ParseExpenseResponse>
     suspend fun feedback(request: AiFeedbackRequest): AppResult<Unit>
 
+    // Server speech-to-text. Never queued offline: a failed transcription is surfaced to the caller, which keeps the audio in memory.
+    suspend fun speechConfig(): AppResult<SpeechConfig>
+    suspend fun setSpeechConsent(granted: Boolean, version: String): AppResult<SpeechConsent>
+    suspend fun transcribe(wav: ByteArray, language: String, durationMs: Long): AppResult<TranscribeResponse>
+
     // Offline capture drafts (voice/text captured without connectivity, extracted when back online, then reviewed).
     fun observeDrafts(): Flow<List<DraftEntity>>
     suspend fun saveDraft(draft: DraftEntity)

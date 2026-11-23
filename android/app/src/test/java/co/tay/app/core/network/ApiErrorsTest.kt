@@ -53,4 +53,34 @@ class ApiErrorsTest {
         assertTrue(ApiErrors.fromThrowable(IOException("boom")).isConnectivity)
         assertEquals(ErrorKind.Unexpected, ApiErrors.fromThrowable(kotlinx.serialization.SerializationException("bad")).kind)
     }
+
+    @Test fun `speech consent required is its own kind and not retryable`() {
+        val e = ApiErrors.fromResponse(403, """{"error":{"code":"SPEECH_CONSENT_REQUIRED","message":"Allow voice transcription first","requestId":"r9"}}""")
+        assertEquals(ErrorKind.SpeechConsentRequired, e.kind)
+        assertEquals("Allow voice transcription first", e.message)
+        assertEquals(403, e.status); assertEquals("SPEECH_CONSENT_REQUIRED", e.code)
+        assertFalse(e.retryable)
+        assertEquals(ErrorKind.Forbidden, ApiErrors.fromResponse(403, """{"error":{"code":"FORBIDDEN","message":"no"}}""").kind)
+    }
+
+    @Test fun `speech quota is rate limited but never retryable`() {
+        val e = ApiErrors.fromResponse(429, """{"error":{"code":"SPEECH_QUOTA_EXCEEDED","message":"Monthly limit reached"}}""")
+        assertEquals(ErrorKind.RateLimited, e.kind)
+        assertTrue(e.isSpeechQuotaExceeded)
+        assertFalse(e.retryable)
+        // plain per-minute limiting is unchanged
+        val plain = ApiErrors.fromResponse(429, """{"error":{"code":"RATE_LIMITED","message":"slow"}}""")
+        assertEquals(ErrorKind.RateLimited, plain.kind); assertTrue(plain.retryable); assertFalse(plain.isSpeechQuotaExceeded)
+    }
+
+    @Test fun `transcribe 422 keeps the audio and language field messages`() {
+        val e = ApiErrors.fromResponse(422, """{"error":{"code":"VALIDATION_FAILED","message":"x","fields":{"audio":"No speech detected","language":"Unsupported"}}}""")
+        assertEquals(ErrorKind.Validation, e.kind)
+        assertEquals("No speech detected", e.fieldError("audio")); assertEquals("Unsupported", e.fieldError("language"))
+    }
+
+    @Test fun `503 ai unavailable is retryable`() {
+        val e = ApiErrors.fromResponse(503, """{"error":{"code":"AI_UNAVAILABLE","message":"down"}}""")
+        assertEquals(ErrorKind.AiUnavailable, e.kind); assertTrue(e.retryable)
+    }
 }

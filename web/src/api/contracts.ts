@@ -48,6 +48,10 @@ export type ErrorCode =
   | 'INVALID_OTP'
   | 'RATE_LIMITED'
   | 'AI_UNAVAILABLE'
+  /** 403: audio sent without granted speech-transcription consent. */
+  | 'SPEECH_CONSENT_REQUIRED'
+  /** 429: monthly speech-transcription usage cap reached (do not retry). */
+  | 'SPEECH_QUOTA_EXCEEDED'
   /** A dependency such as email delivery is not configured/available (503). */
   | 'SERVICE_UNAVAILABLE'
   | 'INTERNAL'
@@ -337,9 +341,45 @@ export interface DecideExtensionRequest {
 
 export interface TranscribeResponse {
   transcript: string
+  /** Legacy: detectedLanguage ?? requested (if not auto) ?? ''. */
   language: string
-  confidence: number
+  /** Only when the server could determine it reliably (auto mode). */
+  detectedLanguage?: string
+  requestedLanguage?: string
+  /** Auto mode could not decide (e.g. Hindi vs Marathi): ask the user to confirm. */
+  languageUncertain?: boolean
+  /** The transcript strongly looks like this other supported language. */
+  suggestedLanguage?: string
+  /** Far fewer words than the audio length implies. */
+  possiblyIncomplete?: boolean
+  transcriptionProvider?: string
+  transcriptionModel?: string
+  processingStatus?: 'completed' | 'client_transcript'
+  /** Not returned by the real service any more; kept optional for the mock/legacy. */
+  confidence?: number
   durationMs: number
+}
+
+export type SpeechConsentStatus = 'granted' | 'not_granted' | 'withdrawn'
+
+export interface SpeechConsent {
+  required: boolean
+  version: string
+  status: SpeechConsentStatus
+  /** Only when status is 'granted'. */
+  grantedAt?: string
+  disclosure: { title: string; body: string; bullets: string[] }
+}
+
+export interface SpeechConfig {
+  enabled: boolean
+  /** Why it is disabled: 'disabled' | 'not_configured' | 'consent_storage_unavailable'. */
+  reason: string | null
+  provider?: string
+  model?: string
+  languages: string[]
+  limits: { maxDurationSeconds: number; maxUploadBytes: number }
+  consent: SpeechConsent
 }
 
 export interface ExtractRequest {

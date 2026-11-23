@@ -179,6 +179,7 @@ object LegalContent {
                         "Voice recordings are not used to identify you biometrically.",
                     ),
                     p("Recordings made while offline stay on your device until they are uploaded, and are removed from the device after successful sync."),
+                    p("When you allow voice transcription, your recordings are sent to Google's Gemini service to be transcribed; the app does not store them, and you can withdraw your consent at any time in Settings."),
                 ),
             ),
             LegalSection(

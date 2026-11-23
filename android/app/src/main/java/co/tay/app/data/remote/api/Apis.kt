@@ -83,6 +83,17 @@ interface AiApi {
     @POST("ai/parse-expense") suspend fun parseExpense(@Body body: ParseExpenseRequest): ParseExpenseResponse
     @POST("ai/feedback") suspend fun feedback(@Body body: AiFeedbackRequest): OkResponse
 
+    @GET("ai/speech/config") suspend fun speechConfig(): SpeechConfig
+    @PUT("ai/speech/consent") suspend fun setSpeechConsent(@Body body: SpeechConsentRequest): SpeechConsent
+
+    /** Server speech-to-text (multilingual voice contract §5). Parts: audio, language, client, durationMs; never transcriptHint. */
+    @Multipart @POST("ai/transcribe")
+    suspend fun transcribe(
+        @Part audio: MultipartBody.Part,
+        @Part language: MultipartBody.Part,
+        @Part client: MultipartBody.Part,
+        @Part durationMs: MultipartBody.Part,
+    ): TranscribeResponse
 }
 
 interface ExpenseApi {

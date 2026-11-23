@@ -82,7 +82,24 @@ export default function LoginPage() {
           autoFocus
         />
         <div>
-          <PasswordInput label="Password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} error={fields.password} />
+          <PasswordInput
+            label="Password"
+            autoComplete="current-password"
+            required
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            // Copying a password from a table or doc often drags a trailing space/newline along, which the server
+            // (correctly) treats as part of the password. Strip surrounding whitespace from pasted text only.
+            onPaste={(e) => {
+              const text = e.clipboardData.getData('text')
+              if (text === text.trim()) return
+              e.preventDefault()
+              const el = e.currentTarget
+              el.setRangeText(text.trim(), el.selectionStart ?? 0, el.selectionEnd ?? 0, 'end')
+              setPassword(el.value)
+            }}
+            error={fields.password}
+          />
           <div className="mt-1.5 text-right">
             <Link to="/forgot-password" className="text-xs font-medium text-brand-strong hover:underline">
               Forgot password?

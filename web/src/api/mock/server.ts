@@ -772,10 +772,42 @@ route('POST', '/extensions/:id/decision', ({ user, params, body }) => {
 
 // ----- AI -----
 route('POST', '/ai/transcribe', ({ body }) => {
-  // The real service streams audio to STT. The mock returns the browser-side transcript hint if supplied.
+  // The real service runs speech-to-text on the audio. The mock has no STT: it only echoes a browser-side transcript hint.
   const hint = typeof body?.transcriptHint === 'string' ? body.transcriptHint : ''
   if (!hint) fail(503, 'AI_UNAVAILABLE', 'Speech service unavailable in mock mode. Type or use browser dictation.')
-  return { transcript: hint, language: body.language ?? 'en-IN', confidence: 0.9, durationMs: Number(body.durationMs ?? 0) } satisfies C.TranscribeResponse
+  const requested = typeof body?.language === 'string' && body.language ? body.language : 'auto'
+  return {
+    transcript: hint,
+    language: requested === 'auto' ? '' : requested,
+    requestedLanguage: requested,
+    transcriptionProvider: 'client',
+    processingStatus: 'client_transcript',
+    durationMs: Number(body.durationMs ?? 0),
+  } satisfies C.TranscribeResponse
+})
+
+// Server speech-to-text is never available in demo mode; clients fall back to on-device dictation.
+const MOCK_SPEECH_CONSENT: C.SpeechConsent = {
+  required: true,
+  version: '2026-11-v1',
+  status: 'not_granted',
+  disclosure: { title: 'Voice transcription', body: 'Speech transcription is not available in demo mode.', bullets: [] },
+}
+
+route('GET', '/ai/speech/config', () => {
+  return {
+    enabled: false,
+    reason: 'disabled',
+    languages: ['auto', 'en-IN', 'hi-IN', 'mr-IN'],
+    limits: { maxDurationSeconds: 120, maxUploadBytes: 10485760 },
+    consent: MOCK_SPEECH_CONSENT,
+  } satisfies C.SpeechConfig
+})
+
+route('PUT', '/ai/speech/consent', ({ body }) => {
+  const b = body as { granted?: unknown; version?: unknown }
+  validate({ version: b?.version !== MOCK_SPEECH_CONSENT.version && 'Unknown consent version' })
+  return { ...MOCK_SPEECH_CONSENT, status: b.granted ? 'granted' : 'withdrawn' } satisfies C.SpeechConsent
 })
 
 route('POST', '/ai/extract', ({ user, body }) => {

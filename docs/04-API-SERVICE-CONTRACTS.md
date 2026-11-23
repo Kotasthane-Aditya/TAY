@@ -663,24 +663,37 @@ With `dryRun:false`, successful rows return `{ rowNumber, ok:true, taskId:"t_…
 
 ### `POST /ai/transcribe` (multipart)
 
+> **Updated for multilingual voice input.** Full, frozen details: `docs/multilingual-voice/01-CONTRACT.md`. The summary below is additive;
+> the original fields keep working.
+
 **Form fields**:
 
-- `audio` (Blob, `intake.webm`, `audio/webm;codecs=opus`);
-- `language` (BCP-47, e.g. `en-IN`);
-- `durationMs`;
-- `transcriptHint` (**mock only**: the browser's Web Speech transcript).
+- `audio`: 16 kHz mono 16-bit PCM WAV (`intake.wav`, `audio/wav`). Other containers are accepted best-effort (webm, ogg, mp4/m4a, mp3, flac, aac). Max 120 s and 10 MB;
+- `language`: `auto` (default) | `en-IN` | `hi-IN` | `mr-IN` (`en*`/`hi*`/`mr*` are normalised; any other value is a 422, never silently English);
+- `client`: `web` | `android` (logging only);
+- `durationMs`: informational;
+- `transcriptHint`: **legacy**. The browser's own transcript; echoed back only when server speech-to-text is disabled or the user has not consented. New clients must not send it.
 
-**Response** `TranscribeResponse`
+**Response** `TranscribeResponse` (additive; there is **no** `confidence` any more because the provider gives none)
 ```json
-{ "transcript": "Remind me to schedule interviews for the two backend candidates tomorrow morning", "language": "en-IN", "confidence": 0.9, "durationMs": 6400 }
+{ "transcript": "उद्या morning 10 वाजता client meeting ठेव.", "language": "mr-IN", "detectedLanguage": "mr-IN", "requestedLanguage": "auto",
+  "languageUncertain": false, "suggestedLanguage": "hi-IN", "possiblyIncomplete": false,
+  "transcriptionProvider": "gemini", "transcriptionModel": "gemini-3.5-transcribe", "processingStatus": "completed", "durationMs": 6400 }
 ```
-**Errors**: 503 `AI_UNAVAILABLE` ("Speech service unavailable…"); 422 for unsupported audio.
+`detectedLanguage` is present only when reliably determined; `languageUncertain` / `suggestedLanguage` / `possiblyIncomplete` are advisory flags for the UI.
+
+**Errors**: 403 `SPEECH_CONSENT_REQUIRED` (audio without consent); 422 `VALIDATION_FAILED` (`fields.audio` / `fields.language`: empty, too short/long/large, corrupt, unsupported, no speech); 429 `RATE_LIMITED`
+(per-user per-minute) or `SPEECH_QUOTA_EXCEEDED` (monthly cap); 503 `AI_UNAVAILABLE` (disabled, not configured, provider failure): clients fall back to on-device dictation.
 
 **Server notes**
-- Stream the audio to the STT provider.
-- Encrypt the stored audio (TM-065).
-- Respect `language`.
-- The client uses this endpoint when on-device STT is unavailable.
+- Gemini's dedicated transcription model (`gemini-3.5-transcribe`, Interactions API), key only on the server; behind the `STT_PROVIDER` flag (default `none`).
+- Audio is held in memory only: never written to disk, never stored, never logged; transcripts are never logged.
+- Consent is a server-side append-only ledger; usage is counted per user per month (see `docs/multilingual-voice/04-PRIVACY-CONSENT-COST.md`).
+
+### `GET /ai/speech/config` and `PUT /ai/speech/consent`
+
+`GET /ai/speech/config` → `{ enabled, reason, provider?, model?, languages, limits, consent:{ required, version, status, grantedAt?, disclosure:{title, body, bullets} } }`.
+`PUT /ai/speech/consent` `{ granted, version }` → the `consent` object (422 if `version` is not the current one). See `docs/multilingual-voice/01-CONTRACT.md` §3–4.
 
 ### `POST /ai/extract`
 

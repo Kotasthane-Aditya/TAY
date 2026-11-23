@@ -37,6 +37,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import co.tay.app.core.common.AppMessenger
 import co.tay.app.core.common.AppResult
+import co.tay.app.core.datastore.UserPreferences
 import co.tay.app.core.designsystem.AppShapes
 import co.tay.app.core.designsystem.TayTheme
 import co.tay.app.core.designsystem.components.ButtonSize
@@ -55,6 +56,7 @@ import co.tay.app.domain.repository.AuthRepository
 import co.tay.app.feature.auth.components.AuthLink
 import co.tay.app.feature.auth.components.AuthScaffold
 import co.tay.app.feature.auth.components.FormAlert
+import co.tay.app.feature.capture.VoiceLanguages
 import co.tay.app.feature.join.JoinLink
 import com.composables.icons.lucide.ArrowLeft
 import com.composables.icons.lucide.ArrowRight
@@ -91,6 +93,8 @@ data class OnboardingUiState(
     val step: Int = 0,
     val accountType: AccountType = AccountType.Individual,
     val language: String = "en-IN",
+    /** Speech-language preference (local to this device; independent of the profile language). Default Auto. */
+    val voiceLanguage: String = VoiceLanguages.DEFAULT_PREFERENCE,
     val timezone: String = Timezones.device(),
     val orgName: String = "",
     val industry: String = "",
@@ -120,6 +124,7 @@ sealed interface OnboardingEffect { data class OpenJoin(val token: String) : Onb
 class OnboardingViewModel @Inject constructor(
     private val auth: AuthRepository,
     private val messenger: AppMessenger,
+    private val prefs: UserPreferences,
 ) : ViewModel() {
     private val _state = MutableStateFlow(OnboardingUiState())
     val state: StateFlow<OnboardingUiState> = _state.asStateFlow()
@@ -136,6 +141,7 @@ class OnboardingViewModel @Inject constructor(
     fun selectJoin() = _state.update { it.copy(joining = true, error = null) }
     fun onJoinInput(v: String) = _state.update { it.copy(joinInput = v, joinError = null) }
     fun onLanguage(v: String) = _state.update { it.copy(language = v) }
+    fun onVoiceLanguage(v: String) = _state.update { it.copy(voiceLanguage = VoiceLanguages.selection(v)) }
     fun onTimezone(v: String) = _state.update { it.copy(timezone = v) }
     fun onOrgName(v: String) = _state.update { it.copy(orgName = v, fields = it.fields - "organization.name") }
     fun onIndustry(v: String) = _state.update { it.copy(industry = v) }
@@ -164,6 +170,9 @@ class OnboardingViewModel @Inject constructor(
         }
         _state.update { it.copy(busy = true, error = null, fields = emptyMap()) }
         viewModelScope.launch {
+            // Local preference only (never sent to the server, never the profile language). Saved first: the session
+            // update that follows a successful onboarding navigates away and can clear this ViewModel.
+            runCatching { prefs.setVoiceLanguage(s.voiceLanguage) }
             val request = OnboardingRequest(
                 accountType = s.accountType, language = s.language, timezone = s.timezone,
                 organization = if (business) OnboardingOrganization(s.orgName.trim(), s.industry.ifEmpty { null }, s.size.ifEmpty { null }) else null,
@@ -252,6 +261,11 @@ private fun OnboardingContent(state: OnboardingUiState, userName: String?, vm: O
                     TayDropdown(
                         Languages.SUPPORTED.map { Option(it.code, it.label) }, state.language, vm::onLanguage, label = "Preferred language",
                         hint = "Changeable any time in Settings",
+                    )
+                    TayDropdown(
+                        VoiceLanguages.all.map { Option(it.code, it.label, hint = if (it.serverCapable) null else VoiceLanguages.ON_DEVICE_ONLY_HINT) },
+                        state.voiceLanguage, vm::onVoiceLanguage, label = "Voice input language",
+                        hint = "Auto-detect works for English, हिन्दी and मराठी. Changeable any time in Settings.",
                     )
                     TayPickerField(
                         options = Timezones.zones(state.timezone).map { Option(it, Timezones.label(it)) }, selected = setOf(state.timezone),

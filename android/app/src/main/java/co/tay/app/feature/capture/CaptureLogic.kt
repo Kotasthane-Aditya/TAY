@@ -6,15 +6,26 @@ import co.tay.app.data.local.DraftStatus
 import co.tay.app.data.remote.dto.ExtractResponse
 import kotlinx.serialization.json.Json
 
-/** Dictation / typing languages offered by the picker (web `SUPPORTED_LANGUAGES`). */
-data class VoiceLanguage(val code: String, val label: String)
+/**
+ * One entry of the voice-language selector. [serverCapable] languages can be transcribed by the server (contract §1);
+ * the others are on-device dictation only and the UI says so.
+ */
+data class VoiceLanguage(val code: String, val label: String, val serverCapable: Boolean = false) {
+    val isAuto: Boolean get() = code == VoiceLanguages.AUTO
+}
 
 object VoiceLanguages {
+    const val AUTO = "auto"
+    const val DEFAULT_PREFERENCE = AUTO
+    const val FALLBACK = "en-IN"
+
+    /** Server-capable first (Auto, English, Hindi, Marathi, English US), then the "On this device only" group. */
     val all = listOf(
-        VoiceLanguage("en-IN", "English (India)"),
-        VoiceLanguage("en-US", "English (US)"),
-        VoiceLanguage("hi-IN", "हिन्दी (Hindi)"),
-        VoiceLanguage("mr-IN", "मराठी (Marathi)"),
+        VoiceLanguage(AUTO, "Auto-detect", serverCapable = true),
+        VoiceLanguage("en-IN", "English (India)", serverCapable = true),
+        VoiceLanguage("hi-IN", "हिन्दी (Hindi)", serverCapable = true),
+        VoiceLanguage("mr-IN", "मराठी (Marathi)", serverCapable = true),
+        VoiceLanguage("en-US", "English (US)", serverCapable = true),
         VoiceLanguage("gu-IN", "ગુજરાતી (Gujarati)"),
         VoiceLanguage("ta-IN", "தமிழ் (Tamil)"),
         VoiceLanguage("te-IN", "తెలుగు (Telugu)"),
@@ -23,11 +34,46 @@ object VoiceLanguages {
         VoiceLanguage("fr-FR", "Français"),
     )
 
+    /** Concrete languages only (no Auto): what a profile / onboarding "preferred language" can be. */
+    val concrete: List<VoiceLanguage> = all.filterNot { it.isAuto }
+
+    const val ON_DEVICE_ONLY_HINT = "On this device only"
+
     fun label(code: String): String = all.firstOrNull { it.code == code }?.label ?: code
 
-    /** Saved choice → profile language → English (India); unknown codes fall back so the picker always has a selection. */
+    fun isServerCapable(code: String): Boolean = all.firstOrNull { it.code == code }?.serverCapable ?: false
+
+    /** Short label for "Transcribe as …" buttons and the detected-language chip. */
+    fun shortLabel(code: String): String = when (code) {
+        "mr-IN" -> "मराठी"
+        "hi-IN" -> "हिन्दी"
+        "en-IN", "en-US" -> "English"
+        AUTO -> "Auto-detect"
+        else -> label(code)
+    }
+
+    /**
+     * The value shown by the voice-language selector for a saved preference. A missing, blank or unknown value is
+     * [AUTO] (the migration for installs that predate the selector): never silently English or the profile language.
+     */
+    fun selection(saved: String?): String = saved?.takeIf { c -> all.any { it.code == c } } ?: DEFAULT_PREFERENCE
+
+    /**
+     * A concrete BCP-47 language for places that cannot take `auto` (on-device dictation fallbacks and extraction
+     * defaults): saved choice → profile language → English (India). Not used by the selector.
+     */
     fun resolve(saved: String?, profile: String?): String =
-        listOfNotNull(saved, profile).firstOrNull { c -> all.any { it.code == c } } ?: "en-IN"
+        listOfNotNull(saved, profile).firstOrNull { c -> c != AUTO && concrete.any { it.code == c } } ?: FALLBACK
+
+    /**
+     * Language sent to extraction (contract §1): detected ?? selected (unless auto) ?? profile ?? English (India).
+     * The server maps a literal `auto` to the profile language, but we always send a concrete code.
+     */
+    fun extractionLanguage(detected: String?, selected: String?, profile: String?): String =
+        detected?.takeIf { it.isNotBlank() && it != AUTO }
+            ?: selected?.takeIf { it.isNotBlank() && it != AUTO }
+            ?: profile?.takeIf { it.isNotBlank() && it != AUTO }
+            ?: FALLBACK
 }
 
 enum class CaptureSource(val wire: String) { Voice("voice"), Text("text");

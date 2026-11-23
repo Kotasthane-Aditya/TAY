@@ -1,5 +1,5 @@
-// AI intake (docs/04-API-SERVICE-CONTRACTS.md §10): transcribe, extract (tasks + expenses), polish-task,
-// parse-expense, feedback. The provider is Gemini when configured, else the heuristic (see src/ai/provider.js).
+// AI intake (docs/04-API-SERVICE-CONTRACTS.md §10): extract (tasks + expenses), polish-task, parse-expense,
+// feedback. (/ai/transcribe lives in routes/speech.js.) The provider is Gemini when configured, else the heuristic (see src/ai/provider.js).
 import { z } from 'zod';
 import { AiIntakeService } from '../ai/service.js';
 import { fail, parse, validate } from '../http/errors.js';
@@ -41,13 +41,14 @@ const feedbackSchema = z.object({
   accepted: z.boolean(),
 });
 
-const AUDIO_TYPES = /^(audio\/|video\/webm|video\/mp4|application\/octet-stream)/i;
-
 export default async function aiRoutes(app, { db, cipher, aiProvider }) {
   const service = new AiIntakeService({ db, cipher, provider: aiProvider, log: app.log });
   const auth = { preHandler: app.authenticate };
 
   /** Request timezone, else the user's, else the workspace's. */
+  /** Clients may send the speech selector value `auto`; extraction needs a concrete locale (the profile language). */
+  const langFor = (b, a) => (b.language && b.language.toLowerCase() !== 'auto' ? b.language : a.user?.language || 'en-IN');
+
   const tzFor = (b, a) => [b.timezone, a.user?.timezone, a.organization?.timezone, a.orgRow?.timezone].find((tz) => tz && isValidTimezone(tz)) ?? 'UTC';
 
   app.post('/ai/extract', auth, async (req) => {
@@ -57,7 +58,7 @@ export default async function aiRoutes(app, { db, cipher, aiProvider }) {
     const a = req.auth;
     return service.extract(a, {
       text: b.text.trim(),
-      language: b.language ?? a.user?.language ?? 'en-IN',
+      language: langFor(b, a),
       timezone: tzFor(b, a),
       referenceTime: b.referenceTime ?? new Date().toISOString(),
       source: b.source,
@@ -72,7 +73,7 @@ export default async function aiRoutes(app, { db, cipher, aiProvider }) {
     return service.polishTask(a, {
       title: b.title,
       description: b.description,
-      language: b.language ?? a.user?.language ?? 'en-IN',
+      language: langFor(b, a),
       timezone: tzFor(b, a),
       referenceTime: b.referenceTime ?? new Date().toISOString(),
     });
@@ -84,45 +85,11 @@ export default async function aiRoutes(app, { db, cipher, aiProvider }) {
     const a = req.auth;
     return service.parseExpense(a, {
       text: b.text,
-      language: b.language ?? a.user?.language ?? 'en-IN',
+      language: langFor(b, a),
       timezone: tzFor(b, a),
       referenceTime: b.referenceTime ?? new Date().toISOString(),
       source: b.source,
     });
-  });
-
-  app.post('/ai/transcribe', auth, async (req) => {
-    req.auth.requireOrg();
-    const fields = {};
-    let sawAudio = false;
-    if (req.isMultipart()) {
-      for await (const part of req.parts()) {
-        if (part.type === 'file') {
-          if (part.fieldname === 'audio') sawAudio = true;
-          if (part.mimetype && !AUDIO_TYPES.test(part.mimetype)) {
-            part.file.resume();
-            fail(422, 'VALIDATION_FAILED', 'Unsupported audio format', { fields: { audio: 'Record again or type the task instead' } });
-          }
-          // No STT provider is configured: discard the audio bytes, never store them.
-          for await (const chunk of part.file) void chunk;
-        } else {
-          fields[part.fieldname] = part.value;
-        }
-      }
-    } else {
-      Object.assign(fields, req.body ?? {});
-    }
-    const hint = typeof fields.transcriptHint === 'string' ? fields.transcriptHint.trim() : '';
-    // Extension point: stream `audio` to an STT provider here (respect `language`, encrypt any stored audio).
-    if (!hint) fail(503, 'AI_UNAVAILABLE', 'Speech service unavailable. Type or edit the transcript.');
-    const durationMs = Number(fields.durationMs);
-    req.log.debug({ sawAudio }, 'transcribe: echoed client transcript hint');
-    return {
-      transcript: hint,
-      language: typeof fields.language === 'string' && fields.language ? fields.language : req.auth.user?.language ?? 'en-IN',
-      confidence: 0.9,
-      durationMs: Number.isFinite(durationMs) && durationMs > 0 ? Math.round(durationMs) : 0,
-    };
   });
 
   app.post('/ai/feedback', auth, async (req) => {

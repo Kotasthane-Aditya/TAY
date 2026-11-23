@@ -272,6 +272,7 @@ export function PrivacyContent({ inApp }: DocProps) {
               'Recording only starts when you press the microphone button and stops when you press stop; we never listen in the background.',
               'Audio is sent over an encrypted connection for speech-to-text. By default the raw audio is deleted within 24 hours of a successful transcription; the transcript is kept with the task.',
               'If you choose to attach a voice note to a task, that recording is stored as an attachment until you or your organisation delete it.',
+              'When you allow voice transcription, your recordings are sent to Google’s Gemini service to be transcribed; the app does not store the recordings, and you can withdraw your consent at any time in Settings.',
               'Voice recordings are not used to identify you biometrically.',
             ]}
           />

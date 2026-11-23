@@ -17,7 +17,9 @@ import co.tay.app.domain.model.NotificationPrefs
 import co.tay.app.domain.model.Organization
 import co.tay.app.domain.model.User
 import co.tay.app.data.remote.dto.UpsertCategoryRequest
+import co.tay.app.domain.repository.AiRepository
 import co.tay.app.domain.repository.AuthRepository
+import co.tay.app.feature.capture.VoiceLanguages
 import co.tay.app.domain.repository.OrgRepository
 import co.tay.app.domain.repository.SyncRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -57,7 +59,10 @@ data class SettingsUiState(
     val pendingChanges: Int = 0,
     val simulatedOffline: Boolean = false,
     val categories: CategoriesState = CategoriesState(),
+    val voice: VoiceSettingsState = VoiceSettingsState(),
 ) {
+    /** The voice-language selector value: a missing saved value means Auto. */
+    val voiceLanguage: String get() = VoiceLanguages.selection(prefs.voiceLanguage)
     val profileDirty: Boolean get() = user != null && profile.dirty(user)
     val prefsDirty: Boolean get() = user != null && (language != user.language || timezone != user.timezone)
 }
@@ -71,6 +76,7 @@ class SettingsViewModel @Inject constructor(
     private val monitor: NetworkMonitor,
     private val sync: SyncRepository,
     private val messenger: AppMessenger,
+    private val ai: AiRepository,
 ) : ViewModel() {
     private val _state = MutableStateFlow(SettingsUiState(simulatedOffline = monitor.simulatedOffline.value))
     val state: StateFlow<SettingsUiState> = _state.asStateFlow()
@@ -131,11 +137,41 @@ class SettingsViewModel @Inject constructor(
             }
             when (val r = auth.updateProfile(body)) {
                 is AppResult.Success -> {
-                    // The capture screen's picker follows the default language the user just chose.
-                    if (s.language != user.language) prefs.setVoiceLanguage(s.language)
                     messenger.success("Preferences saved"); _state.update { it.copy(savingPrefs = false) }
                 }
                 is AppResult.Failure -> _state.update { it.copy(savingPrefs = false, prefsError = message(r.error)) }
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- voice input
+
+    /** The voice-language preference is per device and independent of the profile language. */
+    fun setVoiceLanguage(code: String) { viewModelScope.launch { prefs.setVoiceLanguage(VoiceLanguages.selection(code)) } }
+
+    fun loadSpeechConfig() {
+        if (_state.value.voice.loading) return
+        _state.update { it.copy(voice = it.voice.copy(loading = true, loadFailed = false, error = null)) }
+        viewModelScope.launch {
+            when (val r = ai.speechConfig()) {
+                is AppResult.Success -> _state.update { it.copy(voice = it.voice.copy(config = r.value, loading = false)) }
+                is AppResult.Failure -> _state.update { it.copy(voice = it.voice.copy(loading = false, loadFailed = true)) }
+            }
+        }
+    }
+
+    /** Allow ([granted] = true) or withdraw ([granted] = false) server speech transcription. */
+    fun setSpeechConsent(granted: Boolean) {
+        val config = _state.value.voice.config ?: return
+        if (_state.value.voice.busy) return
+        _state.update { it.copy(voice = it.voice.copy(busy = true, error = null)) }
+        viewModelScope.launch {
+            when (val r = ai.setSpeechConsent(granted, config.consent.version)) {
+                is AppResult.Success -> {
+                    messenger.success(if (granted) "Voice transcription allowed" else "Voice transcription turned off")
+                    _state.update { it.copy(voice = it.voice.copy(config = config.copy(consent = r.value), busy = false)) }
+                }
+                is AppResult.Failure -> _state.update { it.copy(voice = it.voice.copy(busy = false, error = message(r.error))) }
             }
         }
     }

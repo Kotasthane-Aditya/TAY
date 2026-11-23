@@ -83,3 +83,40 @@ object TimeZones {
     fun options(current: String): List<String> =
         (ZoneId.getAvailableZoneIds().filter { it.contains('/') && !it.startsWith("Etc/") && !it.startsWith("SystemV/") } + listOf(current, "UTC")).distinct().sorted()
 }
+
+/** Remote speech-transcription state shown in Settings → "Voice input". */
+data class VoiceSettingsState(
+    val config: co.tay.app.data.remote.dto.SpeechConfig? = null,
+    val loading: Boolean = false,
+    /** A consent change (Allow / Withdraw) is in flight. */
+    val busy: Boolean = false,
+    /** Config could not be loaded (offline or server error). */
+    val loadFailed: Boolean = false,
+    val error: String? = null,
+)
+
+object VoiceSettingsLogic {
+    enum class Status { Unknown, Unavailable, Granted, NotGranted, Withdrawn }
+
+    fun status(s: VoiceSettingsState): Status {
+        val c = s.config ?: return Status.Unknown
+        if (!c.enabled) return Status.Unavailable
+        return when (c.consent.status) {
+            co.tay.app.data.remote.dto.SpeechConsent.GRANTED -> Status.Granted
+            co.tay.app.data.remote.dto.SpeechConsent.WITHDRAWN -> Status.Withdrawn
+            else -> Status.NotGranted
+        }
+    }
+
+    fun statusText(status: Status): String = when (status) {
+        Status.Unknown -> "Status unavailable"
+        Status.Unavailable -> "Not available"
+        Status.Granted -> "Allowed"
+        Status.NotGranted -> "Not allowed"
+        Status.Withdrawn -> "Withdrawn"
+    }
+
+    /** Allow / Withdraw are offered only when the server feature is on and the status is known. */
+    fun canAllow(s: VoiceSettingsState) = status(s).let { it == Status.NotGranted || it == Status.Withdrawn }
+    fun canWithdraw(s: VoiceSettingsState) = status(s) == Status.Granted
+}

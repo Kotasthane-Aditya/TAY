@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -28,6 +29,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -60,12 +62,14 @@ fun TayWordmark(modifier: Modifier = Modifier) {
     )
 }
 
-/** The product mark + wordmark header used on every auth screen. */
+/**
+ * The product logo (stacked-check mark + "TAY") used on every auth screen. It is a vector (sharp at any density) and sits on a
+ * white chip so the navy artwork stays readable in the dark theme too.
+ */
 @Composable
 fun TayBrandHeader(modifier: Modifier = Modifier) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Image(painterResource(R.drawable.ic_tay_mark), contentDescription = null, modifier = Modifier.size(36.dp))
-        TayWordmark()
+    Box(modifier.background(Color.White, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 8.dp)) {
+        Image(painterResource(R.drawable.ic_tay_logo), contentDescription = "tay.co.in", modifier = Modifier.height(40.dp))
     }
 }
 

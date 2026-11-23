@@ -15,12 +15,14 @@ import { ApiError } from '@/api/http'
 import { aiApi } from '@/api/services'
 import { expenseDraftIssues, parseAmountInput, toExpenseDraft, type ExpenseDraft, type ExpenseField } from '@/components/expenses/expenseDraft'
 import { uid } from '@/lib/id'
+import { extractionLanguage } from '@/lib/voice/plan'
 import { connectivity } from '@/offline/connectivity'
 import { localDb, type IntakeDraft } from '@/offline/db'
 import type { Priority } from '@/types/models'
 import { useAuthStore } from './authStore'
 import { expenseCommands } from './expenseStore'
 import { taskCommands } from './taskStore'
+import { useVoiceStore } from './voiceStore'
 
 export type IntakeStatus = 'idle' | 'listening' | 'paused' | 'extracting' | 'review' | 'saving' | 'done' | 'queued' | 'error'
 
@@ -50,7 +52,10 @@ export interface CandidateDraft {
 
 interface IntakeState {
   status: IntakeStatus
+  /** Profile language (fallback for extraction). The speech-language preference lives in voiceStore. */
   language: string
+  /** Language the server reliably detected for the current transcript (contract §1); undefined otherwise. */
+  detectedLanguage?: string
   transcript: string
   interim: string
   startedAt?: number
@@ -69,6 +74,7 @@ interface IntakeState {
   queuedSaves: number
 
   setLanguage(l: string): void
+  setDetectedLanguage(l: string | undefined): void
   setTranscript(t: string): void
   appendFinal(t: string): void
   setInterim(t: string): void
@@ -125,6 +131,7 @@ const initial = {
   status: 'idle' as IntakeStatus,
   transcript: '',
   interim: '',
+  detectedLanguage: undefined,
   durationMs: 0,
   audio: undefined,
   extraction: undefined,
@@ -144,6 +151,7 @@ export const useIntakeStore = create<IntakeState>((set, get) => ({
   language: useAuthStore.getState().user?.language ?? 'en-IN',
 
   setLanguage: (language) => set({ language }),
+  setDetectedLanguage: (detectedLanguage) => set({ detectedLanguage }),
   setTranscript: (transcript) => set({ transcript }),
   appendFinal: (t) => set({ transcript: `${get().transcript} ${t}`.trim(), interim: '' }),
   setInterim: (interim) => set({ interim }),
@@ -156,7 +164,7 @@ export const useIntakeStore = create<IntakeState>((set, get) => ({
     const user = useAuthStore.getState().user!
     const req: C.ExtractRequest = {
       text,
-      language: get().language,
+      language: extractionLanguage({ detectedLanguage: get().detectedLanguage, selected: useVoiceStore.getState().voiceLanguage, profile: user.language || get().language }),
       timezone: user.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone,
       referenceTime: new Date().toISOString(),
       source,

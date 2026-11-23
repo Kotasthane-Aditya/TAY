@@ -2,18 +2,53 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { AlertCircle, ArrowRight, CheckCircle2, FileText, Info, Keyboard, Mic, Pause, Play, RotateCcw, Sparkles, Square, WandSparkles } from 'lucide-react'
 import { aiApi } from '@/api/services'
+import type { ApiError } from '@/api/http'
 import { SAMPLE_UTTERANCES } from '@/api/mock/nlp'
 import { AudioVisualizer } from '@/components/intake/AudioVisualizer'
+import { SpeechConsentDialog } from '@/components/intake/SpeechConsentDialog'
 import { Badge, Button, Card, CardHeader, PageHeader, Segmented, Select, Spinner, Textarea } from '@/components/ui/primitives'
-import { env, SUPPORTED_LANGUAGES } from '@/config/env'
+import { env } from '@/config/env'
 import { useAudioRecorder } from '@/hooks/useAudioRecorder'
 import { useSpeechRecognition } from '@/hooks/useSpeechRecognition'
 import { cn, fmtRelative } from '@/lib/format'
+import { AUTO, isServerCapable, languageLabel, recognitionLang, serverLanguage } from '@/lib/voice/languages'
+import { AUTO_NEEDS_SERVER_MESSAGE, decideVoiceMode, type PlanConfig } from '@/lib/voice/plan'
+import { mergeTranscript } from '@/lib/voice/transcript'
+import { blobToWav } from '@/lib/voice/wav'
 import { connectivity } from '@/offline/connectivity'
 import { reviewSummary, useIntakeStore } from '@/store/intakeStore'
 import { useSyncStore } from '@/store/syncStore'
+import { useVoiceStore, VOICE_LANGUAGE_SELECT_OPTIONS } from '@/store/voiceStore'
 
 type Mode = 'voice' | 'type'
+type CaptureMode = 'server' | 'on-device'
+
+/** Hard client-side cap (contract §2). */
+const MAX_RECORDING_MS = 120_000
+
+interface Retained {
+  blob: Blob
+  durationMs: number
+  /** Cached 16 kHz WAV (or the raw blob when conversion failed) so retries don't re-decode. */
+  upload?: Blob
+  /** Text we inserted from the last server result, so a re-transcribe replaces it instead of duplicating. */
+  serverText?: string
+}
+
+interface ResultNotice {
+  requested: string
+  detected?: string
+  uncertain: boolean
+  suggested?: string
+  incomplete: boolean
+}
+
+interface ServerFailure {
+  message: string
+  canRetry: boolean
+}
+
+const RETRANSCRIBE_CHOICES = ['mr-IN', 'hi-IN', 'en-IN'] as const
 
 function mmss(ms: number) {
   const s = Math.floor(ms / 1000)
@@ -23,7 +58,6 @@ function mmss(ms: number) {
 export default function VoiceCapturePage() {
   const navigate = useNavigate()
   const status = useIntakeStore((s) => s.status)
-  const language = useIntakeStore((s) => s.language)
   const transcript = useIntakeStore((s) => s.transcript)
   const interim = useIntakeStore((s) => s.interim)
   const error = useIntakeStore((s) => s.error)
@@ -39,14 +73,39 @@ export default function VoiceCapturePage() {
   const [info, setInfo] = useState<string>()
   const [transcribing, setTranscribing] = useState(false)
   const [announce, setAnnounce] = useState('')
-  const recording = useRef<{ blob: Blob; durationMs: number } | undefined>(undefined)
+  const [captions, setCaptions] = useState('')
+  const [notice, setNotice] = useState<ResultNotice>()
+  const [failure, setFailure] = useState<ServerFailure>()
+  const [consentOpen, setConsentOpen] = useState<'start' | 'retry' | null>(null)
+  const recording = useRef<Retained | undefined>(undefined)
+  const captionsRef = useRef('')
+  const captureMode = useRef<CaptureMode>('on-device')
+  const lastHint = useRef<string>(AUTO)
+  const stopping = useRef(false)
   // Status was 'review' when we arrived → offer to continue rather than redirect.
   const [resumeReview] = useState(() => useIntakeStore.getState().status === 'review' && useIntakeStore.getState().candidates.length + useIntakeStore.getState().expenses.length > 0)
 
+  const voiceLanguage = useVoiceStore((s) => s.voiceLanguage)
+  const speechConfig = useVoiceStore((s) => s.config)
+  const configState = useVoiceStore((s) => s.configState)
+  const consentDeclined = useVoiceStore((s) => s.consentDeclined)
+  const quotaExceeded = useVoiceStore((s) => s.quotaExceeded)
+  const voice = useVoiceStore.getState
+
+  const addCaption = useCallback((t: string) => {
+    captionsRef.current = `${captionsRef.current} ${t}`.trim()
+    setCaptions(captionsRef.current)
+  }, [])
+  const clearCaptions = useCallback(() => {
+    captionsRef.current = ''
+    setCaptions('')
+  }, [])
+
   const recorder = useAudioRecorder()
   const speech = useSpeechRecognition({
-    lang: language,
-    onFinal: (t) => intake().appendFinal(t),
+    lang: recognitionLang(voiceLanguage) ?? 'en-IN',
+    // With server transcription the browser text is only a preview/fallback; it must not be mixed into the transcript.
+    onFinal: (t) => (captureMode.current === 'server' ? addCaption(t) : intake().appendFinal(t)),
     onInterim: (t) => intake().setInterim(t),
   })
 
@@ -55,6 +114,15 @@ export default function VoiceCapturePage() {
   const isActive = isListening || isPaused
   const busy = status === 'extracting'
 
+  // Mode decision (contract §6). A quota error pins the session to on-device.
+  const planConfig: PlanConfig | null = speechConfig ? { enabled: speechConfig.enabled && !quotaExceeded, consent: speechConfig.consent } : null
+  const plan = decideVoiceMode({ language: voiceLanguage, config: planConfig, online, consentDeclined })
+
+  // Fetch the server speech config on open (and again when connectivity returns after a failure).
+  useEffect(() => {
+    if (online) void voice().loadConfig(voice().configState === 'failed')
+  }, [online, voice])
+
   // A capture interrupted by navigation can't be resumed (the mic was released).
   useEffect(() => {
     const s = useIntakeStore.getState().status
@@ -62,20 +130,42 @@ export default function VoiceCapturePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const start = useCallback(async () => {
-    setInfo(undefined)
-    intake().setInterim('')
-    if (status === 'error') intake().setStatus('idle')
-    try {
-      await recorder.start()
-    } catch {
-      // Recorder error is surfaced via recorder.error. Speech recognition alone still works if supported.
-      if (!speech.supported) return
-    }
-    if (speech.supported) speech.start()
-    intake().setStatus('listening')
-    setAnnounce('Listening. Press Escape to stop.')
-  }, [recorder, speech, status, intake])
+  // Why the microphone can't be used right now (if it can't).
+  let micBlock: 'checking' | 'auto' | 'unsupported' | 'no-dictation' | undefined
+  if (online && (configState === 'loading' || configState === 'idle') && !isActive) micBlock = 'checking'
+  else if (plan.mode === 'blocked-auto-on-device') micBlock = 'auto'
+  else if (!recorder.supported && !(plan.mode === 'on-device' && speech.supported)) micBlock = 'unsupported'
+  else if (plan.mode === 'on-device' && !speech.supported) micBlock = 'no-dictation'
+  const micDisabled = !isActive && !!micBlock
+
+  const captionsWanted = (cm: CaptureMode) => speech.supported && (cm === 'on-device' || voiceLanguage !== AUTO)
+
+  const begin = useCallback(
+    async (cm: CaptureMode) => {
+      captureMode.current = cm
+      lastHint.current = voiceLanguage
+      setInfo(undefined)
+      setFailure(undefined)
+      setNotice(undefined)
+      clearCaptions()
+      intake().setInterim('')
+      intake().setDetectedLanguage(undefined)
+      if (useIntakeStore.getState().status === 'error') intake().setStatus('idle')
+      if (recorder.supported || cm === 'server') {
+        try {
+          await recorder.start()
+        } catch {
+          // Recorder error is surfaced via recorder.error. Browser dictation alone still works on-device.
+          if (cm === 'server' || !speech.supported) return
+        }
+      }
+      if (captionsWanted(cm)) speech.start()
+      intake().setStatus('listening')
+      setAnnounce(cm === 'server' && voiceLanguage === AUTO ? 'Recording. The text will appear after you stop. Press Escape to stop.' : 'Listening. Press Escape to stop.')
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [recorder, speech, voiceLanguage, intake, clearCaptions],
+  )
 
   const pause = useCallback(() => {
     recorder.pause()
@@ -86,43 +176,118 @@ export default function VoiceCapturePage() {
 
   const resume = useCallback(() => {
     recorder.resume()
-    if (speech.supported) speech.start()
+    if (captionsWanted(captureMode.current)) speech.start()
     intake().setStatus('listening')
     setAnnounce('Listening')
-  }, [recorder, speech, intake])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recorder, speech, intake, voiceLanguage])
 
-  const stop = useCallback(async () => {
-    speech.stop()
-    const res = await recorder.stop()
-    const pending = useIntakeStore.getState().interim
-    if (pending) intake().appendFinal(pending)
-    intake().setStatus('idle')
-    setAnnounce('Recording stopped. You can edit the transcript before extracting tasks.')
-    if (!res) return
-    recording.current = { blob: res.blob, durationMs: res.durationMs }
-    intake().setAudio(res.blob, res.durationMs)
-    const lang = useIntakeStore.getState().language
-    const browserText = useIntakeStore.getState().transcript
-    if (!speech.supported) {
-      // No browser STT: send audio to the server speech pipeline.
+  const failWith = useCallback((err: unknown) => {
+    const e = err as ApiError
+    if (e?.code === 'SPEECH_CONSENT_REQUIRED') {
+      voice().markConsentMissing()
+      setFailure({ message: 'Voice transcription needs your permission first. Your recording is kept.', canRetry: false })
+      setConsentOpen('retry')
+    } else if (e?.code === 'SPEECH_QUOTA_EXCEEDED') {
+      voice().markQuotaExceeded()
+      setFailure({ message: 'You’ve reached this month’s voice transcription limit. Type your tasks, or pick English, हिन्दी or मराठी to dictate on this device.', canRetry: false })
+    } else if (e?.code === 'RATE_LIMITED') {
+      setFailure({ message: 'Too many recordings in a short time. Wait a moment, then retry.', canRetry: true })
+    } else if (e?.status === 422) {
+      setFailure(
+        e.fields?.language
+          ? { message: 'That language can’t be transcribed by the server. Pick another language, or dictate on this device.', canRetry: false }
+          : { message: `${e.message || 'We couldn’t use that recording.'} Record again, or type your tasks.`, canRetry: false },
+      )
+    } else {
+      setFailure({ message: 'Transcription isn’t available right now. Your recording is kept — retry, or type your tasks instead.', canRetry: true })
+    }
+  }, [voice])
+
+  /** Uploads the retained recording with one language hint ('auto' or a single code) and fills the transcript. */
+  const transcribeRecording = useCallback(
+    async (hint: string) => {
+      const rec = recording.current
+      if (!rec) return
+      lastHint.current = hint
+      setFailure(undefined)
+      setNotice(undefined)
       if (!connectivity.isOnline()) {
-        setInfo('You’re offline, so the recording can’t be transcribed yet. Type or edit the transcript below.')
+        setFailure({ message: 'You’re offline, so the recording can’t be transcribed yet. Retry when you’re back online, or type your tasks.', canRetry: true })
         return
       }
       setTranscribing(true)
+      setAnnounce('Transcribing your recording…')
       try {
-        const r = await aiApi.transcribe(res.blob, lang, res.durationMs)
-        if (r.transcript) intake().setTranscript(`${useIntakeStore.getState().transcript} ${r.transcript}`.trim())
-      } catch {
-        setInfo('We couldn’t transcribe that recording automatically. Please type or edit the transcript below.')
+        rec.upload ??= await blobToWav(rec.blob)
+        const out = await aiApi.transcribe(rec.upload, hint, rec.durationMs)
+        const text = (out.transcript ?? '').trim()
+        if (!text) {
+          setFailure({ message: 'No speech was detected in that recording. Try again closer to the microphone, or type your tasks.', canRetry: false })
+          setAnnounce('No speech was detected.')
+          return
+        }
+        intake().setTranscript(mergeTranscript(useIntakeStore.getState().transcript, rec.serverText, text))
+        rec.serverText = text
+        clearCaptions()
+        // Extraction language: what the server detected, else the language the user asked for.
+        intake().setDetectedLanguage(out.detectedLanguage || (hint !== AUTO ? (serverLanguage(hint) ?? undefined) : undefined) || undefined)
+        const requested = out.requestedLanguage || hint
+        const suggested = out.suggestedLanguage && serverLanguage(out.suggestedLanguage) !== serverLanguage(out.detectedLanguage || requested) ? out.suggestedLanguage : undefined
+        setNotice({ requested, detected: out.detectedLanguage || undefined, uncertain: !!out.languageUncertain, suggested, incomplete: !!out.possiblyIncomplete })
+        setAnnounce(
+          [
+            'Transcription ready. You can edit the text before extracting tasks.',
+            out.detectedLanguage ? `Detected language: ${languageLabel(out.detectedLanguage)}.` : '',
+            out.languageUncertain ? 'The language is uncertain. Please check the text.' : '',
+            out.possiblyIncomplete ? 'Part of the recording may be missing.' : '',
+          ]
+            .filter(Boolean)
+            .join(' '),
+        )
+      } catch (e) {
+        failWith(e)
+        setAnnounce('Transcription failed.')
       } finally {
         setTranscribing(false)
       }
-    } else if (connectivity.isOnline() && browserText) {
-      // Best effort: let the server STT see the audio too. We keep the browser transcript.
-      void aiApi.transcribe(res.blob, lang, res.durationMs, browserText).catch(() => {})
+    },
+    [intake, clearCaptions, failWith],
+  )
+
+  const stop = useCallback(async () => {
+    if (stopping.current) return
+    stopping.current = true
+    try {
+      speech.stop()
+      const res = await recorder.stop()
+      const cm = captureMode.current
+      const pending = useIntakeStore.getState().interim
+      if (cm === 'server') {
+        if (pending) addCaption(pending)
+        intake().setInterim('')
+      } else if (pending) intake().appendFinal(pending)
+      intake().setStatus('idle')
+      if (cm === 'on-device') setAnnounce('Recording stopped. You can edit the transcript before extracting tasks.')
+      if (!res) {
+        if (cm === 'server') setFailure({ message: 'Nothing was recorded. Try again, or type your tasks.', canRetry: false })
+        return
+      }
+      recording.current = { blob: res.blob, durationMs: res.durationMs }
+      intake().setAudio(res.blob, res.durationMs)
+      if (cm === 'server') await transcribeRecording(lastHint.current)
+    } finally {
+      stopping.current = false
     }
-  }, [recorder, speech, intake])
+  }, [recorder, speech, intake, addCaption, transcribeRecording])
+
+  // 120 s hard cap: stop automatically and say so.
+  useEffect(() => {
+    if (isListening && recorder.elapsedMs >= MAX_RECORDING_MS) {
+      setInfo('Recording stopped automatically at the 2-minute limit. Record the rest separately; it will be added to the text.')
+      void stop()
+    }
+  }, [isListening, recorder.elapsedMs, stop])
 
   // Esc stops an active capture from anywhere on the page.
   useEffect(() => {
@@ -140,7 +305,31 @@ export default function VoiceCapturePage() {
   const micClick = () => {
     if (isListening) void stop()
     else if (isPaused) resume()
-    else void start()
+    else if (plan.mode === 'consent-needed') setConsentOpen('start')
+    else if (plan.mode === 'server') void begin('server')
+    else if (plan.mode === 'on-device') void begin('on-device')
+  }
+
+  const allowConsent = async () => {
+    await voice().setConsent(true)
+    const intent = consentOpen
+    setConsentOpen(null)
+    if (intent === 'retry') void transcribeRecording(lastHint.current)
+    else void begin('server')
+  }
+
+  const declineConsent = () => {
+    const intent = consentOpen
+    setConsentOpen(null)
+    voice().setConsentDeclined(true)
+    if (intent === 'retry') setFailure({ message: 'Voice transcription is off, so the recording can’t be transcribed. Type your tasks, or pick a language to dictate on this device.', canRetry: false })
+    setAnnounce('Voice transcription is off. You can dictate on this device by choosing a language.')
+  }
+
+  const useOnDeviceText = () => {
+    if (captionsRef.current) intake().appendFinal(captionsRef.current)
+    clearCaptions()
+    setFailure(undefined)
   }
 
   const extract = async () => {
@@ -155,6 +344,10 @@ export default function VoiceCapturePage() {
   const captureAnother = () => {
     recorder.reset()
     recording.current = undefined
+    clearCaptions()
+    setNotice(undefined)
+    setFailure(undefined)
+    setConsentOpen(null)
     setInfo(undefined)
     intake().reset()
   }
@@ -167,9 +360,17 @@ export default function VoiceCapturePage() {
   }
 
   const hasText = transcript.trim().length >= 3
-  const speechNote = !speech.supported
-    ? 'Live captions aren’t available in this browser. Your recording will be transcribed when you stop.'
-    : undefined
+  const deviceOnlyLanguage = !isServerCapable(voiceLanguage)
+  let speechNote: string | undefined
+  if (mode === 'voice' && !micBlock) {
+    if (plan.mode === 'consent-needed') speechNote = 'Voice transcription needs your permission. You’ll be asked when you tap the microphone.'
+    else if (plan.mode === 'server' && voiceLanguage === AUTO) speechNote = 'Auto-detect: live captions aren’t shown. Your words appear after you stop.'
+    else if (plan.mode === 'server' && speech.supported) speechNote = 'Live captions are only a preview. The recording is transcribed when you stop.'
+    else if (plan.mode === 'server') speechNote = 'Live captions aren’t available in this browser. Your recording will be transcribed when you stop.'
+    else if (deviceOnlyLanguage) speechNote = 'This language is dictated on this device only, using your browser’s speech recognition.'
+    else if (plan.mode === 'on-device') speechNote = 'Dictation uses your browser’s speech recognition, not our transcription service.'
+  }
+  const liveText = captureMode.current === 'server' ? `${transcript} ${captions}`.trim() : transcript
 
   // ---------- Queued (offline) ----------
   if (status === 'queued') {
@@ -242,12 +443,13 @@ export default function VoiceCapturePage() {
         <div className="flex flex-col gap-5 p-4 sm:p-6">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <Select
-              label="Language"
+              label="Voice language"
               wrapperClassName="sm:w-64"
-              value={language}
-              disabled={isActive}
-              onChange={(e) => intake().setLanguage(e.target.value)}
-              options={SUPPORTED_LANGUAGES.map((l) => ({ value: l.code, label: l.label }))}
+              value={voiceLanguage}
+              disabled={isActive || transcribing}
+              onChange={(e) => useVoiceStore.getState().setVoiceLanguage(e.target.value)}
+              options={VOICE_LANGUAGE_SELECT_OPTIONS}
+              hint={voiceLanguage === AUTO ? 'Detected from your speech after you stop.' : deviceOnlyLanguage ? 'Dictation on this device only.' : undefined}
             />
             {mode === 'voice' && <p className="text-xs text-subtle sm:max-w-xs sm:text-right">Say several tasks — e.g. ‘…, and also …’ — each becomes its own task.</p>}
           </div>
@@ -264,7 +466,7 @@ export default function VoiceCapturePage() {
                 <button
                   type="button"
                   onClick={micClick}
-                  disabled={busy || transcribing}
+                  disabled={busy || transcribing || micDisabled}
                   aria-pressed={isListening}
                   aria-label={isListening ? 'Stop recording' : isPaused ? 'Resume recording' : 'Start recording'}
                   className={cn(
@@ -279,7 +481,7 @@ export default function VoiceCapturePage() {
               <div className="flex items-center gap-3 text-sm">
                 <span className={cn('inline-flex items-center gap-1.5 font-medium', isListening ? 'text-danger' : 'text-muted')}>
                   <span className={cn('h-2 w-2 rounded-full', isListening ? 'animate-pulse bg-danger' : isPaused ? 'bg-warning' : 'bg-surface-3')} aria-hidden />
-                  {isListening ? 'Listening' : isPaused ? 'Paused' : recorder.state === 'stopped' ? 'Recorded' : 'Tap to speak'}
+                  {isListening ? (captureMode.current === 'server' && voiceLanguage === AUTO ? 'Recording' : 'Listening') : isPaused ? 'Paused' : transcribing ? 'Transcribing' : recorder.state === 'stopped' ? 'Recorded' : micDisabled ? 'Microphone unavailable' : 'Tap to speak'}
                 </span>
                 <span className="font-mono text-fg tabular-nums" aria-label={`Elapsed ${mmss(recorder.elapsedMs)}`}>
                   {mmss(recorder.elapsedMs)}
@@ -306,6 +508,43 @@ export default function VoiceCapturePage() {
               )}
               {isActive && <p className="text-xs text-subtle">Press Esc to stop.</p>}
 
+              {micBlock === 'auto' && (
+                <div className="flex max-w-md flex-col items-center gap-2 rounded-lg border border-info/30 bg-info-soft p-3 text-center text-sm text-info" role="status">
+                  <p className="flex items-start gap-2 text-left">
+                    <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                    {AUTO_NEEDS_SERVER_MESSAGE}
+                  </p>
+                  <div className="flex flex-wrap justify-center gap-2">
+                    {RETRANSCRIBE_CHOICES.map((code) => (
+                      <Button key={code} size="sm" variant="secondary" onClick={() => useVoiceStore.getState().setVoiceLanguage(code)}>
+                        {languageLabel(code)}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {micBlock === 'unsupported' && (
+                <p className="flex max-w-md items-start gap-2 rounded-lg bg-warning-soft p-3 text-sm text-warning" role="status">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                  <span>
+                    Voice recording isn’t supported in this browser.{' '}
+                    <button type="button" className="font-medium underline" onClick={() => setMode('type')}>
+                      Type your tasks instead
+                    </button>
+                  </span>
+                </p>
+              )}
+              {micBlock === 'no-dictation' && (
+                <p className="flex max-w-md items-start gap-2 rounded-lg bg-warning-soft p-3 text-sm text-warning" role="status">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                  <span>
+                    Voice transcription isn’t available right now and this browser can’t dictate on its own.{' '}
+                    <button type="button" className="font-medium underline" onClick={() => setMode('type')}>
+                      Type your tasks instead
+                    </button>
+                  </span>
+                </p>
+              )}
               {recorder.error && (
                 <p className="flex items-start gap-2 rounded-lg bg-danger-soft p-3 text-sm text-danger" role="alert">
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
@@ -338,13 +577,15 @@ export default function VoiceCapturePage() {
                 aria-live="polite"
                 className="min-h-24 rounded-lg border border-border bg-surface-2 p-3 text-sm leading-6 text-fg"
               >
-                {transcript || interim ? (
+                {liveText || interim ? (
                   <>
-                    {transcript}
+                    {liveText}
                     {interim && <span className="text-muted italic"> {interim}</span>}
                   </>
                 ) : (
-                  <span className="text-subtle">{speech.supported ? 'Start speaking…' : 'Recording… the transcript will appear when you stop.'}</span>
+                  <span className="text-subtle">
+                    {captionsWanted(captureMode.current) ? 'Start speaking…' : 'Recording… the transcript will appear when you stop.'}
+                  </span>
                 )}
               </div>
             </div>
@@ -363,7 +604,76 @@ export default function VoiceCapturePage() {
           {transcribing && (
             <div className="flex items-center gap-2 text-sm text-muted">
               <Spinner label="Transcribing your recording" />
-              Transcribing your recording…
+              Transcribing…
+            </div>
+          )}
+
+          {!transcribing && notice && (
+            <div className="flex flex-col gap-2">
+              {notice.detected && (
+                <p className="flex flex-wrap items-center gap-2 text-sm text-muted">
+                  <Badge tone="info">Detected: {languageLabel(notice.detected)}</Badge>
+                  <span className="text-xs text-subtle">Used to read dates and names when extracting tasks.</span>
+                </p>
+              )}
+              {notice.uncertain && (
+                <div className="flex flex-col gap-2 rounded-lg border border-warning/30 bg-warning-soft p-3 text-sm text-warning" role="status">
+                  <p className="flex items-start gap-2">
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                    We couldn’t tell which language you spoke. Check the text below, or transcribe the same recording again:
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {RETRANSCRIBE_CHOICES.map((code) => (
+                      <Button key={code} size="sm" variant="secondary" onClick={() => void transcribeRecording(code)}>
+                        Transcribe as {languageLabel(code)}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {notice.suggested && !notice.uncertain && (
+                <div className="flex flex-col gap-2 rounded-lg border border-info/30 bg-info-soft p-3 text-sm text-info sm:flex-row sm:items-center sm:justify-between" role="status">
+                  <p className="flex items-start gap-2">
+                    <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                    This sounds like {languageLabel(notice.suggested)}.
+                  </p>
+                  <Button size="sm" variant="secondary" onClick={() => void transcribeRecording(notice.suggested!)}>
+                    Transcribe as {languageLabel(notice.suggested)}
+                  </Button>
+                </div>
+              )}
+              {notice.incomplete && (
+                <p className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning-soft p-3 text-sm text-warning" role="status">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                  Part of the recording may be missing. Check the text.
+                </p>
+              )}
+            </div>
+          )}
+
+          {!transcribing && failure && (
+            <div className="flex flex-col gap-3 rounded-lg border border-danger/30 bg-danger-soft p-3" role="alert">
+              <p className="flex items-start gap-2 text-sm text-danger">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                {failure.message}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {failure.canRetry && recording.current && (
+                  <Button size="sm" variant="secondary" onClick={() => void transcribeRecording(lastHint.current)} icon={<RotateCcw className="h-4 w-4" aria-hidden />}>
+                    Retry
+                  </Button>
+                )}
+                {captions && (
+                  <Button size="sm" variant="secondary" onClick={useOnDeviceText}>
+                    Use on-device text
+                  </Button>
+                )}
+                {mode === 'voice' && (
+                  <Button size="sm" variant="ghost" onClick={() => setMode('type')} icon={<Keyboard className="h-4 w-4" aria-hidden />}>
+                    Type instead
+                  </Button>
+                )}
+              </div>
             </div>
           )}
 
@@ -437,6 +747,10 @@ export default function VoiceCapturePage() {
           </div>
         </div>
       </Card>
+
+      {speechConfig && (
+        <SpeechConsentDialog open={consentOpen !== null} disclosure={speechConfig.consent.disclosure} onAllow={allowConsent} onDecline={declineConsent} />
+      )}
 
       {reviewDrafts.length > 0 && (
         <Card>

@@ -1,5 +1,8 @@
 package co.tay.app.feature.settings
 
+import co.tay.app.core.datastore.UiPrefs
+import co.tay.app.data.remote.dto.SpeechConfig
+import co.tay.app.data.remote.dto.SpeechConsent
 import co.tay.app.domain.model.Category
 import co.tay.app.domain.model.CategoryType
 import co.tay.app.domain.model.NotificationPrefs
@@ -62,5 +65,40 @@ class SettingsLogicTest {
     @Test fun timeZoneOptionsAlwaysIncludeTheCurrentZone() {
         val z = TimeZones.options("Mars/Olympus")
         assertTrue("Asia/Kolkata" in z); assertTrue("Mars/Olympus" in z); assertEquals(z.sorted(), z)
+    }
+
+    // ---------------- voice input ----------------
+
+    private fun voice(enabled: Boolean = true, status: String = SpeechConsent.GRANTED, config: Boolean = true) =
+        VoiceSettingsState(config = if (config) SpeechConfig(enabled = enabled, consent = SpeechConsent(status = status, version = "v")) else null)
+
+    @Test fun `consent status text and actions follow the server state`() {
+        val granted = voice()
+        assertEquals(VoiceSettingsLogic.Status.Granted, VoiceSettingsLogic.status(granted))
+        assertEquals("Allowed", VoiceSettingsLogic.statusText(VoiceSettingsLogic.status(granted)))
+        assertTrue(VoiceSettingsLogic.canWithdraw(granted)); assertFalse(VoiceSettingsLogic.canAllow(granted))
+
+        val withdrawn = voice(status = SpeechConsent.WITHDRAWN)
+        assertEquals("Withdrawn", VoiceSettingsLogic.statusText(VoiceSettingsLogic.status(withdrawn)))
+        assertTrue(VoiceSettingsLogic.canAllow(withdrawn)); assertFalse(VoiceSettingsLogic.canWithdraw(withdrawn))
+
+        val none = voice(status = SpeechConsent.NOT_GRANTED)
+        assertEquals("Not allowed", VoiceSettingsLogic.statusText(VoiceSettingsLogic.status(none)))
+        assertTrue(VoiceSettingsLogic.canAllow(none))
+    }
+
+    @Test fun `no actions while the feature is off or the config is unknown`() {
+        val off = voice(enabled = false)
+        assertEquals(VoiceSettingsLogic.Status.Unavailable, VoiceSettingsLogic.status(off))
+        assertFalse(VoiceSettingsLogic.canAllow(off)); assertFalse(VoiceSettingsLogic.canWithdraw(off))
+        val unknown = voice(config = false)
+        assertEquals(VoiceSettingsLogic.Status.Unknown, VoiceSettingsLogic.status(unknown))
+        assertFalse(VoiceSettingsLogic.canAllow(unknown)); assertFalse(VoiceSettingsLogic.canWithdraw(unknown))
+    }
+
+    @Test fun `the settings voice selector shows auto for a missing preference and is independent of the profile language`() {
+        assertEquals("auto", SettingsUiState(prefs = UiPrefs(voiceLanguage = null), language = "mr-IN").voiceLanguage)
+        assertEquals("hi-IN", SettingsUiState(prefs = UiPrefs(voiceLanguage = "hi-IN"), language = "en-IN").voiceLanguage)
+        assertEquals("auto", SettingsUiState(prefs = UiPrefs(voiceLanguage = "nonsense")).voiceLanguage)
     }
 }

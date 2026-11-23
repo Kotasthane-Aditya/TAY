@@ -12,6 +12,7 @@ import { toast, useUiStore, type ThemePref } from '@/store/uiStore'
 import { fmtDate } from '@/lib/format'
 import { format, parseISO } from 'date-fns'
 import { timezoneOptions } from '@/features/auth/timezones'
+import { VoiceInputCard } from './VoiceInputCard'
 
 const ROLE_LABEL = { admin: 'Administrator', manager: 'Manager', employee: 'Employee', individual: 'Individual' } as const
 
@@ -172,7 +173,7 @@ export function PreferencesTab() {
       <form onSubmit={onSubmit} noValidate>
         <SettingsCard
           title="Language & region"
-          subtitle="Language is the default for voice input. Relative dates like “tomorrow” resolve in your time zone."
+          subtitle="Your profile language is the fallback when extracting tasks. Relative dates like “tomorrow” resolve in your time zone."
           footer={
             <>
               <ErrorLine error={error} />
@@ -183,11 +184,13 @@ export function PreferencesTab() {
           }
         >
           <div className="grid gap-4 sm:grid-cols-2">
-            <Select label="Voice input language" value={language} onChange={(e) => setLanguage(e.target.value)} options={SUPPORTED_LANGUAGES.map((l) => ({ value: l.code, label: l.label }))} />
+            <Select label="Profile language" value={language} onChange={(e) => setLanguage(e.target.value)} options={SUPPORTED_LANGUAGES.map((l) => ({ value: l.code, label: l.label }))} />
             <Select label="Time zone" value={timezone} onChange={(e) => setTimezone(e.target.value)} options={timezoneOptions(user.timezone, timezone)} />
           </div>
         </SettingsCard>
       </form>
+
+      <VoiceInputCard />
 
       <SettingsCard title="Appearance" subtitle="Applies immediately on this device.">
         <Segmented<ThemePref>

@@ -119,6 +119,14 @@ class StaticContentTest {
         assertEquals("1 October 2026", LegalContent.LAST_UPDATED)
     }
 
+    @Test fun `privacy policy discloses server transcription by Gemini and how to withdraw`() {
+        val voice = LegalContent.PRIVACY.sections.first { it.id == "voice" }.blocks.filterIsInstance<LegalBlock.Para>().map { it.text }
+        val sentence = voice.single { it.contains("Gemini") }
+        assertTrue(sentence.contains("Google"))
+        assertTrue(sentence.contains("do not store") || sentence.contains("does not store"))
+        assertTrue(sentence.contains("withdraw") && sentence.contains("Settings"))
+    }
+
     @Test fun `company details are interpolated into the legal text`() {
         val accounts = LegalContent.TERMS.sections.first { it.id == "accounts" }.blocks.filterIsInstance<LegalBlock.Bullets>().single()
         assertTrue(accounts.items.any { it == "Tell us immediately at support@tay.co.in if you suspect unauthorised access." })

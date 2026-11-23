@@ -11,6 +11,7 @@ import co.tay.app.core.sync.OutboxItem
 import co.tay.app.core.sync.OutboxOp
 import co.tay.app.core.sync.OutboxProcessor
 import co.tay.app.core.sync.SyncScheduler
+import co.tay.app.core.voice.WavFormat
 import co.tay.app.data.local.DraftDao
 import co.tay.app.data.local.DraftEntity
 import co.tay.app.data.local.ExpenseDao
@@ -26,6 +27,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -124,6 +128,18 @@ class AiRepositoryImpl @Inject constructor(private val api: AiApi, private val d
     override suspend fun polishTask(request: PolishTaskRequest) = safeApiCall { api.polishTask(request) }
     override suspend fun parseExpense(request: ParseExpenseRequest) = safeApiCall { api.parseExpense(request) }
     override suspend fun feedback(request: AiFeedbackRequest) = safeApiCall { api.feedback(request); Unit }
+
+    override suspend fun speechConfig() = safeApiCall { api.speechConfig() }
+    override suspend fun setSpeechConsent(granted: Boolean, version: String) = safeApiCall { api.setSpeechConsent(SpeechConsentRequest(granted, version)) }
+
+    override suspend fun transcribe(wav: ByteArray, language: String, durationMs: Long) = safeApiCall {
+        api.transcribe(
+            audio = MultipartBody.Part.createFormData("audio", WavFormat.FILE_NAME, wav.toRequestBody(WavFormat.MIME.toMediaType())),
+            language = MultipartBody.Part.createFormData("language", language),
+            client = MultipartBody.Part.createFormData("client", "android"),
+            durationMs = MultipartBody.Part.createFormData("durationMs", durationMs.toString()),
+        )
+    }
 
     override fun observeDrafts(): Flow<List<DraftEntity>> = drafts.observeAll()
     override suspend fun saveDraft(draft: DraftEntity) = drafts.upsert(draft)

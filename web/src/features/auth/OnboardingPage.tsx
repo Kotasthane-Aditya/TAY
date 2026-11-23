@@ -7,6 +7,7 @@ import type { AccountType } from '@/types/models'
 import { SUPPORTED_LANGUAGES } from '@/config/env'
 import { homePathFor, useAuthStore } from '@/store/authStore'
 import { toast } from '@/store/uiStore'
+import { useVoiceStore, VOICE_LANGUAGE_SELECT_OPTIONS } from '@/store/voiceStore'
 import { cn } from '@/lib/format'
 import { extractJoinToken } from '@/lib/hierarchy'
 import { FormAlert, splitError } from './shared'
@@ -47,6 +48,7 @@ export default function OnboardingPage() {
   const [step, setStep] = useState(0)
   const [accountType, setAccountType] = useState<AccountType>(user?.accountType ?? 'individual')
   const [language, setLanguage] = useState(user?.language ?? 'en-IN')
+  const voiceLanguage = useVoiceStore((s) => s.voiceLanguage)
   const [timezone, setTimezone] = useState(browserTimezone())
   const [org, setOrg] = useState({ name: '', industry: '', size: '' })
   const [fields, setFields] = useState<Record<string, string>>({})
@@ -223,7 +225,7 @@ export default function OnboardingPage() {
           )}
 
           {step === 1 && (
-            <StepSection title="Language & time zone" subtitle="Your language is the default for voice capture. Deadlines like “tomorrow 5pm” are resolved in your time zone.">
+            <StepSection title="Language & time zone" subtitle="Your language is used when reading your tasks. Deadlines like “tomorrow 5pm” are resolved in your time zone.">
               <div className="grid gap-4 sm:grid-cols-2">
                 <Select
                   label="Preferred language"
@@ -233,6 +235,13 @@ export default function OnboardingPage() {
                   hint={<span className="inline-flex items-center gap-1"><Languages className="h-3 w-3" aria-hidden /> Changeable any time in Settings</span>}
                 />
                 <Select label="Time zone" value={timezone} onChange={(e) => setTimezone(e.target.value)} options={timezoneOptions(timezone)} hint={`Detected: ${browserTimezone()}`} />
+                <Select
+                  label="Voice input language"
+                  value={voiceLanguage}
+                  onChange={(e) => useVoiceStore.getState().setVoiceLanguage(e.target.value)}
+                  options={VOICE_LANGUAGE_SELECT_OPTIONS}
+                  hint="Auto detects English, हिन्दी and मराठी from your speech. Saved on this device only."
+                />
               </div>
             </StepSection>
           )}

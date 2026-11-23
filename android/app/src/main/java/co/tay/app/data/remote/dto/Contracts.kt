@@ -301,8 +301,71 @@ data class ExtensionWithTask(
 
 // ---------- AI ----------
 
+/**
+ * `POST /ai/transcribe` (multilingual voice contract §5). Every field after [durationMs] is additive and optional, so
+ * older servers and the legacy `transcriptHint` echo (`processingStatus = "client_transcript"`) still decode.
+ * [confidence] is no longer returned by the server: treat it as absent.
+ */
 @Serializable
-data class TranscribeResponse(val transcript: String = "", val language: String = "", val confidence: Double = 0.0, val durationMs: Long = 0)
+data class TranscribeResponse(
+    val transcript: String = "",
+    /** Legacy field: detectedLanguage ?? requested language (when not auto) ?? "". */
+    val language: String = "",
+    val confidence: Double? = null,
+    val durationMs: Long = 0,
+    /** Present only when the language was reliably determined (auto mode). Never a confidence number. */
+    val detectedLanguage: String? = null,
+    val requestedLanguage: String? = null,
+    val languageUncertain: Boolean = false,
+    val suggestedLanguage: String? = null,
+    val possiblyIncomplete: Boolean = false,
+    val transcriptionProvider: String? = null,
+    val transcriptionModel: String? = null,
+    val processingStatus: String? = null,
+)
+
+/** `GET /ai/speech/config` (contract §3). */
+@Serializable
+data class SpeechConfig(
+    val enabled: Boolean = false,
+    /** `disabled` | `not_configured` | `consent_storage_unavailable` when [enabled] is false. */
+    val reason: String? = null,
+    val provider: String? = null,
+    val model: String? = null,
+    val languages: List<String> = emptyList(),
+    val limits: SpeechLimits = SpeechLimits(),
+    val consent: SpeechConsent = SpeechConsent(),
+)
+
+@Serializable
+data class SpeechLimits(val maxDurationSeconds: Int = 120, val maxUploadBytes: Long = 10_485_760)
+
+@Serializable
+data class SpeechConsent(
+    val required: Boolean = true,
+    val version: String = "",
+    /** `granted` | `not_granted` | `withdrawn`. */
+    val status: String = SpeechConsent.NOT_GRANTED,
+    val grantedAt: String? = null,
+    val disclosure: SpeechDisclosure = SpeechDisclosure(),
+) {
+    /** True when no consent is needed or the user has granted it. */
+    val satisfied: Boolean get() = !required || status == GRANTED
+    val granted: Boolean get() = status == GRANTED
+
+    companion object {
+        const val GRANTED = "granted"
+        const val NOT_GRANTED = "not_granted"
+        const val WITHDRAWN = "withdrawn"
+    }
+}
+
+@Serializable
+data class SpeechDisclosure(val title: String = "", val body: String = "", val bullets: List<String> = emptyList())
+
+/** `PUT /ai/speech/consent` body (contract §4). */
+@Serializable
+data class SpeechConsentRequest(val granted: Boolean, val version: String)
 
 @Serializable
 data class ExtractRequest(

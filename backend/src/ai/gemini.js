@@ -15,7 +15,7 @@ import { EXPENSE_CATEGORIES, HeuristicAiProvider, resolveDeadline, shortTitle } 
 import { fromWall, isValidTimezone, localYmd, toWall, wallAddDays, wallYmd } from '../lib/timezone.js';
 
 export const GEMINI_DEFAULT_MODEL = 'gemini-3.6-flash';
-export const GEMINI_PROMPT_VERSIONS = { extract: 'gemini-extract-v1', polishTask: 'gemini-polish-v1', parseExpense: 'gemini-expense-v1' };
+export const GEMINI_PROMPT_VERSIONS = { extract: 'gemini-extract-v2', polishTask: 'gemini-polish-v2', parseExpense: 'gemini-expense-v2' };
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
 const MAX_INPUT = 20000;
 
@@ -317,7 +317,20 @@ General rules:
 - Phrases with two plausible readings (e.g. "next Tuesday" said early in the week: this coming Tuesday or the one after) are ambiguous: set ambiguous true, value = the more likely reading, confidence <= 0.6, and give both readings in alternatives with a short label like "This coming (Tue 13 Oct)".
 - Confidences are numbers from 0 to 1 that honestly reflect certainty.
 - Categories: only use a categoryId from the provided list; otherwise categoryId null (you may still give a label).
-- The input may be in any language or mix languages (e.g. Hinglish). Keep titles in the user's language.`;
+
+Languages (Marathi, Hindi, English and mixtures such as Hinglish or Marathi-English):
+- The input may be Devanagari (Marathi/Hindi), Latin (English, or Hindi/Marathi written in Latin letters) or a mix inside one sentence. Understand all of them equally well.
+- NEVER translate. Titles, descriptions, follow-up notes, expense descriptions and tags keep the language and script the user used; English words inside a Marathi or Hindi sentence stay English. Keep names and proper nouns exactly as given.
+- The text may contain the marker [unclear] where a word could not be heard. Never guess what it hid and never copy the marker into a title. If it hides the date, time or amount, treat that value as missing (no deadline / no amount) instead of inventing it.
+- Devanagari digits (०-९) are ordinary digits. Spoken numbers count: "पाच हजार"/"पाँच हजार" = 5000, "एक लाख" = 100000, "ढाई हजार"/"अडीच हजार" = 2500, "साडेतीन हजार" = 3500, "दहा"/"दस" = 10. रुपये / रु. / रू / ₹ = INR.
+- Day words. Marathi: आज today, उद्या tomorrow, काल yesterday, परवा. Hindi: आज today, कल, परसों. English as usual. These are context-sensitive, so never map a word to a date by itself:
+  * Marathi "परवा" and Hindi "परसों" mean the day AFTER tomorrow in a plan or task ("परवा भेटायचं आहे", "परसों जाना है") but the day BEFORE yesterday when talking about the past ("परवा भेटलो होतो", "परसों गया था").
+  * Hindi "कल" is tomorrow in a task/plan ("कल फोन करना है") and yesterday in the past ("कल गया था"). Marathi "काल" is always yesterday.
+  * Decide from the verb and tense, and from whether the sentence is a task (future) or money already spent (past, so spentOn is in the past). If the wording gives no clue (e.g. just "कल क्लाइंट"), do not guess: ambiguous true, confidence <= 0.6, value = the future reading, and both readings in alternatives.
+- Parts of day. Marathi: सकाळी morning (09:00), दुपारी afternoon (14:00), संध्याकाळी evening (18:00), रात्री night (21:00). Hindi: सुबह, दोपहर, शाम (को), रात. "आज रात्री"/"आज रात" = today 21:00; "उद्या सकाळी"/"कल सुबह" = tomorrow 09:00 unless a clock time is given.
+- Clock times: "दहा वाजता"/"दस बजे" = 10:00. With a part of day the hour takes AM/PM (संध्याकाळी 5 = 17:00, रात्री 9 = 21:00, दुपारी 2 = 14:00). साडे/साढ़े X = X:30 (साडेचार = 4:30), सव्वा/सवा X = X:15, पावणे X = (X-1):45, डेढ़ = 1:30, ढाई = 2:30.
+- Urgency words that make priority high: लगेच, तातडीने, तातडीचं, लवकर, जरूरी/ज़रूरी, बहुत जरूरी, जल्दी, तुरंत, urgent, asap, immediately.
+- Never invent a date, time, amount, name or any other detail that was not said. A task title uses only words that were said (tidied up): never add an action or object such as "meeting", "call" or "follow-up" that the speaker did not say. When the text is only a noun or a name (e.g. "कल client"), use it as the title and leave the rest empty.`;
 
 const EXTRACT_RULES = `Task: read the user's dictated or typed text and extract tasks and expenses.
 - Split the text into separate tasks when it contains several actions; ignore small talk ("thanks", "that's it", greetings) and put it in discardedText.
