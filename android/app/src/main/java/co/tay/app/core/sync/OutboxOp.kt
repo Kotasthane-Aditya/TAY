@@ -5,6 +5,7 @@ import co.tay.app.data.remote.dto.CreateExpenseRequest
 import co.tay.app.data.remote.dto.CreateExtensionRequest
 import co.tay.app.data.remote.dto.CreateTaskRequest
 import co.tay.app.data.remote.dto.SnoozeTaskRequest
+import co.tay.app.domain.model.EntryType
 import co.tay.app.domain.model.Task
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -22,6 +23,24 @@ sealed interface OutboxOp {
     @Serializable @SerialName("task.delete") data class TaskDelete(val taskId: String) : OutboxOp
     @Serializable @SerialName("extension.create") data class ExtensionCreate(val body: CreateExtensionRequest) : OutboxOp
     @Serializable @SerialName("expense.create") data class ExpenseCreate(val body: CreateExpenseRequest) : OutboxOp
+    /** Income create: its own op (and endpoint). Payloads queued before income existed have no such op and stay expenses. */
+    @Serializable @SerialName("income.create") data class IncomeCreate(val body: CreateExpenseRequest) : OutboxOp
+
+    /** The entry type an entry-creating op produces; null for every other op. */
+    val entryTypeOrNull: EntryType?
+        get() = when (this) {
+            is ExpenseCreate -> EntryType.Expense
+            is IncomeCreate -> EntryType.Income
+            else -> null
+        }
+
+    /** The body of an entry-creating op (expense or income); null for every other op. */
+    val createBodyOrNull: CreateExpenseRequest?
+        get() = when (this) {
+            is ExpenseCreate -> body
+            is IncomeCreate -> body
+            else -> null
+        }
 
     /** The task this op edits, when it edits one. */
     val taskIdOrNull: String?

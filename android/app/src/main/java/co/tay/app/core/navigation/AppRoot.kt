@@ -72,6 +72,16 @@ fun AppRoot(windowSize: WindowSizeClass, vm: AppViewModel = hiltViewModel()) {
 
     LaunchedEffect(Unit) { vm.bootstrap() }
 
+    // MainActivity is singleTask: tapping a notification (or a link) while the app is already running delivers a NEW intent to the
+    // live activity instead of starting it. The NavController only reads the launch intent, so without this the tap just
+    // brought the app to the front and the task never opened.
+    val activity = androidx.compose.ui.platform.LocalContext.current as? androidx.activity.ComponentActivity
+    androidx.compose.runtime.DisposableEffect(nav, activity) {
+        val listener = androidx.core.util.Consumer<android.content.Intent> { intent -> nav.handleDeepLink(intent) }
+        activity?.addOnNewIntentListener(listener)
+        onDispose { activity?.removeOnNewIntentListener(listener) }
+    }
+
     // ----- session-driven redirects (the web route guards) -----
     LaunchedEffect(session, dest) {
         if (dest == null) return@LaunchedEffect
@@ -105,6 +115,11 @@ fun AppRoot(windowSize: WindowSizeClass, vm: AppViewModel = hiltViewModel()) {
     val expanded = width == WindowWidthSizeClass.Expanded
     // The medium-width rail has its own menu button, so the top bar only offers one on compact windows.
     val openDrawer: (() -> Unit)? = if (width != WindowWidthSizeClass.Compact || !showChrome) null else ({ scope.launch { drawerState.open() } })
+    // Signing out (or a session that expires) removes the drawer's content but not its open state: without this the empty
+    // sheet and scrim stay over the login screen and the app looks blank. Always snap it shut when the chrome goes away.
+    LaunchedEffect(showChrome) {
+        if (!showChrome && drawerState.currentValue != DrawerValue.Closed) drawerState.snapTo(DrawerValue.Closed)
+    }
     // Back must close an open drawer before it can leave the app (registered last = highest priority).
     androidx.activity.compose.BackHandler(enabled = drawerState.targetValue == DrawerValue.Open) { scope.launch { drawerState.close() } }
     val go: (Any) -> Unit = { route -> scope.launch { drawerState.close() }; nav.navigateTopLevel(route) }
@@ -113,7 +128,7 @@ fun AppRoot(windowSize: WindowSizeClass, vm: AppViewModel = hiltViewModel()) {
         if (user != null) NavSidebar(
             user = user, org = org, current = dest, badges = badges, themePref = prefs.theme,
             onNavigate = { r -> if (r is HelpDoc) { scope.launch { drawerState.close() }; nav.navigate(r) } else go(r) },
-            onThemeChange = vm::setTheme, onSignOut = vm::signOut, modifier = mod,
+            onThemeChange = vm::setTheme, onSignOut = { scope.launch { drawerState.close() }; vm.signOut() }, modifier = mod,
         )
     }
 

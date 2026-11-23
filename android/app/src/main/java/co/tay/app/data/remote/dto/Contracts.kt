@@ -163,8 +163,10 @@ data class TaskQuery(
     val priority: List<Priority> = emptyList(),
     val categoryId: List<String> = emptyList(),
     val assigneeId: List<String> = emptyList(),
-    /** "mine" | "assigned" | "org" (org needs task.view_all) */
+    /** "mine" | "assigned" | "org" (org needs task.view_all). Legacy: a server that knows [kind] ignores it when [kind] is set. */
     val scope: String? = null,
+    /** "individual" | "organizational" (business accounts; see [co.tay.app.domain.model.TaskKind]). */
+    val kind: String? = null,
     val dueFrom: String? = null,
     val dueTo: String? = null,
     val tag: String? = null,
@@ -476,6 +478,8 @@ data class AiFeedbackRequest(val extractionId: String, val candidateId: String, 
 // ---------- Expenses ----------
 
 data class ExpenseQuery(
+    /** Which prefix to call (`/expenses` or `/income`). Never mixed in one request. */
+    val type: EntryType = EntryType.Expense,
     val from: String? = null,
     val to: String? = null,
     val category: List<ExpenseCategory> = emptyList(),
@@ -502,6 +506,7 @@ data class CreateExpenseRequest(
 
 @Serializable data class ExpenseByCategory(val category: ExpenseCategory = ExpenseCategory.Other, val total: Double = 0.0, val count: Int = 0)
 @Serializable data class ExpenseByDay(val date: String = "", val total: Double = 0.0)
+@Serializable data class ExpenseOtherCurrency(val currency: String = "", val total: Double = 0.0, val count: Int = 0)
 @Serializable data class ExpenseByUser(val userId: String = "", val name: String = "", val total: Double = 0.0, val count: Int = 0)
 
 @Serializable
@@ -512,6 +517,8 @@ data class ExpenseSummaryResponse(
     val byCategory: List<ExpenseByCategory> = emptyList(),
     val byDay: List<ExpenseByDay> = emptyList(),
     val byUser: List<ExpenseByUser>? = null,
+    /** Entries in other currencies; the server leaves them out of every total above. */
+    val otherCurrencies: List<ExpenseOtherCurrency> = emptyList(),
 )
 
 // ---------- People ----------

@@ -23,6 +23,7 @@ fun Expense.toEntity(json: Json) = ExpenseEntity(
     spentOn = spentOn,
     userId = userId,
     pendingSync = pendingSync,
+    type = type.wire,
 )
 
 fun ExpenseEntity.toExpense(json: Json): Expense? = runCatching { json.decodeFromString<Expense>(this.json) }.getOrNull()

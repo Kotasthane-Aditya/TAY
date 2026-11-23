@@ -31,6 +31,7 @@ import co.tay.app.core.designsystem.components.TayDropdown
 import co.tay.app.core.designsystem.components.TayIconButton
 import co.tay.app.core.designsystem.components.TayTextField
 import co.tay.app.core.designsystem.components.Tone
+import co.tay.app.domain.model.EntryType
 import co.tay.app.domain.model.ExpenseCategory
 import co.tay.app.feature.capture.ConfidenceLevel
 import co.tay.app.feature.capture.ConfidencePill
@@ -41,7 +42,12 @@ import java.time.LocalDate
 
 enum class DraftCardMode { Include, Remove }
 
-val EXPENSE_CATEGORY_OPTIONS: List<Option<ExpenseCategory>> = ExpenseCategory.entries.map { Option(it, it.fullLabel()) }
+/** Category choices for [type]. Expense pickers never contain income categories and vice versa. */
+fun categoryOptions(type: EntryType): List<Option<ExpenseCategory>> = ExpenseCategory.forType(type).map { Option(it, it.fullLabel()) }
+
+/** Quick-add / voice drafts only ever produce expenses. */
+val EXPENSE_CATEGORY_OPTIONS: List<Option<ExpenseCategory>> = categoryOptions(EntryType.Expense)
+val INCOME_CATEGORY_OPTIONS: List<Option<ExpenseCategory>> = categoryOptions(EntryType.Income)
 
 /**
  * Editable expense suggestion (from voice/text intake or the quick-add bar). [onEdit] receives the corrected field (or

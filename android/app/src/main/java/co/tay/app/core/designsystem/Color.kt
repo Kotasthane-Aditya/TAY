@@ -37,11 +37,16 @@ private val ExpenseLight = mapOf(
     "travel" to Color(0xFF2563EB), "food" to Color(0xFFEA580C), "fuel" to Color(0xFFB45309), "office" to Color(0xFF7C3AED),
     "utilities" to Color(0xFF0891B2), "client" to Color(0xFFDB2777), "medical" to Color(0xFFDC2626), "shopping" to Color(0xFF059669),
     "other" to Color(0xFF64748B),
+    // Income categories (greens/teals/blues so income never reads as spend)
+    "salary" to Color(0xFF15803D), "business" to Color(0xFF0F766E), "freelance" to Color(0xFF0284C7), "investment" to Color(0xFF4F46E5),
+    "refund" to Color(0xFFB45309), "gift" to Color(0xFFBE185D),
 )
 private val ExpenseDark = mapOf(
     "travel" to Color(0xFF60A5FA), "food" to Color(0xFFFB923C), "fuel" to Color(0xFFFBBF24), "office" to Color(0xFFA78BFA),
     "utilities" to Color(0xFF22D3EE), "client" to Color(0xFFF472B6), "medical" to Color(0xFFF87171), "shopping" to Color(0xFF34D399),
     "other" to Color(0xFF94A3B8),
+    "salary" to Color(0xFF4ADE80), "business" to Color(0xFF2DD4BF), "freelance" to Color(0xFF38BDF8), "investment" to Color(0xFFA5B4FC),
+    "refund" to Color(0xFFFBBF24), "gift" to Color(0xFFF472B6),
 )
 
 /** Picks black or white text for a brand colour (WCAG relative luminance, same 0.4 threshold as `contrastText`). */

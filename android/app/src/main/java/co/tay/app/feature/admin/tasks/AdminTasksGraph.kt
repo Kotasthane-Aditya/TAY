@@ -18,9 +18,12 @@ fun NavGraphBuilder.adminTasksGraph(nav: NavHostController) {
         }
     }
     composable<AdminAssign> {
+        val canViewAll = LocalCurrentUser.current?.can(Perm.TASK_VIEW_ALL) == true
         PermissionGate(perms = listOf(Perm.TASK_ASSIGN), accountType = AccountType.Business) {
             AssignTaskScreen(
-                onDone = { nav.navigate(AdminTasks) { popUpTo<AdminAssign> { inclusive = true }; launchSingleTop = true } },
+                // The Task manager needs TASK_VIEW_ALL; people who may only assign land on their own Tasks list instead, whose
+                // Organizational view shows the tasks they created for others.
+                onDone = { if (canViewAll) nav.navigate(AdminTasks) { popUpTo<AdminAssign> { inclusive = true }; launchSingleTop = true } else nav.navigateTopLevel(Tasks) },
                 onBack = { nav.popBackStack() },
             )
         }

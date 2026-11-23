@@ -1,10 +1,12 @@
 // Typed service layer. Components and stores call these, never `http` directly.
 import { http } from './http'
 import type * as C from './contracts'
+import { onlyType, withEntryType } from '@/lib/accounts'
 import type {
   AppNotification,
   Category,
   Designation,
+  EntryType,
   Expense,
   ExtensionRequest,
   FollowUp,
@@ -114,14 +116,25 @@ export const aiApi = {
   feedback: (b: { extractionId: string; candidateId: string; corrections: string[]; accepted: boolean }) => http.post<{ ok: true }>('/ai/feedback', b),
 }
 
-/** Expenses rough book. 'team' scope needs expense.view_all and is read-only. */
-export const expenseApi = {
-  list: (q: C.ExpenseQuery = {}) => http.get<Expense[]>('/expenses', q as Record<string, unknown>),
-  create: (b: C.CreateExpenseRequest) => http.post<Expense>('/expenses', b),
-  update: (id: string, b: C.UpdateExpenseRequest) => http.patch<Expense>(`/expenses/${id}`, b),
-  remove: (id: string) => http.delete<{ ok: true }>(`/expenses/${id}`),
-  summary: (q: C.ExpenseQuery = {}) => http.get<C.ExpenseSummaryResponse>('/expenses/summary', q as Record<string, unknown>),
+/**
+ * Accounts entries. `/expenses*` only ever returns expenses and `/income*` only income; both are also
+ * filtered by `type` here (a missing type = expense) so an old or misbehaving server can't leak one into the other.
+ * 'team' scope needs expense.view_all (it covers team income too) and is read-only.
+ */
+function entryApiFor(type: EntryType) {
+  const prefix = type === 'income' ? '/income' : '/expenses'
+  const norm = (e: Expense): Expense => withEntryType(e, type)
+  return {
+    list: async (q: C.ExpenseQuery = {}) => onlyType(await http.get<Expense[]>(prefix, q as Record<string, unknown>), type).map(norm),
+    create: async (b: C.CreateExpenseRequest) => norm(await http.post<Expense>(prefix, b)),
+    update: async (id: string, b: C.UpdateExpenseRequest) => norm(await http.patch<Expense>(`${prefix}/${id}`, b)),
+    remove: (id: string) => http.delete<{ ok: true }>(`${prefix}/${id}`),
+    summary: (q: C.ExpenseQuery = {}) => http.get<C.ExpenseSummaryResponse>(`${prefix}/summary`, q as Record<string, unknown>),
+  }
 }
+export const expenseApi = entryApiFor('expense')
+export const incomeApi = entryApiFor('income')
+export const entryApi = (type: EntryType) => (type === 'income' ? incomeApi : expenseApi)
 
 /** Birthdays & work anniversaries (business; employee.manage or task.view_all). */
 export const peopleApi = {

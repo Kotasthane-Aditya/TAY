@@ -446,3 +446,13 @@ test('English behaviour is untouched', async () => {
   assert.equal(parseAmount('spent 450 on a taxi').amount, 450);
   assert.equal((await dl('Book the venue tomorrow morning')).value, at('2026-10-08', '09:00'));
 });
+
+test('7c. a leading Hindi/Marathi subject pronoun is not kept in the expense description', async () => {
+  const [a] = await expenses('मैंने पेट्रोल में 1200 रुपये खर्च किए');
+  assert.equal(a.amount.value, 1200);
+  assert.equal(a.category.value, 'fuel');
+  assert.equal(a.description.value, 'पेट्रोल');
+  const [b] = await expenses('मी चहावर ५० रुपये खर्च केले', { language: 'mr-IN' });
+  assert.equal(b.amount.value, 50);
+  assert.ok(!b.description.value.startsWith('मी'), b.description.value);
+});

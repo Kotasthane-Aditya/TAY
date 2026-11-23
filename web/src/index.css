@@ -69,6 +69,14 @@
   --exp-medical: #dc2626;
   --exp-shopping: #059669;
   --exp-other: #64748b;
+  /* Income categories: greens/teals/blues so income never reads like spend */
+  --inc-salary: #15803d;
+  --inc-business: #0d9488;
+  --inc-freelance: #0284c7;
+  --inc-investment: #6d28d9;
+  --inc-refund: #b45309;
+  --inc-gift: #be185d;
+  --inc-other: #64748b;
 }
 
 [data-theme='dark'] {
@@ -102,6 +110,13 @@
   --exp-medical: #f87171;
   --exp-shopping: #34d399;
   --exp-other: #94a3b8;
+  --inc-salary: #4ade80;
+  --inc-business: #2dd4bf;
+  --inc-freelance: #38bdf8;
+  --inc-investment: #a78bfa;
+  --inc-refund: #fbbf24;
+  --inc-gift: #f472b6;
+  --inc-other: #94a3b8;
 }
 
 html,

@@ -26,6 +26,8 @@ object ReportExport {
     private fun pdfDate(iso: String?, zone: ZoneId) = local(iso, zone)?.format(PDF_DATE) ?: "-"
     private fun num(d: Double): String = if (d % 1.0 == 0.0) d.toLong().toString() else String.format(Locale.US, "%.1f", d)
     private fun rate(d: Double) = "${num(d)}%"
+    /** On-time % is only meaningful when something was completed. */
+    private fun onTime(d: Double, completed: Int) = if (completed <= 0) "-" else rate(d)
 
     fun brandColor(hex: String?): Int {
         val h = hex?.takeIf { Regex("^#[0-9a-fA-F]{6}$").matches(it) } ?: "#4f46e5"
@@ -47,12 +49,12 @@ object ReportExport {
         b.addSection(
             "Summary",
             listOf("Total tasks", "Completed", "Completion rate", "Avg turnaround", "Overdue", "On-time rate").map { PdfColumn(it, 1f, right) },
-            listOf(listOf(s.total.toString(), s.completed.toString(), rate(s.completionRate), fmtHours(s.avgTurnaroundHours), s.overdue.toString(), rate(s.onTimeRate))),
+            listOf(listOf(s.total.toString(), s.completed.toString(), rate(s.completionRate), fmtHours(s.avgTurnaroundHours), s.overdue.toString(), onTime(s.onTimeRate, s.completed))),
         )
         b.addSection(
             "By employee",
             listOf(PdfColumn("Employee", 3f), PdfColumn("Assigned", 1f, right), PdfColumn("Completed", 1f, right), PdfColumn("Overdue", 1f, right), PdfColumn("On-time", 1f, right), PdfColumn("Avg turnaround", 1.4f, right)),
-            data.byEmployee.map { listOf(it.name, it.assigned.toString(), it.completed.toString(), it.overdue.toString(), rate(it.onTimeRate), fmtHours(it.avgTurnaroundHours)) },
+            data.byEmployee.map { listOf(it.name, it.assigned.toString(), it.completed.toString(), it.overdue.toString(), onTime(it.onTimeRate, it.completed), fmtHours(it.avgTurnaroundHours)) },
         )
         b.addSection(
             "By category",
@@ -79,7 +81,7 @@ object ReportExport {
                     listOf("Organisation", meta.orgName), listOf("Report", "Task performance report"), listOf("Filters", meta.filters),
                     listOf("Generated", meta.generatedAt), listOf<Any?>(), listOf("Total tasks", s.total), listOf("Completed", s.completed),
                     listOf("Completion rate (%)", s.completionRate), listOf("Avg turnaround (hours)", s.avgTurnaroundHours), listOf("Overdue", s.overdue),
-                    listOf("On-time rate (%)", s.onTimeRate),
+                    listOf("On-time rate (%)", if (s.completed > 0) s.onTimeRate else null),
                 ),
                 columnWidths = listOf(24.0, 60.0), headerRow = false,
             ),
@@ -87,7 +89,7 @@ object ReportExport {
             XlsxSheet(
                 "By employee",
                 listOf(listOf<Any?>("Employee", "Assigned", "Completed", "Overdue", "On-time rate (%)", "Avg turnaround (hours)")) +
-                    data.byEmployee.map { listOf<Any?>(it.name, it.assigned, it.completed, it.overdue, it.onTimeRate, it.avgTurnaroundHours) },
+                    data.byEmployee.map { listOf<Any?>(it.name, it.assigned, it.completed, it.overdue, if (it.completed > 0) it.onTimeRate else null, it.avgTurnaroundHours) },
                 columnWidths = listOf(28.0, 10.0, 11.0, 10.0, 16.0, 22.0),
             ),
             XlsxSheet(

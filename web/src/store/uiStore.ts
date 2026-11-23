@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { Branding } from '@/types/models'
+import type { TaskKind } from '@/lib/taskKind'
 
 export type ThemePref = 'light' | 'dark' | 'system'
 
@@ -15,11 +16,14 @@ interface UiState {
   theme: ThemePref
   sidebarCollapsed: boolean
   taskView: 'list' | 'kanban' | 'calendar'
+  /** Last Individual / Organizational choice on the Tasks page (business accounts); unset until the first choice. */
+  taskKind?: TaskKind
   branding?: Branding
   toasts: Toast[]
   setTheme(t: ThemePref): void
   toggleSidebar(): void
   setTaskView(v: UiState['taskView']): void
+  setTaskKind(k: TaskKind): void
   applyBranding(b?: Branding): void
   toast(t: Omit<Toast, 'id'>): void
   dismiss(id: number): void
@@ -62,6 +66,7 @@ export const useUiStore = create<UiState>()(
       },
       toggleSidebar: () => set({ sidebarCollapsed: !get().sidebarCollapsed }),
       setTaskView: (taskView) => set({ taskView }),
+      setTaskKind: (taskKind) => set({ taskKind }),
       applyBranding(branding) {
         const color = branding?.primaryColor && /^#[0-9a-f]{6}$/i.test(branding.primaryColor) ? branding.primaryColor : DEFAULT_BRAND
         const root = document.documentElement
@@ -79,7 +84,7 @@ export const useUiStore = create<UiState>()(
     }),
     {
       name: 'tm_ui',
-      partialize: (s) => ({ theme: s.theme, sidebarCollapsed: s.sidebarCollapsed, taskView: s.taskView }),
+      partialize: (s) => ({ theme: s.theme, sidebarCollapsed: s.sidebarCollapsed, taskView: s.taskView, taskKind: s.taskKind }),
     },
   ),
 )

@@ -70,6 +70,7 @@ class FakeTaskDao : TaskDao {
 class FakeExpenseDao : ExpenseDao {
     val map = linkedMapOf<String, ExpenseEntity>()
     override suspend fun all() = map.values.toList()
+    override suspend fun allOfType(type: String) = map.values.filter { it.type == type }
     override suspend fun get(id: String) = map[id]
     override suspend fun upsert(expense: ExpenseEntity) { map[expense.id] = expense }
     override suspend fun upsertAll(expenses: List<ExpenseEntity>) { expenses.forEach { map[it.id] = it } }

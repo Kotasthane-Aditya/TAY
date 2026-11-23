@@ -23,6 +23,7 @@ interface TaskDao {
 @Dao
 interface ExpenseDao {
     @Query("SELECT * FROM expenses ORDER BY spentOn DESC") suspend fun all(): List<ExpenseEntity>
+    @Query("SELECT * FROM expenses WHERE type = :type ORDER BY spentOn DESC") suspend fun allOfType(type: String): List<ExpenseEntity>
     @Query("SELECT * FROM expenses WHERE id = :id") suspend fun get(id: String): ExpenseEntity?
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsert(expense: ExpenseEntity)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertAll(expenses: List<ExpenseEntity>)

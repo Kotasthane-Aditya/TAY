@@ -7,6 +7,7 @@ import type { CreateTaskRequest } from '@/api/contracts'
 import { dashboardApi } from '@/api/services'
 import { Badge, Button, Card, CardHeader, Checkbox, Input, PageHeader, Segmented, Select, Textarea } from '@/components/ui/primitives'
 import { fromLocalInput } from '@/lib/format'
+import { usePermission } from '@/store/authStore'
 import { useLookupStore } from '@/store/lookupStore'
 import { taskCommands } from '@/store/taskStore'
 import { toast } from '@/store/uiStore'
@@ -19,6 +20,10 @@ type Mode = 'shared' | 'separate'
 
 export default function AssignTaskPage() {
   const navigate = useNavigate()
+  // Where the person lands after assigning (or cancelling): the Task manager needs task.view_all, so people who may only assign
+  // go to their own Tasks page, whose Organizational list shows the tasks they created for others.
+  const canViewAll = usePermission('task.view_all')
+  const tasksHome = canViewAll ? '/admin/tasks' : '/app/tasks?kind=organizational'
   const { categories, teams, load } = useLookupStore()
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
@@ -122,7 +127,7 @@ export default function AssignTaskPage() {
         title: `${count} task${count === 1 ? '' : 's'} assigned`,
         body: [numbers.length ? numbers.join(', ') : '', queued ? `${queued} queued to sync when you are back online` : ''].filter(Boolean).join(' · ') || undefined,
       })
-      navigate('/admin/tasks')
+      navigate(tasksHome)
     } catch (e) {
       const f = errorFields(e)
       setErrors(f)
@@ -301,7 +306,7 @@ export default function AssignTaskPage() {
             </div>
           </Card>
           <div className="flex flex-wrap justify-end gap-2">
-            <Button type="button" variant="ghost" onClick={() => navigate('/admin/tasks')}>
+            <Button type="button" variant="ghost" onClick={() => navigate(tasksHome)}>
               Cancel
             </Button>
             <Button type="submit" loading={busy}>

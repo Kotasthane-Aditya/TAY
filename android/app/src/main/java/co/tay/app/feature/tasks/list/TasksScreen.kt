@@ -1,7 +1,6 @@
 package co.tay.app.feature.tasks.list
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,6 +8,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -45,6 +45,7 @@ import co.tay.app.core.designsystem.TayTheme
 import co.tay.app.core.designsystem.components.ButtonSize
 import co.tay.app.core.designsystem.components.ButtonVariant
 import co.tay.app.core.designsystem.components.ChoiceChips
+import co.tay.app.core.designsystem.components.CompactSearchField
 import co.tay.app.core.designsystem.components.DateField
 import co.tay.app.core.designsystem.components.EmptyState
 import co.tay.app.core.designsystem.components.ErrorState
@@ -54,7 +55,7 @@ import co.tay.app.core.designsystem.components.InlineLoader
 import co.tay.app.core.designsystem.components.Option
 import co.tay.app.core.designsystem.components.PullRefreshBox
 import co.tay.app.core.designsystem.components.ScreenScaffold
-import co.tay.app.core.designsystem.components.SearchField
+import co.tay.app.core.designsystem.components.SegmentedControl
 import co.tay.app.core.designsystem.components.SkeletonList
 import co.tay.app.core.designsystem.components.TayBottomSheet
 import co.tay.app.core.designsystem.components.TayButton
@@ -63,15 +64,14 @@ import co.tay.app.core.designsystem.components.TayIconButton
 import co.tay.app.core.designsystem.components.TayPickerField
 import co.tay.app.core.designsystem.components.Tone
 import co.tay.app.core.navigation.LocalCurrentUser
-import co.tay.app.domain.model.Perm
 import co.tay.app.domain.model.Priority
 import co.tay.app.domain.model.Task
+import co.tay.app.domain.model.TaskKind
 import co.tay.app.domain.model.TaskStatus
 import co.tay.app.domain.model.User
 import co.tay.app.feature.tasks.components.Lookups
 import co.tay.app.feature.tasks.logic.TaskFilterState
 import co.tay.app.feature.tasks.logic.TaskPermissions
-import co.tay.app.feature.tasks.logic.TaskScope
 import co.tay.app.feature.tasks.logic.TaskSort
 import com.composables.icons.lucide.CalendarDays
 import com.composables.icons.lucide.CheckCheck
@@ -94,6 +94,8 @@ fun TasksScreen(
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val lookups by vm.lookups.collectAsStateWithLifecycle()
+    // A dashboard tile can ask for a filtered list while this screen is open (only the live screen may take the request).
+    LaunchedEffect(vm) { vm.collectHandoff() }
     TasksContent(state, lookups, LocalCurrentUser.current, vm, onOpenTask, onNewTask, onVoice)
 }
 
@@ -160,31 +162,35 @@ private fun SelectionBar(count: Int, busy: Boolean, onCancel: () -> Unit, onComp
     }
 }
 
-/** Search, filters button, view switcher, scope chips and the offline banner. */
+/** Individual/Organizational switch (organisation accounts), search, filters button, view switcher and the offline banner. */
 @Composable
 fun TasksHeader(state: TasksUiState, lookups: Lookups, user: User?, actions: TasksActions, onOpenFilters: () -> Unit) {
     val c = TayTheme.colors
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (state.fromCache) InfoBanner("Showing saved tasks (offline)", tone = Tone.Warning, icon = Lucide.CloudOff)
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SearchField(state.filters.q, actions::setSearch, Modifier.weight(1f), placeholder = "Search title, number or tag")
-            val n = state.filters.sheetCount
-            TayButton(if (n > 0) "Filters ($n)" else "Filters", onOpenFilters, variant = ButtonVariant.Secondary, leadingIcon = Lucide.SlidersHorizontal)
-        }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            ChoiceChips(
-                options = listOf(Option(TaskViewMode.List, "List"), Option(TaskViewMode.Board, "Board"), Option(TaskViewMode.Calendar, "Calendar")),
-                selected = setOf(state.view), onToggle = actions::setView,
+        // Which tasks: mine alone (individual) or the organisation's (assigned to me, delegated, everyone's for managers).
+        // Only organisation accounts have it; individual accounts have a single list.
+        if (user?.isBusiness == true) {
+            SegmentedControl(
+                options = TaskKind.entries.map { Option(it, it.label) }, selected = state.filters.kind ?: TaskKind.Organizational,
+                onSelect = actions::setKind, modifier = Modifier.padding(bottom = 2.dp),
             )
-            if (user?.isBusiness == true) {
-                val scopes = buildList { add(TaskScope.Mine); add(TaskScope.Assigned); if (user.can(Perm.TASK_VIEW_ALL)) add(TaskScope.Org) }
-                ChoiceChips(options = scopes.map { Option(it, it.label) }, selected = setOf(state.filters.scope), onToggle = { s -> actions.updateFilters { it.copy(scope = s) } })
-            }
         }
+        // Search stays on one slim line; the filters button is as tall as the box.
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            CompactSearchField(state.filters.q, actions::setSearch, Modifier.weight(1f), placeholder = "Search tasks")
+            val n = state.filters.sheetCount
+            TayButton(if (n > 0) "Filters ($n)" else "Filters", onOpenFilters, Modifier.height(40.dp), variant = ButtonVariant.Secondary, size = ButtonSize.Sm, leadingIcon = Lucide.SlidersHorizontal)
+        }
+        // How to look at the tasks.
+        ChoiceChips(
+            options = listOf(Option(TaskViewMode.List, "List"), Option(TaskViewMode.Board, "Board"), Option(TaskViewMode.Calendar, "Calendar")),
+            selected = setOf(state.view), onToggle = actions::setView, scrollable = true,
+        )
         val active = state.filters.activeCount
         if (state.view == TaskViewMode.List || active > 0) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                val countText = if (state.loading && state.items.isEmpty()) "Loading…" else "${state.total.coerceAtLeast(state.items.size)} task${if (state.total == 1) "" else "s"}"
+                val countText = if (state.loading && state.items.isEmpty()) "Loading…" else TasksCountText.of(state.total, state.items.size)
                 Text(
                     countText + if (active > 0) " · $active filter${if (active > 1) "s" else ""} applied" else "",
                     style = MaterialTheme.typography.bodySmall, color = c.muted,

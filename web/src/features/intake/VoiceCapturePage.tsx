@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { AlertCircle, ArrowRight, CheckCircle2, FileText, Info, Keyboard, Mic, Pause, Play, RotateCcw, Sparkles, Square, WandSparkles } from 'lucide-react'
 import { aiApi } from '@/api/services'
-import type { ApiError } from '@/api/http'
 import { SAMPLE_UTTERANCES } from '@/api/mock/nlp'
 import { AudioVisualizer } from '@/components/intake/AudioVisualizer'
 import { SpeechConsentDialog } from '@/components/intake/SpeechConsentDialog'
@@ -12,7 +11,8 @@ import { useAudioRecorder } from '@/hooks/useAudioRecorder'
 import { useSpeechRecognition } from '@/hooks/useSpeechRecognition'
 import { cn, fmtRelative } from '@/lib/format'
 import { AUTO, isServerCapable, languageLabel, recognitionLang, serverLanguage } from '@/lib/voice/languages'
-import { AUTO_NEEDS_SERVER_MESSAGE, decideVoiceMode, type PlanConfig } from '@/lib/voice/plan'
+import { classifyTranscribeError, consentDeclinedMessage, MAX_RECORDING_MS, nothingRecordedMessage, noSpeechMessage, offlineTranscribeMessage, TOO_LONG_INFO } from '@/lib/voice/errors'
+import { AUTO_NEEDS_SERVER_MESSAGE, decideVoiceMode, micBlock as computeMicBlock, type PlanConfig } from '@/lib/voice/plan'
 import { mergeTranscript } from '@/lib/voice/transcript'
 import { blobToWav } from '@/lib/voice/wav'
 import { connectivity } from '@/offline/connectivity'
@@ -23,8 +23,7 @@ import { useVoiceStore, VOICE_LANGUAGE_SELECT_OPTIONS } from '@/store/voiceStore
 type Mode = 'voice' | 'type'
 type CaptureMode = 'server' | 'on-device'
 
-/** Hard client-side cap (contract §2). */
-const MAX_RECORDING_MS = 120_000
+const WHAT = 'your tasks'
 
 interface Retained {
   blob: Blob
@@ -131,11 +130,7 @@ export default function VoiceCapturePage() {
   }, [])
 
   // Why the microphone can't be used right now (if it can't).
-  let micBlock: 'checking' | 'auto' | 'unsupported' | 'no-dictation' | undefined
-  if (online && (configState === 'loading' || configState === 'idle') && !isActive) micBlock = 'checking'
-  else if (plan.mode === 'blocked-auto-on-device') micBlock = 'auto'
-  else if (!recorder.supported && !(plan.mode === 'on-device' && speech.supported)) micBlock = 'unsupported'
-  else if (plan.mode === 'on-device' && !speech.supported) micBlock = 'no-dictation'
+  const micBlock = computeMicBlock({ online, configState, active: isActive, plan, recorderSupported: recorder.supported, dictationSupported: speech.supported })
   const micDisabled = !isActive && !!micBlock
 
   const captionsWanted = (cm: CaptureMode) => speech.supported && (cm === 'on-device' || voiceLanguage !== AUTO)
@@ -182,27 +177,17 @@ export default function VoiceCapturePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recorder, speech, intake, voiceLanguage])
 
-  const failWith = useCallback((err: unknown) => {
-    const e = err as ApiError
-    if (e?.code === 'SPEECH_CONSENT_REQUIRED') {
-      voice().markConsentMissing()
-      setFailure({ message: 'Voice transcription needs your permission first. Your recording is kept.', canRetry: false })
-      setConsentOpen('retry')
-    } else if (e?.code === 'SPEECH_QUOTA_EXCEEDED') {
-      voice().markQuotaExceeded()
-      setFailure({ message: 'You’ve reached this month’s voice transcription limit. Type your tasks, or pick English, हिन्दी or मराठी to dictate on this device.', canRetry: false })
-    } else if (e?.code === 'RATE_LIMITED') {
-      setFailure({ message: 'Too many recordings in a short time. Wait a moment, then retry.', canRetry: true })
-    } else if (e?.status === 422) {
-      setFailure(
-        e.fields?.language
-          ? { message: 'That language can’t be transcribed by the server. Pick another language, or dictate on this device.', canRetry: false }
-          : { message: `${e.message || 'We couldn’t use that recording.'} Record again, or type your tasks.`, canRetry: false },
-      )
-    } else {
-      setFailure({ message: 'Transcription isn’t available right now. Your recording is kept — retry, or type your tasks instead.', canRetry: true })
-    }
-  }, [voice])
+  const failWith = useCallback(
+    (err: unknown) => {
+      const f = classifyTranscribeError(err, WHAT)
+      if (f.kind === 'consent') {
+        voice().markConsentMissing()
+        setConsentOpen('retry')
+      } else if (f.kind === 'quota') voice().markQuotaExceeded()
+      setFailure({ message: f.message, canRetry: f.canRetry })
+    },
+    [voice],
+  )
 
   /** Uploads the retained recording with one language hint ('auto' or a single code) and fills the transcript. */
   const transcribeRecording = useCallback(
@@ -213,7 +198,7 @@ export default function VoiceCapturePage() {
       setFailure(undefined)
       setNotice(undefined)
       if (!connectivity.isOnline()) {
-        setFailure({ message: 'You’re offline, so the recording can’t be transcribed yet. Retry when you’re back online, or type your tasks.', canRetry: true })
+        setFailure({ message: offlineTranscribeMessage(WHAT), canRetry: true })
         return
       }
       setTranscribing(true)
@@ -223,7 +208,7 @@ export default function VoiceCapturePage() {
         const out = await aiApi.transcribe(rec.upload, hint, rec.durationMs)
         const text = (out.transcript ?? '').trim()
         if (!text) {
-          setFailure({ message: 'No speech was detected in that recording. Try again closer to the microphone, or type your tasks.', canRetry: false })
+          setFailure({ message: noSpeechMessage(WHAT), canRetry: false })
           setAnnounce('No speech was detected.')
           return
         }
@@ -270,7 +255,7 @@ export default function VoiceCapturePage() {
       intake().setStatus('idle')
       if (cm === 'on-device') setAnnounce('Recording stopped. You can edit the transcript before extracting tasks.')
       if (!res) {
-        if (cm === 'server') setFailure({ message: 'Nothing was recorded. Try again, or type your tasks.', canRetry: false })
+        if (cm === 'server') setFailure({ message: nothingRecordedMessage(WHAT), canRetry: false })
         return
       }
       recording.current = { blob: res.blob, durationMs: res.durationMs }
@@ -284,7 +269,7 @@ export default function VoiceCapturePage() {
   // 120 s hard cap: stop automatically and say so.
   useEffect(() => {
     if (isListening && recorder.elapsedMs >= MAX_RECORDING_MS) {
-      setInfo('Recording stopped automatically at the 2-minute limit. Record the rest separately; it will be added to the text.')
+      setInfo(TOO_LONG_INFO)
       void stop()
     }
   }, [isListening, recorder.elapsedMs, stop])
@@ -322,7 +307,7 @@ export default function VoiceCapturePage() {
     const intent = consentOpen
     setConsentOpen(null)
     voice().setConsentDeclined(true)
-    if (intent === 'retry') setFailure({ message: 'Voice transcription is off, so the recording can’t be transcribed. Type your tasks, or pick a language to dictate on this device.', canRetry: false })
+    if (intent === 'retry') setFailure({ message: consentDeclinedMessage(WHAT), canRetry: false })
     setAnnounce('Voice transcription is off. You can dictate on this device by choosing a language.')
   }
 

@@ -50,41 +50,52 @@ class ExpenseRepositoryImpl @Inject constructor(
     private fun call(q: ExpenseQuery) = ExpenseArgs(q.from, q.to, q.category.map { it.wire }.ifEmpty { null }, q.scope, q.userId.ifEmpty { null }, q.q)
     private data class ExpenseArgs(val from: String?, val to: String?, val category: List<String>?, val scope: String?, val userId: List<String>?, val q: String?)
 
+    private suspend fun fetch(type: EntryType, a: ExpenseArgs, scope: String?, userId: List<String>?): List<Expense> =
+        (if (type == EntryType.Income) api.listIncome(a.from, a.to, a.category, scope, userId, a.q) else api.list(a.from, a.to, a.category, scope, userId, a.q))
+            .filter { it.type == type } // defensive: a prefix only ever returns its own type
+
     /** 'mine' falls back to the cache when offline and always shows unsynced entries; 'team' is online-only. */
     override suspend fun list(query: ExpenseQuery): AppResult<ExpenseList> {
         val a = call(query)
-        if (query.scope == "team") return safeApiCall { ExpenseList(api.list(a.from, a.to, a.category, a.scope, a.userId, a.q), false) }
+        val type = query.type
+        if (query.scope == "team") return safeApiCall { ExpenseList(fetch(type, a, a.scope, a.userId), false) }.guardIncome(type, notFoundMeansUnavailable = true)
         val userId = session.currentUser?.id
-        val pending = filterExpensesLocally(dao.all().mapNotNull { it.toExpense(json) }.filter { it.pendingSync && it.userId == userId }, query)
-        return when (val r = safeApiCall { api.list(a.from, a.to, a.category, "mine", null, a.q) }) {
+        val pending = filterExpensesLocally(cached(type).filter { it.pendingSync && it.userId == userId }, query)
+        return when (val r = safeApiCall { fetch(type, a, "mine", null) }.guardIncome(type, notFoundMeansUnavailable = true)) {
             is AppResult.Success -> {
                 dao.upsertAll(r.value.map { it.toEntity(json) })
                 ExpenseList(pending + r.value, false).asSuccess()
             }
             is AppResult.Failure -> if (!r.error.retryable) r else {
-                val all = dao.all().mapNotNull { it.toExpense(json) }.filter { it.userId == userId }
-                ExpenseList(filterExpensesLocally(all, query), true).asSuccess()
+                ExpenseList(filterExpensesLocally(cached(type).filter { it.userId == userId }, query), true).asSuccess()
             }
         }
     }
+
+    /** Cached entries of one type (the `type` column filters in SQL; the decoded value is checked again defensively). */
+    private suspend fun cached(type: EntryType): List<Expense> = dao.allOfType(type.wire).mapNotNull { it.toExpense(json) }.filter { it.type == type }
 
     override suspend fun summary(query: ExpenseQuery): AppResult<ExpenseSummaryResponse> {
         val a = call(query)
-        return safeApiCall { api.summary(a.from, a.to, a.category, a.scope, a.userId, a.q) }
+        return safeApiCall {
+            if (query.type == EntryType.Income) api.summaryIncome(a.from, a.to, a.category, a.scope, a.userId, a.q)
+            else api.summary(a.from, a.to, a.category, a.scope, a.userId, a.q)
+        }.guardIncome(query.type, notFoundMeansUnavailable = true)
     }
 
-    override suspend fun create(request: CreateExpenseRequest): AppResult<QueuedResult<Expense>> {
+    override suspend fun create(request: CreateExpenseRequest, type: EntryType): AppResult<QueuedResult<Expense>> {
         val body = request.copy(currency = request.currency ?: session.organizationFlow.value?.currency ?: "INR")
         if (monitor.canAttemptRequests()) {
-            when (val r = safeApiCall { api.create(body) }) {
+            when (val r = safeApiCall { if (type == EntryType.Income) api.createIncome(body).copy(type = type) else api.create(body) }.guardIncome(type, notFoundMeansUnavailable = true)) {
                 is AppResult.Success -> { dao.upsert(r.value.toEntity(json)); _revision.value++; return QueuedResult(r.value, false).asSuccess() }
+                // Not retryable (validation, permission, income unavailable): report it, never queue a create that cannot succeed.
                 is AppResult.Failure -> if (!r.error.retryable) return r
             }
         }
-        outbox.enqueue(OutboxOp.ExpenseCreate(body), "Expense: ${body.description}")
+        outbox.enqueue(createOp(type, body), "${if (type == EntryType.Income) "Income" else "Expense"}: ${body.description}")
         val user = session.currentUser
         val local = Expense(
-            id = Ids.localId(body.clientId), userId = user?.id.orEmpty(), userName = user?.name, amount = body.amount,
+            id = Ids.localId(body.clientId), type = type, userId = user?.id.orEmpty(), userName = user?.name, amount = body.amount,
             currency = body.currency ?: "INR", category = body.category, description = body.description, spentOn = body.spentOn,
             paymentMethod = body.paymentMethod, merchant = body.merchant, source = body.source, taskId = body.taskId,
             createdAt = clock.now().toString(), pendingSync = true,
@@ -95,15 +106,37 @@ class ExpenseRepositoryImpl @Inject constructor(
         return QueuedResult(local, true).asSuccess()
     }
 
-    override suspend fun update(id: String, patch: JsonObject) =
-        safeApiCall { api.update(id, patch).also { dao.upsert(it.toEntity(json)); _revision.value++ } }
+    override suspend fun update(id: String, patch: JsonObject, type: EntryType) =
+        safeApiCall {
+            (if (type == EntryType.Income) api.updateIncome(id, patch).copy(type = type) else api.update(id, patch)).also { dao.upsert(it.toEntity(json)); _revision.value++ }
+        }.guardIncome(type, notFoundMeansUnavailable = false)
 
-    override suspend fun remove(id: String) = safeApiCall { api.remove(id); dao.delete(id); _revision.value++; Unit }
+    override suspend fun remove(id: String, type: EntryType) =
+        safeApiCall { if (type == EntryType.Income) api.removeIncome(id) else api.remove(id); dao.delete(id); _revision.value++; Unit }
+            .guardIncome(type, notFoundMeansUnavailable = false)
+}
+
+internal fun createOp(type: EntryType, body: CreateExpenseRequest): OutboxOp =
+    if (type == EntryType.Income) OutboxOp.IncomeCreate(body) else OutboxOp.ExpenseCreate(body)
+
+/**
+ * The error to show when an `/income*` call says income is not available on this server: 503 `FEATURE_UNAVAILABLE`
+ * (database not migrated) or, for list/summary/create, 404 (older server without the routes). Null for any other error.
+ * A 404 on `PATCH/DELETE /income/:id` is a normal "entry not found", hence [notFoundMeansUnavailable].
+ */
+internal fun incomeUnavailableOrNull(error: co.tay.app.core.common.ApiError, notFoundMeansUnavailable: Boolean): co.tay.app.core.common.ApiError? {
+    val unavailable = (error.status == 503 && error.code == "FEATURE_UNAVAILABLE") || (notFoundMeansUnavailable && error.status == 404)
+    return if (unavailable) error.copy(code = co.tay.app.core.common.ApiError.INCOME_UNAVAILABLE, message = co.tay.app.core.common.ApiError.INCOME_UNAVAILABLE_MESSAGE) else null
+}
+
+private fun <T> AppResult<T>.guardIncome(type: EntryType, notFoundMeansUnavailable: Boolean): AppResult<T> {
+    if (type != EntryType.Income || this !is AppResult.Failure) return this
+    return incomeUnavailableOrNull(error, notFoundMeansUnavailable)?.let { AppResult.Failure(it) } ?: this
 }
 
 /** Same filters as the server, for the offline cache and the pending overlay. */
 internal fun filterExpensesLocally(list: List<Expense>, q: ExpenseQuery): List<Expense> {
-    var out = list
+    var out = list.filter { it.type == q.type }
     q.from?.let { f -> out = out.filter { it.spentOn >= f } }
     q.to?.let { t -> out = out.filter { it.spentOn <= t } }
     if (q.category.isNotEmpty()) out = out.filter { it.category in q.category }

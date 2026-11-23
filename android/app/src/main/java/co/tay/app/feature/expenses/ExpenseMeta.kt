@@ -16,7 +16,13 @@ import androidx.compose.ui.unit.dp
 import co.tay.app.core.designsystem.TayTheme
 import co.tay.app.domain.model.ExpenseCategory
 import co.tay.app.domain.model.ExpenseSource
+import com.composables.icons.lucide.Banknote
 import com.composables.icons.lucide.Briefcase
+import com.composables.icons.lucide.Coins
+import com.composables.icons.lucide.Gift
+import com.composables.icons.lucide.Landmark
+import com.composables.icons.lucide.Laptop
+import com.composables.icons.lucide.Undo
 import com.composables.icons.lucide.Car
 import com.composables.icons.lucide.Fuel
 import com.composables.icons.lucide.HeartPulse
@@ -38,6 +44,12 @@ fun ExpenseCategory.fullLabel(): String = when (this) {
     ExpenseCategory.Medical -> "Medical"
     ExpenseCategory.Shopping -> "Shopping"
     ExpenseCategory.Other -> "Other"
+    ExpenseCategory.Salary -> "Salary"
+    ExpenseCategory.Business -> "Business"
+    ExpenseCategory.Freelance -> "Freelance"
+    ExpenseCategory.Investment -> "Investment"
+    ExpenseCategory.Refund -> "Refund"
+    ExpenseCategory.Gift -> "Gift"
 }
 
 fun ExpenseCategory.icon(): ImageVector = when (this) {
@@ -50,6 +62,12 @@ fun ExpenseCategory.icon(): ImageVector = when (this) {
     ExpenseCategory.Medical -> Lucide.HeartPulse
     ExpenseCategory.Shopping -> Lucide.ShoppingBag
     ExpenseCategory.Other -> Lucide.Receipt
+    ExpenseCategory.Salary -> Lucide.Banknote
+    ExpenseCategory.Business -> Lucide.Landmark
+    ExpenseCategory.Freelance -> Lucide.Laptop
+    ExpenseCategory.Investment -> Lucide.Coins
+    ExpenseCategory.Refund -> Lucide.Undo
+    ExpenseCategory.Gift -> Lucide.Gift
 }
 
 @Composable

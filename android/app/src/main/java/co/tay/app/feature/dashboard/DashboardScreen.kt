@@ -67,6 +67,7 @@ import co.tay.app.data.remote.dto.FollowUpWithTask
 import co.tay.app.data.remote.dto.PersonalDashboardResponse
 import co.tay.app.domain.model.Priority
 import co.tay.app.domain.model.Task
+import co.tay.app.domain.model.TaskKind
 import co.tay.app.domain.model.TaskStatus
 import co.tay.app.domain.model.User
 import co.tay.app.core.datastore.TaskViewMode
@@ -174,16 +175,18 @@ private fun QuickCapture(nav: DashboardNav) {
 }
 
 @Composable
-private fun StatsGrid(data: PersonalDashboardResponse, actions: DashboardActions, nav: DashboardNav) {
+private fun StatsGrid(data: PersonalDashboardResponse, user: User?, actions: DashboardActions, nav: DashboardNav) {
     val s = data.stats
     val today = LocalDate.now()
-    val rate = Math.round(s.onTimeRate).toInt()
-    fun open(filters: TaskFilterState, view: TaskViewMode? = null) = actions.openTaskList(TaskListRequest(filters, view), nav.openTasks)
+    val rate = InsightsLogic.onTimePercent(s)
+    // Opens the list on the kind the tile's own tasks belong to (personal to-dos -> Individual, anything else -> Organizational).
+    fun open(filters: TaskFilterState, view: TaskViewMode? = null, tasks: List<Task> = emptyList()) =
+        actions.openTaskList(TaskListRequest(filters.copy(kind = TaskKind.suggest(tasks, user?.id)), view), nav.openTasks)
     val tiles: List<@Composable (Modifier) -> Unit> = listOf(
-        { m -> StatTile("Due today", "${data.today.size}", m.clickable { open(TaskFilterState(statuses = setOf(TaskStatus.Pending, TaskStatus.InProgress), dueFrom = today, dueTo = today)) }, Tone.Brand) },
-        { m -> StatTile("Overdue", "${data.overdue.size}", m.clickable { open(TaskFilterState(statuses = setOf(TaskStatus.Overdue))) }, if (data.overdue.isNotEmpty()) Tone.Danger else Tone.Success) },
+        { m -> StatTile("Due today", "${data.today.size}", m.clickable { open(TaskFilterState(statuses = setOf(TaskStatus.Pending, TaskStatus.InProgress), dueFrom = today, dueTo = today), tasks = data.today) }, Tone.Brand) },
+        { m -> StatTile("Overdue", "${data.overdue.size}", m.clickable { open(TaskFilterState(statuses = setOf(TaskStatus.Overdue)), tasks = data.overdue) }, if (data.overdue.isNotEmpty()) Tone.Danger else Tone.Success) },
         { m -> StatTile("Follow-ups", "${data.followUps.size}", m.clickable { nav.openFollowUps() }, Tone.Info, caption = "pending") },
-        { m -> StatTile("On-time rate", "$rate%", m.clickable { open(TaskFilterState(statuses = setOf(TaskStatus.Completed))) }, if (rate >= 80) Tone.Success else if (rate >= 60) Tone.Warning else Tone.Danger) },
+        { m -> StatTile("On-time rate", rate?.let { "$it%" } ?: "—", m.clickable { open(TaskFilterState(statuses = setOf(TaskStatus.Completed))) }, when { rate == null -> Tone.Neutral; rate >= 80 -> Tone.Success; rate >= 60 -> Tone.Warning; else -> Tone.Danger }, caption = if (rate == null) "none completed yet" else "all completed tasks") },
     )
     val cols = adaptiveColumns(2, 4, 4)
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -201,21 +204,23 @@ private fun StatsGrid(data: PersonalDashboardResponse, actions: DashboardActions
 private fun DashboardData(data: PersonalDashboardResponse, state: DashboardUiState, user: User?, actions: DashboardActions, nav: DashboardNav) {
     val c = TayTheme.colors
     val today = LocalDate.now()
-    StatsGrid(data, actions, nav)
+    StatsGrid(data, user, actions, nav)
     val s = data.stats
-    fun open(filters: TaskFilterState, view: TaskViewMode? = null) = actions.openTaskList(TaskListRequest(filters, view), nav.openTasks)
+    // Opens the list on the kind the tile's own tasks belong to (personal to-dos -> Individual, anything else -> Organizational).
+    fun open(filters: TaskFilterState, view: TaskViewMode? = null, tasks: List<Task> = emptyList()) =
+        actions.openTaskList(TaskListRequest(filters.copy(kind = TaskKind.suggest(tasks, user?.id)), view), nav.openTasks)
 
     val main: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Section("Today", subtitle = data.today.size.takeIf { it > 0 }?.let { "$it task${if (it > 1) "s" else ""} due today" }, action = "View all" to { open(TaskFilterState(dueFrom = today, dueTo = today)) }) {
+            Section("Today", subtitle = data.today.size.takeIf { it > 0 }?.let { "$it task${if (it > 1) "s" else ""} due today" }, action = "View all" to { open(TaskFilterState(dueFrom = today, dueTo = today), tasks = data.today) }) {
                 if (data.today.isEmpty()) Empty("Nothing due today. Enjoy the breathing room.") else QuickList(data.today, state, actions, nav)
             }
             if (data.overdue.isNotEmpty()) {
-                Section("Overdue", subtitle = "These have slipped past their deadline", titleColor = c.danger, action = "View all" to { open(TaskFilterState(statuses = setOf(TaskStatus.Overdue))) }) {
+                Section("Overdue", subtitle = "These have slipped past their deadline", titleColor = c.danger, action = "View all" to { open(TaskFilterState(statuses = setOf(TaskStatus.Overdue)), tasks = data.overdue) }) {
                     QuickList(data.overdue, state, actions, nav)
                 }
             }
-            Section("Upcoming deadlines", subtitle = "Next 7 days", action = "Calendar" to { open(TaskFilterState(), TaskViewMode.Calendar) }) {
+            Section("Upcoming deadlines", subtitle = "Next 7 days", action = "Calendar" to { open(TaskFilterState(), TaskViewMode.Calendar, data.upcoming) }) {
                 if (data.upcoming.isEmpty()) Empty("No deadlines in the next week.") else UpcomingByDay(data.upcoming, nav)
             }
         }
@@ -232,15 +237,15 @@ private fun DashboardData(data: PersonalDashboardResponse, state: DashboardUiSta
             }
             TayCard {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    CardHeader("Last 14 days", subtitle = "On-time rate ${Math.round(s.onTimeRate).toInt()}%", action = { TayButton("Insights", nav.openInsights, variant = ButtonVariant.Ghost, size = ButtonSize.Sm) })
+                    CardHeader("Last 14 days", subtitle = "Completed and created per day", action = { TayButton("Insights", nav.openInsights, variant = ButtonVariant.Ghost, size = ButtonSize.Sm) })
                     val labels = s.trend.map { runCatching { LocalDate.parse(it.date).format(DateTimeFormatter.ofPattern("d MMM")) }.getOrDefault(it.date) }
                     val doneTotal = s.trend.sumOf { it.completed }
                     val createdTotal = s.trend.sumOf { it.created }
                     TrendChart(
-                        labels, listOf(LineSeries("Completed", c.success, s.trend.map { it.completed.toFloat() }), LineSeries("Created", c.brand, s.trend.map { it.created.toFloat() })),
+                        labels, listOf(LineSeries("Completed", c.success, s.trend.map { it.completed.toDouble() }), LineSeries("Created", c.brand, s.trend.map { it.created.toDouble() })),
                         height = 160.dp, description = "Over the last 14 days you completed $doneTotal tasks and created $createdTotal",
                     )
-                    ChartLegend(listOf("Completed" to c.success, "Created" to c.brand))
+                    ChartLegend(listOf("Completed $doneTotal" to c.success, "Created $createdTotal" to c.brand))
                 }
             }
             TayCard {
@@ -248,8 +253,8 @@ private fun DashboardData(data: PersonalDashboardResponse, state: DashboardUiSta
                     CardHeader("Status mix")
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                         DonutChart(
-                            listOf(ChartPoint("Completed", s.completed.toFloat(), c.success), ChartPoint("Pending", s.pending.toFloat(), c.subtle), ChartPoint("In progress", s.inProgress.toFloat(), c.info), ChartPoint("Overdue", s.overdue.toFloat(), c.danger)),
-                            size = 150.dp, centerValue = "${Math.round(s.onTimeRate).toInt()}%", centerLabel = "on time",
+                            listOf(ChartPoint("Completed", s.completed.toDouble(), c.success), ChartPoint("Pending", s.pending.toDouble(), c.subtle), ChartPoint("In progress", s.inProgress.toDouble(), c.info), ChartPoint("Overdue", s.overdue.toDouble(), c.danger)),
+                            size = 150.dp, centerValue = InsightsLogic.onTimePercent(s)?.let { "$it%" } ?: "—", centerLabel = "on time",
                             description = "${s.completed} completed, ${s.pending} pending, ${s.inProgress} in progress, ${s.overdue} overdue",
                         )
                     }

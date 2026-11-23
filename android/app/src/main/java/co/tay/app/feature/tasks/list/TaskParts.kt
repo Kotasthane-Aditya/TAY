@@ -1,6 +1,8 @@
 package co.tay.app.feature.tasks.list
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Box
@@ -13,7 +15,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,9 +22,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import co.tay.app.core.designsystem.AppShapes
 import co.tay.app.core.designsystem.TayTheme
 import co.tay.app.core.designsystem.components.AvatarPerson
 import co.tay.app.core.designsystem.components.StatusBadge
@@ -47,7 +51,11 @@ fun MoveToMenu(task: Task, busy: Boolean, onMove: (TaskStatus) -> Unit, modifier
     var open by remember { mutableStateOf(false) }
     val c = TayTheme.colors
     Box(modifier) {
-        TextButton({ open = true }, enabled = !busy) {
+        // Slimmer than a Material TextButton (which is at least 40dp tall) so the card footer stays one tight row.
+        Row(
+            Modifier.heightIn(min = 32.dp).clip(AppShapes.chip).clickable(enabled = !busy, role = Role.Button) { open = true }.padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(if (busy) "Updating…" else "Move to…", style = MaterialTheme.typography.labelMedium, color = c.muted)
             Icon(Lucide.ChevronDown, null, Modifier.size(16.dp), tint = c.muted)
         }
@@ -77,13 +85,16 @@ fun TaskRowCard(
     showStatus: Boolean = true,
     compact: Boolean = false,
 ) {
-    Column(modifier.fillMaxWidth().semantics { contentDescription = "${task.title}, ${task.status.label}" }) {
-        TaskCard(task, onOpen, category = lookups.category(task.categoryId), assignees = avatarPeople(task, lookups, meId, meName), compact = compact)
-        if (showStatus || canChangeStatus) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                if (showStatus) StatusBadge(task.status, Modifier.padding(start = 4.dp)) else Spacer(Modifier.size(1.dp))
+    val footer: (@Composable () -> Unit)? = if (showStatus || canChangeStatus) {
+        {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (showStatus) StatusBadge(task.status)
                 if (canChangeStatus) MoveToMenu(task, busy, onMove)
             }
         }
-    }
+    } else null
+    TaskCard(
+        task, onOpen, modifier.fillMaxWidth().semantics { contentDescription = "${task.title}, ${task.status.label}" },
+        category = lookups.category(task.categoryId), assignees = avatarPeople(task, lookups, meId, meName), compact = compact, footer = footer,
+    )
 }

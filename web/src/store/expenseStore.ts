@@ -1,13 +1,15 @@
-// Expenses rough book: offline-first create (queued + optimistic cache like tasks), online-only edit/delete.
+// Accounts (expenses + income): offline-first create (queued + optimistic cache like tasks), online-only edit/delete.
+// Income uses the same machinery but its own endpoint (`/income`), outbox kind and a `type` on every cached row.
 import { create } from 'zustand'
 import type * as C from '@/api/contracts'
 import { ApiError } from '@/api/http'
-import { expenseApi } from '@/api/services'
+import { entryApi } from '@/api/services'
+import { entryType, filterEntriesLocally, INCOME_UNAVAILABLE_MESSAGE, isIncomeUnavailable } from '@/lib/accounts'
 import { uid } from '@/lib/id'
 import { connectivity } from '@/offline/connectivity'
 import { localDb } from '@/offline/db'
 import { syncEngine } from '@/offline/syncEngine'
-import type { Expense } from '@/types/models'
+import type { EntryType, Expense } from '@/types/models'
 import { useAuthStore } from './authStore'
 
 interface ExpenseState {
@@ -36,59 +38,80 @@ syncEngine.subscribe(() => {
     .catch(() => {})
 })
 
-export type ExpenseInput = Omit<C.CreateExpenseRequest, 'clientId'>
+export type ExpenseInput = Omit<C.CreateExpenseRequest, 'clientId'> & {
+  /** Defaults to 'expense' (the AI quick-add / voice review only ever produce expenses). */
+  type?: EntryType
+}
 
 function defaultCurrency() {
   return useAuthStore.getState().organization?.currency ?? 'INR'
 }
 
-/** Same filters as the server, for the offline cache and pending overlay. */
+/** Same filters as the server, for the offline cache and pending overlay (expenses only; see filterEntriesLocally). */
 export function filterExpensesLocally(list: Expense[], q: C.ExpenseQuery): Expense[] {
-  let out = list
-  if (q.from) out = out.filter((e) => e.spentOn >= q.from!)
-  if (q.to) out = out.filter((e) => e.spentOn <= q.to!)
-  if (q.category?.length) out = out.filter((e) => q.category!.includes(e.category))
-  if (q.q) {
-    const s = q.q.toLowerCase()
-    out = out.filter((e) => e.description.toLowerCase().includes(s) || e.merchant?.toLowerCase().includes(s))
-  }
-  return [...out].sort((a, b) => b.spentOn.localeCompare(a.spentOn) || b.createdAt.localeCompare(a.createdAt))
+  return filterEntriesLocally(list, q, 'expense')
 }
 
-/** Fetch expenses. 'mine' falls back to the IndexedDB cache when offline and always shows unsynced entries. */
-export async function fetchExpenses(q: C.ExpenseQuery): Promise<{ items: Expense[]; fromCache: boolean }> {
+export interface EntriesResult {
+  items: Expense[]
+  fromCache: boolean
+  /** Income only: the server has no `/income` yet (404) or the database isn't migrated (503 FEATURE_UNAVAILABLE). */
+  unavailable?: boolean
+}
+
+/**
+ * Fetch entries of one type. 'mine' falls back to the IndexedDB cache when offline and always shows unsynced entries.
+ * Income never falls back to `/expenses`: when `/income` is unavailable the result is empty with `unavailable: true`.
+ */
+export async function fetchEntries(type: EntryType, q: C.ExpenseQuery): Promise<EntriesResult> {
   const userId = useAuthStore.getState().user?.id
-  if (q.scope === 'team') return { items: await expenseApi.list(q), fromCache: false }
-  const pending = filterExpensesLocally(await localDb.expenses.filter((e) => !!e.pendingSync && e.userId === userId).toArray(), q)
+  const api = entryApi(type)
+  const unavailableResult = (): EntriesResult => ({ items: [], fromCache: false, unavailable: true })
+  if (q.scope === 'team') {
+    try {
+      return { items: await api.list(q), fromCache: false }
+    } catch (e) {
+      if (type === 'income' && isIncomeUnavailable(e)) return unavailableResult()
+      throw e
+    }
+  }
+  const pending = filterEntriesLocally(await localDb.expenses.filter((e) => !!e.pendingSync && e.userId === userId).toArray(), q, type)
   try {
-    const items = await expenseApi.list({ ...q, scope: 'mine' })
+    const items = await api.list({ ...q, scope: 'mine' })
     await localDb.expenses.bulkPut(items)
     return { items: [...pending, ...items], fromCache: false }
   } catch (e) {
+    if (type === 'income' && isIncomeUnavailable(e)) return unavailableResult()
     if (!(e instanceof ApiError) || !e.retryable) throw e
     const all = await localDb.expenses.filter((x) => x.userId === userId).toArray()
-    return { items: filterExpensesLocally(all, q), fromCache: true }
+    return { items: filterEntriesLocally(all, q, type), fromCache: true }
   }
 }
 
+export const fetchExpenses = (q: C.ExpenseQuery) => fetchEntries('expense', q)
+
 export const expenseCommands = {
-  /** Online: POST /expenses. Offline / transient failure: queue it and show it immediately as pendingSync. */
+  /** Online: POST /expenses or /income. Offline / transient failure: queue it and show it immediately as pendingSync. */
   async create(input: ExpenseInput): Promise<{ data: Expense; queued: boolean }> {
-    const body: C.CreateExpenseRequest = { ...input, currency: input.currency ?? defaultCurrency(), clientId: uid('e') }
+    const { type = 'expense', ...fields } = input
+    const body: C.CreateExpenseRequest = { ...fields, currency: fields.currency ?? defaultCurrency(), clientId: uid(type === 'income' ? 'i' : 'e') }
     if (connectivity.isOnline()) {
       try {
-        const data = await expenseApi.create(body)
+        const data = await entryApi(type).create(body)
         await localDb.expenses.put(data)
         bump()
         return { data, queued: false }
       } catch (e) {
+        // A 503 is "retryable" for the outbox, but for income it means "not available here": never queue that.
+        if (type === 'income' && isIncomeUnavailable(e)) throw new ApiError(404, 'NOT_FOUND', INCOME_UNAVAILABLE_MESSAGE)
         if (!(e instanceof ApiError) || !e.retryable) throw e
       }
     }
     const user = useAuthStore.getState().user!
-    await syncEngine.enqueue({ kind: 'expense.create', body }, `Expense: ${input.description} (${body.currency} ${input.amount})`)
+    await syncEngine.enqueue({ kind: type === 'income' ? 'income.create' : 'expense.create', body }, `${type === 'income' ? 'Income' : 'Expense'}: ${fields.description} (${body.currency} ${fields.amount})`)
     const data: Expense = {
       id: `local_${body.clientId}`,
+      type,
       orgId: user.orgId,
       userId: user.id,
       userName: user.name,
@@ -110,7 +133,7 @@ export const expenseCommands = {
   },
 
   async update(expense: Expense, patch: C.UpdateExpenseRequest) {
-    const data = await expenseApi.update(expense.id, patch)
+    const data = await entryApi(entryType(expense)).update(expense.id, patch)
     await localDb.expenses.put(data)
     bump()
     return data
@@ -118,13 +141,15 @@ export const expenseCommands = {
 
   /** Deleting an unsynced entry just drops it from the outbox. */
   async remove(expense: Expense) {
+    const type = entryType(expense)
     if (expense.pendingSync) {
       const clientId = expense.id.replace(/^local_/, '')
+      const kind = type === 'income' ? 'income.create' : 'expense.create'
       const items = await localDb.outbox.toArray()
-      const op = items.find((i) => i.op.kind === 'expense.create' && i.op.body.clientId === clientId)
+      const op = items.find((i) => i.op.kind === kind && i.op.body.clientId === clientId)
       if (op?.seq !== undefined) await syncEngine.discard(op.seq)
     } else {
-      await expenseApi.remove(expense.id)
+      await entryApi(type).remove(expense.id)
     }
     await localDb.expenses.delete(expense.id)
     bump()

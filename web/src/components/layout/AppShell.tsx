@@ -19,6 +19,21 @@ function useBadges() {
   const online = useSyncStore((s) => s.online)
   const [counts, setCounts] = useState({ notifications: 0, extensions: 0, joinRequests: 0 })
   const location = useLocation()
+  // New notifications arrive from the server at any time: re-check every minute while the tab is visible and whenever it
+  // regains focus (the badge used to refresh only when you navigated).
+  const [pulse, setPulse] = useState(0)
+  useEffect(() => {
+    if (!online || !user) return
+    const bump = () => document.visibilityState === 'visible' && setPulse((n) => n + 1)
+    const timer = window.setInterval(bump, 60_000)
+    document.addEventListener('visibilitychange', bump)
+    window.addEventListener('focus', bump)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', bump)
+      window.removeEventListener('focus', bump)
+    }
+  }, [online, user])
   useEffect(() => {
     if (!online || !user) return
     let alive = true
@@ -37,7 +52,7 @@ function useBadges() {
     return () => {
       alive = false
     }
-  }, [user, online, revision, location.pathname])
+  }, [user, online, revision, location.pathname, pulse])
   const sync = useSyncStore((s) => selectPendingCount(s) + selectConflicts(s).length + selectReviewDrafts(s).length)
   return { ...counts, sync }
 }
@@ -244,7 +259,7 @@ function OfflineBanner() {
   return (
     <div role="status" className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-warning-soft px-4 py-2 text-center text-sm text-warning">
       <CloudOff className="h-4 w-4" aria-hidden />
-      <span>You’re offline. New tasks and voice captures are saved on this device and will sync automatically.</span>
+      <span>You’re offline. New tasks, voice captures and accounts entries are saved on this device and will sync automatically.</span>
       {simulated && (
         <button className="font-semibold underline" onClick={() => setSim(false)}>
           Go back online

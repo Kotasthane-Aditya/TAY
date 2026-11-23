@@ -67,9 +67,10 @@ interface ExpenseRepository {
     val revision: StateFlow<Int>
     suspend fun list(query: ExpenseQuery = ExpenseQuery()): AppResult<ExpenseList>
     suspend fun summary(query: ExpenseQuery = ExpenseQuery()): AppResult<ExpenseSummaryResponse>
-    suspend fun create(request: CreateExpenseRequest): AppResult<QueuedResult<Expense>>
-    suspend fun update(id: String, patch: JsonObject): AppResult<Expense>
-    suspend fun remove(id: String): AppResult<Unit>
+    /** [type] picks the endpoint (`/expenses` or `/income`) and the outbox op; AI/voice callers only ever create expenses. */
+    suspend fun create(request: CreateExpenseRequest, type: EntryType = EntryType.Expense): AppResult<QueuedResult<Expense>>
+    suspend fun update(id: String, patch: JsonObject, type: EntryType = EntryType.Expense): AppResult<Expense>
+    suspend fun remove(id: String, type: EntryType = EntryType.Expense): AppResult<Unit>
 }
 
 interface ExtensionRepository {

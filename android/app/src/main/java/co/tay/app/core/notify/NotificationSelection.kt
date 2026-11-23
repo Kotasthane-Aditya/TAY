@@ -4,7 +4,8 @@ import co.tay.app.domain.model.AppNotification
 
 /** Decides which feed items become system notifications (kept pure so it can be unit tested). */
 object NotificationSelection {
-    data class Result(val toShow: List<AppNotification>, val nextShown: Set<String>)
+    /** [overflow] = fresh items beyond [MAX_INDIVIDUAL]: they are summarised in one notification instead of being dropped silently. */
+    data class Result(val toShow: List<AppNotification>, val nextShown: Set<String>, val overflow: Int = 0)
 
     const val MAX_INDIVIDUAL = 5
 
@@ -17,7 +18,7 @@ object NotificationSelection {
         val fresh = all.filter { !it.read && it.id !in alreadyShown }.sortedByDescending { it.at }
         val present = all.mapTo(HashSet()) { it.id }
         val next = alreadyShown.filterTo(HashSet()) { it in present } + fresh.map { it.id }
-        return Result(fresh.take(maxIndividual), next)
+        return Result(fresh.take(maxIndividual), next, (fresh.size - maxIndividual).coerceAtLeast(0))
     }
 
     /** Where tapping the notification goes: tasks open the task, everything else opens the notification list. */

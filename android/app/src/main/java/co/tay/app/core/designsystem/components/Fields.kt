@@ -1,6 +1,13 @@
 package co.tay.app.core.designsystem.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.material3.IconButton
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -194,6 +201,35 @@ fun SearchField(value: String, onValueChange: (String) -> Unit, modifier: Modifi
         value, onValueChange, modifier, placeholder = placeholder, leadingIcon = Lucide.Search, imeAction = ImeAction.Search,
         trailing = if (value.isNotEmpty()) ({ TayIconButton(Lucide.X, "Clear search", { onValueChange("") }) }) else null,
     )
+}
+
+/**
+ * A slim (40dp) single-line search box for list headers where vertical space matters. The placeholder never wraps: it is
+ * cut with an ellipsis instead. Same look as [SearchField] (surface, border, brand focus ring, clear button).
+ */
+@Composable
+fun CompactSearchField(value: String, onValueChange: (String) -> Unit, modifier: Modifier = Modifier, placeholder: String = "Search") {
+    val c = TayTheme.colors
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val text = MaterialTheme.typography.bodyMedium
+    Row(
+        modifier.height(40.dp).clip(AppShapes.control).background(c.surface).border(if (focused) 2.dp else 1.dp, if (focused) c.brand else c.border, AppShapes.control),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Lucide.Search, null, Modifier.padding(start = 12.dp, end = 8.dp).size(18.dp), tint = c.subtle)
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (value.isEmpty()) Text(placeholder, style = text, color = c.subtle, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            androidx.compose.foundation.text.BasicTextField(
+                value = value, onValueChange = onValueChange, modifier = Modifier.fillMaxWidth().semantics { contentDescription = placeholder },
+                singleLine = true, textStyle = text.copy(color = c.fg), cursorBrush = androidx.compose.ui.graphics.SolidColor(c.brand),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), interactionSource = interaction,
+            )
+        }
+        if (value.isNotEmpty()) {
+            IconButton(onClick = { onValueChange("") }, Modifier.size(40.dp)) { Icon(Lucide.X, "Clear search", Modifier.size(18.dp), tint = c.subtle) }
+        } else Spacer(Modifier.width(12.dp))
+    }
 }
 
 data class Option<T>(val value: T, val label: String, val enabled: Boolean = true, val hint: String? = null)

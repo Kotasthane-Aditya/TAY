@@ -250,7 +250,7 @@ private fun ReviewBody(state: ReviewUiState, actions: ReviewActions, padding: Pa
                                 Icon(Lucide.Wallet, null, Modifier.size(20.dp), tint = c.brand)
                                 Text("Expenses detected", style = MaterialTheme.typography.titleMedium, color = c.fg, modifier = Modifier.semantics { heading() })
                             }
-                            Text("Saved to your expenses rough book", style = MaterialTheme.typography.bodySmall, color = c.subtle)
+                            Text("Saved to your Accounts (expenses)", style = MaterialTheme.typography.bodySmall, color = c.subtle)
                         }
                         is ReviewRow.Expense -> {
                             val x = row.x
@@ -394,7 +394,7 @@ private fun DoneState(state: ReviewUiState, nav: ReviewNav, modifier: Modifier) 
             }
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 TayButton("Capture more", nav.toCapture, variant = ButtonVariant.Secondary, leadingIcon = Lucide.Mic)
-                if (exps.isNotEmpty()) TayButton("Go to expenses", nav.toExpenses, variant = if (tasks.isNotEmpty()) ButtonVariant.Secondary else ButtonVariant.Primary, leadingIcon = Lucide.Wallet)
+                if (exps.isNotEmpty()) TayButton("Go to Accounts", nav.toExpenses, variant = if (tasks.isNotEmpty()) ButtonVariant.Secondary else ButtonVariant.Primary, leadingIcon = Lucide.Wallet)
                 if (tasks.isNotEmpty()) TayButton("Go to tasks", nav.toTasks, leadingIcon = Lucide.ListChecks)
             }
         }

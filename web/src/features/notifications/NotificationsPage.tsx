@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { format, isToday, isYesterday } from 'date-fns'
 import { AlarmClock, AlertOctagon, Bell, Cake, BellOff, CalendarClock, CheckCheck, Hourglass, Info, PencilLine, UserPlus, WifiOff, type LucideIcon } from 'lucide-react'
@@ -32,6 +32,19 @@ export default function NotificationsPage() {
   const { data, error, loading, reload, setData } = useAsync(() => notificationApi.list(), [])
   const [filter, setFilter] = useState<Filter>('all')
   const [markingAll, setMarkingAll] = useState(false)
+
+  // Keep the open feed fresh: refetch every minute while visible and when the tab regains focus.
+  useEffect(() => {
+    const refresh = () => document.visibilityState === 'visible' && void reload()
+    const timer = window.setInterval(refresh, 60_000)
+    document.addEventListener('visibilitychange', refresh)
+    window.addEventListener('focus', refresh)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', refresh)
+      window.removeEventListener('focus', refresh)
+    }
+  }, [reload])
 
   const list = data ?? []
   const unread = list.filter((n) => !n.read).length

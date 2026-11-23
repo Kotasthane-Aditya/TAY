@@ -1,5 +1,6 @@
 package co.tay.app.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -22,6 +23,8 @@ data class ExpenseEntity(
     val spentOn: String,
     val userId: String,
     val pendingSync: Boolean,
+    /** `expense` | `income` (added in schema 2; rows from before it are expenses). */
+    @ColumnInfo(defaultValue = "expense") val type: String = "expense",
 )
 
 /** A queued mutation waiting for connectivity. Processed FIFO by [co.tay.app.core.sync.OutboxProcessor]. */

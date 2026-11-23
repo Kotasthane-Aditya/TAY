@@ -18,6 +18,17 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import co.tay.app.core.designsystem.components.Tone
+import co.tay.app.core.designsystem.components.InfoBanner
+import co.tay.app.core.notify.TaskNotifications
+import kotlinx.coroutines.delay
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.Lifecycle
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -69,13 +80,37 @@ import com.composables.icons.lucide.WifiOff
 @Composable
 fun NotificationsScreen(onNavigate: (Any) -> Unit, vm: NotificationsViewModel = hiltViewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     val requestPermission = rememberNotificationPermissionRequester()
     // Opening the feed is one of the two moments the app asks for the notification permission.
     LaunchedEffect(Unit) { requestPermission() }
-    NotificationsContent(state, vm) { n ->
+    // System notifications can be off (permission denied, or switched off in system settings): say so instead of failing silently.
+    var systemOff by remember { mutableStateOf(!TaskNotifications.canNotify(context)) }
+    // The feed loads when the screen is created; keep it fresh when the app comes back to the front (for example after tapping a
+    // system notification while this screen was already open) and every minute while it stays visible.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        systemOff = !TaskNotifications.canNotify(context)
+        vm.refresh()
+    }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) { delay(REFRESH_INTERVAL_MS); vm.refresh() }
+        }
+    }
+    NotificationsContent(state, vm, systemOff = systemOff, onTurnOn = { openSystemNotificationSettings(context) }) { n ->
         vm.markRead(n)
         co.tay.app.core.navigation.DeepLinks.fromWebPath(n.link)?.let(onNavigate)
     }
+}
+
+private const val REFRESH_INTERVAL_MS = 60_000L
+
+private fun openSystemNotificationSettings(context: android.content.Context) {
+    val intent = android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { context.startActivity(intent) }
 }
 
 private data class TypeMeta(val icon: ImageVector, val bg: @Composable () -> Color, val fg: @Composable () -> Color, val label: String)
@@ -97,12 +132,17 @@ private fun metaFor(n: AppNotification): TypeMeta {
 }
 
 @Composable
-fun NotificationsContent(state: NotificationsUiState, actions: NotificationsActions, onOpen: (AppNotification) -> Unit) {
+fun NotificationsContent(state: NotificationsUiState, actions: NotificationsActions, systemOff: Boolean = false, onTurnOn: () -> Unit = {}, onOpen: (AppNotification) -> Unit) {
     val c = TayTheme.colors
     ScreenScaffold("Notifications") { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             ContentWidth {
                 Column(Modifier.padding(horizontal = AppDimensions.gutter, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (systemOff) InfoBanner(
+                        "Phone notifications are off, so you won't be alerted when the app is closed. New items still appear here.",
+                        tone = Tone.Warning, icon = Lucide.BellOff,
+                        action = { TayButton("Turn on", onTurnOn, variant = ButtonVariant.Secondary, size = ButtonSize.Sm) },
+                    )
                     if (state.content is Loadable.Content) Text(if (state.unread > 0) "${state.unread} unread" else "You’re all caught up", style = MaterialTheme.typography.bodyMedium, color = c.muted)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         ChoiceChips(

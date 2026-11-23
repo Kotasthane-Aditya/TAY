@@ -526,6 +526,8 @@ function describeExpense(text, amountMatch, dateStrip) {
     for (const [re] of INDIC_PAYMENT_METHODS) t = t.replace(new RegExp(re.source, 'g'), ' ');
     // Dangling postpositions ("चाय पर", "जेवणावर , ने") once the amount / payment words are gone.
     t = t.replace(/\s+,/g, ',').replace(/[\s,]+$/, '').replace(/(?:^|\s)(?:ने|से|में|पर|वर|साठी|को|के\s+लिए)$/u, '').trim();
+    // A leading subject pronoun ("मैंने पेट्रोल …", "मी चहा …") is not part of what was bought.
+    t = t.replace(/^(?:मैंने|मैने|हमने|मी|आम्ही|मला)\s+/u, '').trim();
   }
   for (let i = 0; i < 4; i++) for (const re of EXPENSE_LEADS) t = t.replace(re, '');
   for (let i = 0; i < 2; i++) {

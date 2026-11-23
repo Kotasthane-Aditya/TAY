@@ -11,6 +11,8 @@ export type OutboxOp =
   | { kind: 'task.delete'; taskId: string }
   | { kind: 'extension.create'; body: C.CreateExtensionRequest }
   | { kind: 'expense.create'; body: C.CreateExpenseRequest }
+  /** Income is queued under its own kind so it can only ever be sent to `/income` (never `/expenses`). */
+  | { kind: 'income.create'; body: C.CreateExpenseRequest }
 
 export interface OutboxItem {
   seq?: number
@@ -53,7 +55,10 @@ export interface KV {
 export const localDb = new Dexie('ai-task-manager') as Dexie & {
   outbox: EntityTable<OutboxItem, 'seq'>
   tasks: EntityTable<Task, 'id'>
-  /** The signed-in user's own expenses (cache + optimistic offline entries). */
+  /**
+   * The signed-in user's own Accounts entries, expenses and income (cache + optimistic offline entries).
+   * Rows without `type` (cached before income existed) are expenses. `type` isn't indexed, so no schema bump is needed.
+   */
   expenses: EntityTable<Expense, 'id'>
   drafts: EntityTable<IntakeDraft, 'id'>
   kv: EntityTable<KV, 'key'>

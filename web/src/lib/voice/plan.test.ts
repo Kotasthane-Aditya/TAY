@@ -83,3 +83,33 @@ test('extractionLanguage precedence', () => {
   assert.equal(extractionLanguage({ detectedLanguage: null, selected: null, profile: 'hi-IN' }), 'hi-IN')
   assert.equal(extractionLanguage({ selected: 'gu-IN', profile: 'en-IN' }), 'gu-IN')
 })
+
+import { micBlock, parseLanguage } from './plan.ts'
+
+const okIn = { online: true, configState: 'ready', active: false, recorderSupported: true, dictationSupported: true }
+
+test('micBlock: checking while the config loads (online, idle)', () => {
+  assert.equal(micBlock({ ...okIn, configState: 'loading', plan: { mode: 'server' } }), 'checking')
+  assert.equal(micBlock({ ...okIn, configState: 'idle', plan: { mode: 'on-device' } }), 'checking')
+  assert.equal(micBlock({ ...okIn, configState: 'loading', active: true, plan: { mode: 'server' } }), undefined)
+  assert.equal(micBlock({ ...okIn, online: false, configState: 'idle', plan: { mode: 'on-device' } }), undefined)
+})
+
+test('micBlock: auto on device, unsupported, no dictation', () => {
+  assert.equal(micBlock({ ...okIn, plan: { mode: 'blocked-auto-on-device', reason: 'server-disabled' } }), 'auto')
+  assert.equal(micBlock({ ...okIn, recorderSupported: false, dictationSupported: false, plan: { mode: 'on-device' } }), 'unsupported')
+  assert.equal(micBlock({ ...okIn, recorderSupported: false, plan: { mode: 'on-device' } }), undefined) // dictation alone is fine
+  assert.equal(micBlock({ ...okIn, recorderSupported: false, plan: { mode: 'server' } }), 'unsupported')
+  assert.equal(micBlock({ ...okIn, dictationSupported: false, plan: { mode: 'on-device' } }), 'no-dictation')
+  assert.equal(micBlock({ ...okIn, dictationSupported: false, plan: { mode: 'server' } }), undefined)
+  assert.equal(micBlock({ ...okIn, plan: { mode: 'consent-needed' } }), undefined)
+})
+
+test('parseLanguage: typed text keeps the profile language; spoken text uses detected > selected > profile', () => {
+  assert.equal(parseLanguage({ usedVoice: false, detectedLanguage: 'mr-IN', selected: 'hi-IN', profile: 'en-IN' }), 'en-IN')
+  assert.equal(parseLanguage({ usedVoice: false }), 'en-IN')
+  assert.equal(parseLanguage({ usedVoice: true, detectedLanguage: 'mr-IN', selected: 'auto', profile: 'en-IN' }), 'mr-IN')
+  assert.equal(parseLanguage({ usedVoice: true, selected: 'hi-IN', profile: 'en-IN' }), 'hi-IN')
+  assert.equal(parseLanguage({ usedVoice: true, selected: 'auto', profile: 'gu-IN' }), 'gu-IN')
+  assert.equal(parseLanguage({ usedVoice: true, selected: 'auto' }), 'en-IN')
+})

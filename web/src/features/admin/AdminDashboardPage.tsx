@@ -7,6 +7,7 @@ import { dashboardApi } from '@/api/services'
 import { Badge, Button, Card, CardHeader, EmptyState, ErrorState, PageHeader, Skeleton, StatCard } from '@/components/ui/primitives'
 import { useAsync } from '@/hooks/useAsync'
 import { cn, PRIORITY_LABEL } from '@/lib/format'
+import { adminCategoryRows, fmtNum, onTimeText, plural, shortLabel, UNCATEGORISED_ID } from '@/lib/stats'
 import { useAuthStore, usePermission } from '@/store/authStore'
 import { useLookupStore } from '@/store/lookupStore'
 import { useTaskStore } from '@/store/taskStore'
@@ -128,7 +129,7 @@ function Totals({ data, onOpen }: { data: AdminDashboardResponse; onOpen: (statu
 function Mini({ label, value, className }: { label: string; value: number; className?: string }) {
   return (
     <div className="rounded-lg bg-surface-2 px-2 py-2">
-      <dd className={cn('text-xl font-semibold text-fg tabular-nums', className)}>{value}</dd>
+      <dd className={cn('text-xl font-semibold text-fg tabular-nums', className)}>{fmtNum(value)}</dd>
       <dt className="text-[11px] text-subtle">{label}</dt>
     </div>
   )
@@ -141,7 +142,7 @@ function Callout({ icon, title, value, body, link, tone }: { icon: React.ReactNo
         <span className={cn('rounded-xl p-2', tone === 'warning' ? 'bg-warning-soft text-warning' : 'bg-info-soft text-info')}>{icon}</span>
         <div>
           <p className="text-sm font-semibold text-fg">{title}</p>
-          <p className="text-2xl font-semibold text-fg tabular-nums">{value}</p>
+          <p className="text-2xl font-semibold text-fg tabular-nums">{fmtNum(value)}</p>
         </div>
       </div>
       <p className="text-xs text-muted">{body}</p>
@@ -155,29 +156,30 @@ function Callout({ icon, title, value, body, link, tone }: { icon: React.ReactNo
 }
 
 function CategoryChart({ data, className }: { data: AdminDashboardResponse; className?: string }) {
-  const rows = data.byCategory.filter((c) => c.count > 0 || c.overdue > 0)
-  const top = [...rows].sort((a, b) => b.count - a.count)[0]
+  // The server only lists tasks that have a category: the rest of the total is shown as "Uncategorised".
+  const rows = adminCategoryRows(data.byCategory, data.totals)
+  const top = rows.find((r) => r.categoryId !== UNCATEGORISED_ID)
   const summary = rows.length
-    ? `Tasks per category. ${rows.map((r) => `${r.name}: ${r.count} tasks, ${r.overdue} overdue`).join('; ')}.${top ? ` Busiest: ${top.name}.` : ''}`
-    : 'No categorised tasks yet.'
+    ? `Tasks per category. ${rows.map((r) => `${r.name}: ${plural(r.count, 'task')}, ${r.overdue} overdue`).join('; ')}.${top ? ` Busiest: ${top.name}.` : ''}`
+    : 'No tasks yet.'
   return (
-    <ChartCard title="Tasks by category" subtitle="Total tasks with overdue overlay" summary={summary} className={className}>
+    <ChartCard title="Tasks by category" subtitle={`All ${fmtNum(data.totals.total)} tasks, with the overdue ones overlaid`} summary={summary} className={className}>
       {rows.length === 0 ? (
-        <EmptyState title="No categorised tasks" />
+        <EmptyState title="No tasks yet" />
       ) : (
         <>
-          <ResponsiveContainer width="100%" height={260}>
-            <BarChart data={rows} margin={{ top: 8, right: 8, left: -16, bottom: 0 }} barGap={-28}>
-              <CartesianGrid vertical={false} stroke={gridStroke} />
-              <XAxis dataKey="name" tick={axisTick} tickLine={false} axisLine={{ stroke: gridStroke }} interval={0} tickFormatter={(v: string) => (v.length > 12 ? v.slice(0, 11) + '…' : v)} />
-              <YAxis allowDecimals={false} tick={axisTick} tickLine={false} axisLine={false} />
-              <Tooltip contentStyle={tooltipStyle} labelStyle={tooltipLabelStyle} itemStyle={tooltipItemStyle} cursor={cursorFill} />
-              <Bar dataKey="count" name="Total" barSize={28} radius={[4, 4, 0, 0]}>
+          <ResponsiveContainer width="100%" height={Math.max(180, rows.length * 38 + 36)}>
+            <BarChart data={rows} layout="vertical" margin={{ top: 4, right: 12, left: 0, bottom: 0 }} barGap={-18}>
+              <CartesianGrid horizontal={false} stroke={gridStroke} />
+              <XAxis type="number" allowDecimals={false} tick={axisTick} tickLine={false} axisLine={false} tickFormatter={fmtNum} />
+              <YAxis type="category" dataKey="name" width={112} tick={axisTick} tickLine={false} axisLine={false} interval={0} tickFormatter={(v: string) => shortLabel(v, 30)} />
+              <Tooltip contentStyle={tooltipStyle} labelStyle={tooltipLabelStyle} itemStyle={tooltipItemStyle} cursor={cursorFill} formatter={(v) => (typeof v === 'number' ? fmtNum(v) : String(v))} />
+              <Bar dataKey="count" name="Total" barSize={18} radius={[0, 4, 4, 0]}>
                 {rows.map((r) => (
                   <Cell key={r.categoryId} fill={r.color} fillOpacity={0.85} />
                 ))}
               </Bar>
-              <Bar dataKey="overdue" name="Overdue" barSize={28} fill="var(--danger)" fillOpacity={0.9} radius={[4, 4, 0, 0]} />
+              <Bar dataKey="overdue" name="Overdue" barSize={18} fill="var(--danger)" fillOpacity={0.9} radius={[0, 4, 4, 0]} />
             </BarChart>
           </ResponsiveContainer>
           <Legend items={[{ label: 'Total (category colour)', color: 'var(--subtle)' }, { label: 'Overdue', color: 'var(--danger)' }]} />
@@ -190,7 +192,8 @@ function CategoryChart({ data, className }: { data: AdminDashboardResponse; clas
 function PriorityDonut({ data }: { data: AdminDashboardResponse }) {
   const rows = data.byPriority.map((p) => ({ ...p, name: PRIORITY_LABEL[p.priority] }))
   const total = rows.reduce((a, b) => a + b.count, 0)
-  const summary = `${total} open tasks by priority: ${rows.map((r) => `${r.name} ${r.count}`).join(', ')}.`
+  const slices = rows.filter((r) => r.count > 0)
+  const summary = `${fmtNum(total)} open tasks by priority: ${rows.map((r) => `${r.name} ${r.count}`).join(', ')}.`
   return (
     <ChartCard title="Open tasks by priority" summary={summary}>
       {total === 0 ? (
@@ -200,20 +203,20 @@ function PriorityDonut({ data }: { data: AdminDashboardResponse }) {
           <div className="relative">
             <ResponsiveContainer width="100%" height={220}>
               <PieChart>
-                <Pie data={rows} dataKey="count" nameKey="name" innerRadius={60} outerRadius={90} paddingAngle={2} stroke="var(--surface)">
-                  {rows.map((r) => (
+                <Pie data={slices} dataKey="count" nameKey="name" innerRadius={60} outerRadius={90} paddingAngle={slices.length > 1 ? 2 : 0} stroke={slices.length > 1 ? 'var(--surface)' : 'none'} endAngle={slices.length > 1 ? 360 : 359.9}>
+                  {slices.map((r) => (
                     <Cell key={r.priority} fill={PRIORITY_COLOR[r.priority]} />
                   ))}
                 </Pie>
-                <Tooltip contentStyle={tooltipStyle} labelStyle={tooltipLabelStyle} itemStyle={tooltipItemStyle} />
+                <Tooltip contentStyle={tooltipStyle} labelStyle={tooltipLabelStyle} itemStyle={tooltipItemStyle} formatter={(v) => (typeof v === 'number' ? fmtNum(v) : String(v))} />
               </PieChart>
             </ResponsiveContainer>
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-              <span className="text-2xl font-semibold text-fg tabular-nums">{total}</span>
+              <span className="text-2xl font-semibold text-fg tabular-nums">{fmtNum(total)}</span>
               <span className="text-xs text-subtle">open</span>
             </div>
           </div>
-          <Legend items={rows.map((r) => ({ label: `${r.name} · ${r.count}`, color: PRIORITY_COLOR[r.priority] }))} />
+          <Legend items={rows.map((r) => ({ label: `${r.name} · ${fmtNum(r.count)}`, color: PRIORITY_COLOR[r.priority] }))} />
         </>
       )}
     </ChartCard>
@@ -228,18 +231,24 @@ function Workload({ data }: { data: AdminDashboardResponse }) {
   return (
     <div className="grid gap-4 xl:grid-cols-5">
       <ChartCard title="Employee workload" subtitle="Open, overdue and completed tasks" summary={summary} className="xl:col-span-2">
-        <ResponsiveContainer width="100%" height={Math.max(200, rows.length * 36 + 40)}>
+        {rows.length === 0 ? (
+          <EmptyState title="No active employees" />
+        ) : (
+          <>
+            <ResponsiveContainer width="100%" height={Math.max(200, rows.length * 36 + 40)}>
           <BarChart data={rows} layout="vertical" margin={{ top: 0, right: 8, left: 0, bottom: 0 }}>
             <CartesianGrid horizontal={false} stroke={gridStroke} />
-            <XAxis type="number" allowDecimals={false} tick={axisTick} tickLine={false} axisLine={false} />
-            <YAxis type="category" dataKey="name" width={100} tick={axisTick} tickLine={false} axisLine={false} />
-            <Tooltip contentStyle={tooltipStyle} labelStyle={tooltipLabelStyle} itemStyle={tooltipItemStyle} cursor={cursorFill} />
+            <XAxis type="number" allowDecimals={false} tick={axisTick} tickLine={false} axisLine={false} tickFormatter={fmtNum} />
+            <YAxis type="category" dataKey="name" width={104} tick={axisTick} tickLine={false} axisLine={false} interval={0} tickFormatter={(v: string) => shortLabel(v, 30)} />
+            <Tooltip contentStyle={tooltipStyle} labelStyle={tooltipLabelStyle} itemStyle={tooltipItemStyle} cursor={cursorFill} formatter={(v) => (typeof v === 'number' ? fmtNum(v) : String(v))} />
             <Bar dataKey="open" name="Open" stackId="w" fill="var(--brand)" />
             <Bar dataKey="overdue" name="Overdue" stackId="w" fill="var(--danger)" />
             <Bar dataKey="completed" name="Completed" stackId="w" fill="var(--success)" radius={[0, 4, 4, 0]} />
           </BarChart>
         </ResponsiveContainer>
         <Legend items={[{ label: 'Open', color: 'var(--brand)' }, { label: 'Overdue', color: 'var(--danger)' }, { label: 'Completed', color: 'var(--success)' }]} />
+          </>
+        )}
       </ChartCard>
       <Card className="xl:col-span-3">
         <CardHeader title="Workload by person" subtitle="Sorted by current load" />
@@ -261,10 +270,10 @@ function Workload({ data }: { data: AdminDashboardResponse }) {
                 return (
                   <tr key={r.userId} className="border-b border-border last:border-0">
                     <td className="px-4 py-2.5 font-medium text-fg">{r.name}</td>
-                    <td className="px-3 py-2.5 text-right tabular-nums">{r.open}</td>
-                    <td className={cn('px-3 py-2.5 text-right tabular-nums', r.overdue ? 'text-danger' : 'text-muted')}>{r.overdue}</td>
-                    <td className="px-3 py-2.5 text-right text-muted tabular-nums">{r.completed}</td>
-                    <td className={cn('px-3 py-2.5 text-right tabular-nums', r.onTimeRate >= 80 ? 'text-success' : r.onTimeRate >= 50 ? 'text-warning' : 'text-danger')}>{r.onTimeRate}%</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums">{fmtNum(r.open)}</td>
+                    <td className={cn('px-3 py-2.5 text-right tabular-nums', r.overdue ? 'text-danger' : 'text-muted')}>{fmtNum(r.overdue)}</td>
+                    <td className="px-3 py-2.5 text-right text-muted tabular-nums">{fmtNum(r.completed)}</td>
+                    <td className={cn('px-3 py-2.5 text-right tabular-nums', !r.completed ? 'text-muted' : r.onTimeRate >= 80 ? 'text-success' : r.onTimeRate >= 50 ? 'text-warning' : 'text-danger')}>{onTimeText(r.onTimeRate, r.completed)}</td>
                     <td className="px-4 py-2.5">
                       <div className="h-2 w-full min-w-24 overflow-hidden rounded-full bg-surface-2" role="meter" aria-valuemin={0} aria-valuemax={max} aria-valuenow={load} aria-label={`${r.name} workload`}>
                         <div className="flex h-full" style={{ width: `${(load / max) * 100}%` }}>

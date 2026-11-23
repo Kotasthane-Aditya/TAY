@@ -52,7 +52,7 @@ export const WORKSPACE_NAV: NavSection = {
     { to: '/app/tasks', label: 'Tasks', icon: ListChecks },
     { to: '/app/capture', label: 'Voice assistant', icon: Mic },
     { to: '/app/follow-ups', label: 'Follow-ups', icon: CalendarClock },
-    { to: '/app/expenses', label: 'Expenses', icon: Wallet },
+    { to: '/app/accounts', label: 'Accounts', icon: Wallet },
     { to: '/app/extensions', label: 'My extension requests', icon: Hourglass, accountTypes: ['business'], roles: ['employee', 'manager'] },
     { to: '/app/insights', label: 'Productivity', icon: TrendingUp },
     { to: '/app/notifications', label: 'Notifications', icon: Bell, badgeKey: 'notifications' },

@@ -3,6 +3,10 @@ package co.tay.app.feature.admin.tasks
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import co.tay.app.core.common.AppMessenger
+import co.tay.app.domain.model.TaskKind
+import co.tay.app.domain.model.Perm
+import co.tay.app.core.session.SessionManager
+import co.tay.app.core.datastore.UserPreferences
 import co.tay.app.core.common.AppResult
 import co.tay.app.data.remote.dto.CreateTaskRequest
 import co.tay.app.data.remote.dto.FollowUpInput
@@ -121,6 +125,8 @@ class AssignTaskViewModel @Inject constructor(
     private val dashboard: DashboardRepository,
     private val lookup: LookupRepository,
     private val messenger: AppMessenger,
+    private val prefs: UserPreferences,
+    private val session: SessionManager,
 ) : ViewModel() {
     private val _state = MutableStateFlow(AssignTaskState())
     val state: StateFlow<AssignTaskState> = _state.asStateFlow()
@@ -180,6 +186,9 @@ class AssignTaskViewModel @Inject constructor(
                 listOfNotNull(numbers.takeIf { it.isNotEmpty() }?.joinToString(", "), queued.takeIf { it > 0 }?.let { "$it queued to sync when you are back online" }).joinToString(" · ").ifEmpty { null },
             )
             _state.update { it.copy(busy = false) }
+            // People who may only assign (no TASK_VIEW_ALL) are sent to their own Tasks list afterwards: make sure it opens on
+            // the Organizational view, where the tasks they created for others are, whatever they last chose.
+            session.currentUser?.takeIf { !it.can(Perm.TASK_VIEW_ALL) }?.let { runCatching { prefs.setTaskKind(it.id, TaskKind.Organizational) } }
             _effects.send(AssignTaskEffect.Done)
         }
     }

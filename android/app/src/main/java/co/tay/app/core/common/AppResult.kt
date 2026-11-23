@@ -25,7 +25,7 @@ data class ApiError(
 ) {
     /** True when retrying later may succeed (used by the offline outbox). Same rule as the web `ApiError.retryable`. */
     val retryable: Boolean
-        get() = !isSpeechQuotaExceeded && (
+        get() = !isSpeechQuotaExceeded && !isIncomeUnavailable && (
             kind == ErrorKind.Offline || kind == ErrorKind.Network || kind == ErrorKind.Server ||
                 kind == ErrorKind.RateLimited || kind == ErrorKind.ServiceUnavailable || status >= 500
             )
@@ -33,11 +33,16 @@ data class ApiError(
     /** 429 `SPEECH_QUOTA_EXCEEDED`: the monthly transcription cap. A [ErrorKind.RateLimited] that waiting will not fix. */
     val isSpeechQuotaExceeded: Boolean get() = code == ApiError.SPEECH_QUOTA_EXCEEDED
 
+    /** `/income*` answered 404 (older server) or 503 FEATURE_UNAVAILABLE (database not migrated): income can't be used here. */
+    val isIncomeUnavailable: Boolean get() = code == INCOME_UNAVAILABLE
+
     val isConnectivity: Boolean get() = kind == ErrorKind.Offline || kind == ErrorKind.Network
 
     fun fieldError(vararg names: String): String? = names.firstNotNullOfOrNull { fields[it] }
 
     companion object {
+        const val INCOME_UNAVAILABLE = "INCOME_UNAVAILABLE"
+        const val INCOME_UNAVAILABLE_MESSAGE = "Income isn't available on this server yet"
         const val SPEECH_QUOTA_EXCEEDED = "SPEECH_QUOTA_EXCEEDED"
         const val SPEECH_CONSENT_REQUIRED = "SPEECH_CONSENT_REQUIRED"
     }

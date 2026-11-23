@@ -341,16 +341,29 @@ export function StatCard({ label, value, icon, tone = 'brand', hint, onClick }: 
       {icon && <span className={cn('rounded-xl p-2.5', tones[tone])}>{icon}</span>}
       <span className="min-w-0">
         <span className="block text-xs font-medium tracking-wide text-subtle uppercase">{label}</span>
-        <span className="block text-2xl font-semibold text-fg tabular-nums">{value}</span>
+        <span className="block text-2xl font-semibold text-fg tabular-nums">{typeof value === 'number' ? value.toLocaleString('en-IN') : value}</span>
         {hint && <span className="block text-xs text-muted">{hint}</span>}
       </span>
     </Comp>
   )
 }
 
-export function Segmented<T extends string>({ value, onChange, options, label }: { value: T; onChange: (v: T) => void; options: { value: T; label: ReactNode; icon?: ReactNode }[]; label: string }) {
+export function Segmented<T extends string>({
+  value,
+  onChange,
+  options,
+  label,
+  fullWidthOnMobile,
+}: {
+  value: T
+  onChange: (v: T) => void
+  options: { value: T; label: ReactNode; icon?: ReactNode }[]
+  label: string
+  /** Stretch to the container on phones, each option sharing the width equally. */
+  fullWidthOnMobile?: boolean
+}) {
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex rounded-lg border border-border bg-surface-2 p-0.5">
+    <div role="radiogroup" aria-label={label} className={cn('rounded-lg border border-border bg-surface-2 p-0.5', fullWidthOnMobile ? 'flex w-full sm:inline-flex sm:w-auto' : 'inline-flex')}>
       {options.map((o) => (
         <button
           key={o.value}
@@ -358,7 +371,11 @@ export function Segmented<T extends string>({ value, onChange, options, label }:
           role="radio"
           aria-checked={value === o.value}
           onClick={() => onChange(o.value)}
-          className={cn('inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors', value === o.value ? 'bg-surface text-fg shadow-sm' : 'text-muted hover:text-fg')}
+          className={cn(
+            'inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
+            fullWidthOnMobile && 'flex-1 sm:flex-none',
+            value === o.value ? 'bg-surface text-fg shadow-sm' : 'text-muted hover:text-fg',
+          )}
         >
           {o.icon}
           {o.label}

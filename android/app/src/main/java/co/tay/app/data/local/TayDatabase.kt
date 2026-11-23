@@ -11,7 +11,7 @@ import androidx.room.RoomDatabase
  */
 @Database(
     entities = [TaskEntity::class, ExpenseEntity::class, OutboxEntity::class, DraftEntity::class, KvEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 abstract class TayDatabase : RoomDatabase() {

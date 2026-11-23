@@ -91,13 +91,18 @@ class TaskRepositoryImpl @Inject constructor(
         val remote = safeApiCall {
             api.list(
                 q = q.q, status = q.status.map { it.wire }.ifEmpty { null }, priority = q.priority.map { it.wire }.ifEmpty { null },
-                categoryId = q.categoryId.ifEmpty { null }, assigneeId = q.assigneeId.ifEmpty { null }, scope = q.scope,
+                categoryId = q.categoryId.ifEmpty { null }, assigneeId = q.assigneeId.ifEmpty { null }, scope = q.scope, kind = q.kind,
                 dueFrom = q.dueFrom, dueTo = q.dueTo, tag = q.tag, sort = q.sort, page = q.page, pageSize = q.pageSize,
             )
         }
         return when (remote) {
             is AppResult.Success -> {
-                val page = remote.value
+                // An older server ignores `kind`: apply the same rule to what it sent (a no-op for a server that knows it).
+                val kind = TaskKind.fromWire(q.kind)
+                val page = remote.value.let { p ->
+                    val kept = TaskKind.filter(p.items, kind, userId)
+                    if (kept.size == p.items.size) p else p.copy(items = kept, total = (p.total - (p.items.size - kept.size)).coerceAtLeast(kept.size))
+                }
                 val pendingIds = pendingLocal.mapTo(HashSet()) { it.id }
                 // Never replace a locally edited, not-yet-synced task with the (older) server copy.
                 dao.upsertAll(page.items.filter { it.id !in pendingIds }.map { it.toEntity(json) })
@@ -270,7 +275,10 @@ class TaskRepositoryImpl @Inject constructor(
 /** Client-side mirror of the server filters, used for the offline cache and the pending overlay (web `filterLocally`). */
 internal fun filterLocally(tasks: List<Task>, q: TaskQuery, userId: String?): List<Task> {
     var list = tasks
-    if (q.scope == "assigned" && userId != null) list = list.filter { userId in it.assigneeIds }
+    val kind = TaskKind.fromWire(q.kind)
+    // `kind` (organisation accounts) replaces the legacy scope, as on the server.
+    if (kind != null) list = TaskKind.filter(list, kind, userId)
+    else if (q.scope == "assigned" && userId != null) list = list.filter { userId in it.assigneeIds }
     else if (q.scope != "org" && userId != null) list = list.filter { userId in it.assigneeIds || it.createdBy == userId }
     if (q.status.isNotEmpty()) list = list.filter { it.status in q.status }
     if (q.priority.isNotEmpty()) list = list.filter { it.priority in q.priority }

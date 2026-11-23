@@ -23,6 +23,9 @@ const FU_STATUSES = ['pending', 'done', 'rescheduled'];
 /** Derived status in SQL (mirrors effectiveStatus); `?` = now. */
 const EFFECTIVE_STATUS_SQL = "(CASE WHEN t.status IN ('PENDING','IN_PROGRESS') AND t.due_at IS NOT NULL AND t.due_at < ? THEN 'OVERDUE' WHEN t.status = 'CANCELLED' THEN 'COMPLETED' ELSE t.status END)";
 const MINE_SQL = '(t.owner_user_id = UUID_TO_BIN(?) OR EXISTS (SELECT 1 FROM task_assignees ma WHERE ma.task_id = t.id AND ma.user_id = UUID_TO_BIN(?)))';
+/** "Individual" task: created by me and assigned to nobody but me (a personal to-do). Everything else I can see is "organizational". */
+const INDIVIDUAL_SQL = '(t.owner_user_id = UUID_TO_BIN(?) AND NOT EXISTS (SELECT 1 FROM task_assignees xa WHERE xa.task_id = t.id AND xa.user_id <> UUID_TO_BIN(?)))';
+const KINDS = ['individual', 'organizational'];
 const fieldError = (fields) => fail(422, 'VALIDATION_FAILED', 'Please fix the highlighted fields', { fields });
 
 export default async function taskRoutes(app, deps) {
@@ -51,7 +54,15 @@ export default async function taskRoutes(app, deps) {
     const where = [];
     const params = [];
     const scope = q.scope ?? 'mine';
-    if (scope === 'assigned') {
+    if (q.kind !== undefined && q.kind !== '' && !KINDS.includes(q.kind)) fieldError({ kind: 'Kind must be individual or organizational' });
+    if (q.kind === 'individual') {
+      // `kind` replaces `scope` (clients still send a legacy scope so older servers keep working). Visibility is applied by loadTasks.
+      where.push(INDIVIDUAL_SQL);
+      params.push(a.userId, a.userId);
+    } else if (q.kind === 'organizational') {
+      where.push(`NOT ${INDIVIDUAL_SQL}`);
+      params.push(a.userId, a.userId);
+    } else if (scope === 'assigned') {
       where.push('EXISTS (SELECT 1 FROM task_assignees sa WHERE sa.task_id = t.id AND sa.user_id = UUID_TO_BIN(?))');
       params.push(a.userId);
     } else if (scope === 'org') {
@@ -264,7 +275,11 @@ export default async function taskRoutes(app, deps) {
       if (changed.length) await logActivity(tx, { orgId, taskId: t.id, type: 'updated', actorId: me, requestId: req.id, message: `Updated ${changed.join(', ')}` });
 
       await bump(tx, t.id, sets, params);
-      await notify(tx, { orgId, userIds: t.assigneeIds.filter((x) => x !== me), actorId: me, title: 'Task updated', body: t.title, type: 'task_updated', link: `/app/tasks/${t.id}` });
+      // Only when something actually changed (a save that changes nothing must not ping everyone), and with the NEW title.
+      if (changed.length) {
+        const shownTitle = b.title !== undefined && typeof b.title === 'string' && b.title.trim() ? b.title.trim().slice(0, 500) : t.title;
+        await notify(tx, { orgId, userIds: t.assigneeIds.filter((x) => x !== me), actorId: me, title: 'Task updated', body: shownTitle, type: 'task_updated', link: `/app/tasks/${t.id}` });
+      }
     });
     if (reschedule) enqueueReminders(deps, result);
     return result;

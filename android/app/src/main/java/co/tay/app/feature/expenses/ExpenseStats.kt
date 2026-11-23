@@ -2,7 +2,9 @@ package co.tay.app.feature.expenses
 
 import co.tay.app.data.remote.dto.ExpenseByCategory
 import co.tay.app.data.remote.dto.ExpenseByDay
+import co.tay.app.data.remote.dto.ExpenseOtherCurrency
 import co.tay.app.data.remote.dto.ExpenseSummaryResponse
+import co.tay.app.domain.model.EntryType
 import co.tay.app.domain.model.Expense
 import co.tay.app.domain.model.ExpenseCategory
 import java.time.DayOfWeek
@@ -39,6 +41,27 @@ object ExpenseStats {
 
     fun sum(items: List<Expense>) = round2(items.sumOf { it.amount })
 
+    /** Entries in the workspace [currency]; amounts in other currencies must never be added to its totals. */
+    fun inCurrency(items: List<Expense>, currency: String): List<Expense> = items.filter { it.currency.equals(currency, ignoreCase = true) }
+
+    /** What is left out of the workspace-currency totals, one row per other currency (largest count first). */
+    fun otherCurrencies(items: List<Expense>, currency: String): List<ExpenseOtherCurrency> =
+        items.filter { !it.currency.equals(currency, ignoreCase = true) }.groupBy { it.currency.uppercase() }
+            .map { (cur, xs) -> ExpenseOtherCurrency(cur, sum(xs), xs.size) }.sortedWith(compareByDescending<ExpenseOtherCurrency> { it.count }.thenBy { it.currency })
+
+    /** Group header total: the workspace-currency sum, plus any other-currency entries shown separately ("₹300.00 + US$50.00"). */
+    fun dayTotalText(items: List<Expense>, currency: String, type: EntryType): String {
+        val own = inCurrency(items, currency)
+        val head = if (own.isEmpty() && items.isNotEmpty()) null else AccountsCopy.money(type, sum(own), currency)
+        val others = otherCurrencies(items, currency).map { AccountsCopy.money(type, it.total, it.currency) }
+        return (listOfNotNull(head) + others).joinToString(" + ")
+    }
+
+    /** "Not included: US$50.00 (1 entry)" when entries in other currencies were left out of the totals, else null. */
+    fun otherCurrencyNote(others: List<ExpenseOtherCurrency>): String? =
+        if (others.isEmpty()) null
+        else "Not included in totals: " + others.joinToString(" · ") { "${co.tay.app.core.utilities.Format.money(it.total, it.currency)} (${it.count} entr${if (it.count == 1) "y" else "ies"}, ${it.currency})" }
+
     /** The range for a preset; a missing custom bound falls back to the 30-day window like the web. */
     fun rangeFor(preset: DatePreset, customFrom: LocalDate?, customTo: LocalDate?, today: LocalDate = LocalDate.now()): DateRange = when (preset) {
         DatePreset.Week -> DateRange(today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)), today)
@@ -53,8 +76,9 @@ object ExpenseStats {
     fun overviewFrom(today: LocalDate = LocalDate.now()): LocalDate =
         minOf(today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)), today.withDayOfMonth(1))
 
-    fun cards(items: List<Expense>, today: LocalDate = LocalDate.now()): PeriodCards {
-        fun pick(from: LocalDate) = items.filter { it.spentOn >= from.toString() && it.spentOn <= today.toString() }.let { PeriodTotal(sum(it), it.size) }
+    fun cards(items: List<Expense>, today: LocalDate = LocalDate.now(), currency: String? = null): PeriodCards {
+        val own = if (currency == null) items else inCurrency(items, currency)
+        fun pick(from: LocalDate) = own.filter { it.spentOn >= from.toString() && it.spentOn <= today.toString() }.let { PeriodTotal(sum(it), it.size) }
         return PeriodCards(
             today = pick(today),
             week = pick(today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))),
@@ -63,7 +87,9 @@ object ExpenseStats {
     }
 
     /** Local fallback for `/expenses/summary` (offline, or when the summary call fails): same shape as the server. */
-    fun localSummary(items: List<Expense>, currency: String, team: Boolean): ExpenseSummaryResponse = ExpenseSummaryResponse(
+    fun localSummary(all: List<Expense>, currency: String, team: Boolean): ExpenseSummaryResponse {
+        val items = inCurrency(all, currency)
+        return ExpenseSummaryResponse(
         currency = currency,
         total = sum(items),
         count = items.size,
@@ -74,7 +100,9 @@ object ExpenseStats {
         byUser = if (team) items.groupBy { it.userId }.map { (id, xs) ->
             co.tay.app.data.remote.dto.ExpenseByUser(id, xs.firstOrNull()?.userName.orEmpty(), sum(xs), xs.size)
         }.sortedByDescending { it.total } else null,
+        otherCurrencies = otherCurrencies(all, currency),
     )
+    }
 
     /** One entry per calendar day in [range] (zero where nothing was spent); capped so a huge custom range stays cheap. */
     fun fillDays(byDay: List<ExpenseByDay>, range: DateRange, maxDays: Int = 370): List<ExpenseByDay> {
@@ -107,15 +135,19 @@ object ExpenseCsv {
         return if (s.any { it == '"' || it == ',' || it == '\n' || it == '\r' }) "\"" + s.replace("\"", "\"\"") + "\"" else s
     }
 
+    /** Same columns for both kinds; [Type] says "Expense" or "Income" per row (each view only contains one kind). */
     fun build(items: List<Expense>, team: Boolean): String {
-        val header = listOf("Date") + (if (team) listOf("Member") else emptyList()) +
+        val header = listOf("Type", "Date") + (if (team) listOf("Member") else emptyList()) +
             listOf("Category", "Description", "Merchant", "Payment", "Amount", "Currency", "Source", "Synced")
         val rows = items.map { e ->
-            listOf<Any?>(e.spentOn) + (if (team) listOf(e.userName.orEmpty()) else emptyList()) +
+            listOf<Any?>(typeLabel(e.type), e.spentOn) + (if (team) listOf(e.userName.orEmpty()) else emptyList()) +
                 listOf(e.category.fullLabel(), e.description, e.merchant, e.paymentMethod, e.amount, e.currency, e.source.label(), if (e.pendingSync) "No" else "Yes")
         }
         return "\uFEFF" + (listOf(header) + rows).joinToString("\r\n") { r -> r.joinToString(",") { esc(it) } }
     }
 
-    fun fileName(team: Boolean, range: DateRange) = "expenses-${if (team) "team-" else ""}${range.from}-to-${range.to}.csv"
+    fun typeLabel(type: EntryType) = if (type == EntryType.Income) "Income" else "Expense"
+
+    fun fileName(team: Boolean, range: DateRange, type: EntryType = EntryType.Expense) =
+        "${if (type == EntryType.Income) "income" else "expenses"}-${if (team) "team-" else ""}${range.from}-to-${range.to}.csv"
 }

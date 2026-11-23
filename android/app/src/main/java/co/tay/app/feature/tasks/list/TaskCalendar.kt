@@ -132,14 +132,16 @@ fun TaskCalendarPane(
 
 @Composable
 private fun CalendarTaskItem(t: Task, lookups: Lookups, user: User?, state: TasksUiState, onOpen: (String) -> Unit, onReschedule: (Task) -> Unit) {
-    Column(Modifier.fillMaxWidth()) {
-        TaskCard(t, { onOpen(t.id) }, category = lookups.category(t.categoryId), assignees = avatarPeople(t, lookups, user?.id, user?.name), compact = true)
-        if (t.status != TaskStatus.Completed) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton({ onReschedule(t) }, enabled = t.id !in state.busyIds) { Text(if (t.id in state.busyIds) "Updating…" else "Reschedule", style = MaterialTheme.typography.labelMedium) }
-            }
+    val busy = t.id in state.busyIds
+    val footer: (@Composable () -> Unit)? = if (t.status != TaskStatus.Completed) {
+        {
+            Row(
+                Modifier.heightIn(min = 32.dp).clip(AppShapes.chip).clickable(enabled = !busy, role = Role.Button) { onReschedule(t) }.padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) { Text(if (busy) "Updating…" else "Reschedule", style = MaterialTheme.typography.labelMedium, color = TayTheme.colors.muted) }
         }
-    }
+    } else null
+    TaskCard(t, { onOpen(t.id) }, Modifier.fillMaxWidth(), category = lookups.category(t.categoryId), assignees = avatarPeople(t, lookups, user?.id, user?.name), compact = true, footer = footer)
 }
 
 @Composable
@@ -181,4 +183,9 @@ private fun MonthGrid(month: YearMonth, byDay: Map<LocalDate, List<Task>>, selec
             }
         }
     }
+}
+
+/** "1 task" / "5 tasks": the shown count is the larger of the server total and what is already loaded, and the plural follows that same number. */
+object TasksCountText {
+    fun of(total: Int, loaded: Int): String = total.coerceAtLeast(loaded).let { "$it task${if (it == 1) "" else "s"}" }
 }

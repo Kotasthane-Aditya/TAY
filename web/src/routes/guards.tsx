@@ -72,3 +72,9 @@ export function HomeRedirect() {
   if (status === 'booting') return <PageLoader />
   return <Navigate to={status === 'authenticated' ? homePathFor(user) : '/login'} replace />
 }
+
+/** Old links (e.g. `/app/expenses`) keep working: redirect to the canonical path, keeping any query string / hash. */
+export function RedirectTo({ to }: { to: string }) {
+  const { search, hash } = useLocation()
+  return <Navigate to={`${to}${search}${hash}`} replace />
+}

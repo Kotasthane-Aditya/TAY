@@ -77,6 +77,7 @@ import co.tay.app.feature.admin.tasks.GridRows
 import co.tay.app.feature.admin.tasks.SectionCard
 import co.tay.app.feature.admin.tasks.fmtHours
 import co.tay.app.feature.admin.tasks.pct
+import co.tay.app.feature.admin.tasks.pctOrDash
 import co.tay.app.feature.admin.tasks.plural
 import com.composables.icons.lucide.Download
 import com.composables.icons.lucide.FileSpreadsheet
@@ -188,7 +189,7 @@ private fun Kpis(data: ReportResponse) {
     val tiles = listOf(
         Triple("Total tasks", s.total.toString(), Tone.Neutral), Triple("Completed", s.completed.toString(), Tone.Success),
         Triple("Completion rate", pct(s.completionRate), Tone.Info), Triple("Avg turnaround", fmtHours(s.avgTurnaroundHours), Tone.Neutral),
-        Triple("Overdue", s.overdue.toString(), Tone.Danger), Triple("On-time rate", pct(s.onTimeRate), if (s.onTimeRate >= 80) Tone.Success else Tone.Warning),
+        Triple("Overdue", s.overdue.toString(), Tone.Danger), Triple("On-time rate", pctOrDash(s.onTimeRate, s.completed), if (s.completed == 0) Tone.Neutral else if (s.onTimeRate >= 80) Tone.Success else Tone.Warning),
     )
     GridRows(tiles, adaptiveColumns(compact = 2, medium = 3, expanded = 6)) { (l, v, t) -> StatTile(l, v, tone = t) }
 }
@@ -200,7 +201,7 @@ private fun TurnaroundChart(data: ReportResponse) {
     SectionCard("Turnaround time", subtitle = "Average hours from creation to completion") {
         if (pts.none { it.avgHours > 0 }) EmptyState("No completed tasks in this range")
         else {
-            TrendChart(pts.map { it.period }, listOf(LineSeries("Avg hours", c.brand, pts.map { it.avgHours.toFloat() })), description = "Average turnaround per period in hours", valueFormatter = { fmtHours(it.toDouble()) })
+            TrendChart(pts.map { it.period }, listOf(LineSeries("Avg hours", c.brand, pts.map { it.avgHours.toDouble() })), description = "Average turnaround per period in hours", valueFormatter = { fmtHours(it.toDouble()) })
             val best = pts.filter { it.avgHours > 0 }.minByOrNull { it.avgHours }
             val worst = pts.filter { it.avgHours > 0 }.maxByOrNull { it.avgHours }
             if (best != null && worst != null) Text("Fastest: ${best.period} (${fmtHours(best.avgHours)}). Slowest: ${worst.period} (${fmtHours(worst.avgHours)}).", style = MaterialTheme.typography.bodySmall, color = c.subtle)
@@ -215,7 +216,7 @@ private fun TrendCard(data: ReportResponse) {
     SectionCard("Overdue trend", subtitle = "Created vs completed vs overdue by period") {
         TrendChart(
             t.map { it.period },
-            listOf(LineSeries("Created", c.info, t.map { it.created.toFloat() }), LineSeries("Completed", c.success, t.map { it.completed.toFloat() }), LineSeries("Overdue", c.danger, t.map { it.overdue.toFloat() })),
+            listOf(LineSeries("Created", c.info, t.map { it.created.toDouble() }), LineSeries("Completed", c.success, t.map { it.completed.toDouble() }), LineSeries("Overdue", c.danger, t.map { it.overdue.toDouble() })),
             description = "Created, completed and overdue tasks per period", filled = false,
         )
         ChartLegend(listOf("Created" to c.info, "Completed" to c.success, "Overdue" to c.danger))
@@ -231,11 +232,11 @@ private fun EmployeeSection(data: ReportResponse) {
         else Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             data.byEmployee.forEach { r ->
                 val completion = if (r.assigned > 0) Math.round(r.completed * 100.0 / r.assigned).toInt() else 0
-                Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = "${r.name}: ${r.assigned} assigned, ${r.completed} completed, ${r.overdue} overdue, completion $completion%, on-time ${pct(r.onTimeRate)}" }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = "${r.name}: ${r.assigned} assigned, ${r.completed} completed, ${r.overdue} overdue, completion $completion%, on-time ${pctOrDash(r.onTimeRate, r.completed)}" }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(r.name, style = MaterialTheme.typography.titleSmall, color = c.fg, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text("${r.assigned} assigned · ${r.completed} completed · ${r.overdue} overdue · avg ${fmtHours(r.avgTurnaroundHours)}", style = MaterialTheme.typography.bodySmall, color = if (r.overdue > 0) c.danger else c.muted)
                     RateBar("Completion", completion.toDouble(), c.brand)
-                    RateBar("On-time", r.onTimeRate, c.success)
+                    RateBar("On-time", r.onTimeRate, c.success, hasData = r.completed > 0)
                 }
             }
             ChartLegend(listOf("Completion %" to c.brand, "On-time %" to c.success))
@@ -244,14 +245,14 @@ private fun EmployeeSection(data: ReportResponse) {
 }
 
 @Composable
-private fun RateBar(label: String, value: Double, color: androidx.compose.ui.graphics.Color) {
+private fun RateBar(label: String, value: Double, color: androidx.compose.ui.graphics.Color, hasData: Boolean = true) {
     val c = TayTheme.colors
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(label, Modifier.weight(0.32f), style = MaterialTheme.typography.labelSmall, color = c.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Box(Modifier.weight(0.5f).height(8.dp).clip(CircleShape).background(c.surface2)) {
-            Box(Modifier.fillMaxWidth((value / 100.0).coerceIn(0.0, 1.0).toFloat()).fillMaxHeight().background(color))
+            Box(Modifier.fillMaxWidth(if (hasData) (value / 100.0).coerceIn(0.0, 1.0).toFloat() else 0f).fillMaxHeight().background(color))
         }
-        Text(pct(value), Modifier.weight(0.18f), style = MaterialTheme.typography.labelMedium, color = c.fg)
+        Text(if (hasData) pct(value) else "—", Modifier.weight(0.18f), style = MaterialTheme.typography.labelMedium, color = c.fg)
     }
 }
 
@@ -262,7 +263,10 @@ private fun CategorySection(data: ReportResponse, categories: List<Category>) {
     SectionCard("By category", subtitle = "Completion rate per category") {
         if (rows.isEmpty()) EmptyState("No categorised tasks")
         else {
-            SimpleBarChart(rows.map { (r, col) -> ChartPoint(if (r.name.length > 10) r.name.take(9) + "…" else r.name, r.completionRate.toFloat(), col) }, description = "Completion rate by category (percent)")
+            SimpleBarChart(
+                rows.map { (r, col) -> ChartPoint(r.name, r.completionRate.toDouble(), col) }, description = "Completion rate by category (percent)",
+                valueFormatter = { "${Math.round(it)}%" }, axisFormatter = { "${Math.round(it)}%" },
+            )
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 rows.forEach { (r, col) ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

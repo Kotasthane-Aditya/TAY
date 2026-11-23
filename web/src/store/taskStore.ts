@@ -6,6 +6,7 @@ import type * as C from '@/api/contracts'
 import { ApiError } from '@/api/http'
 import { taskApi } from '@/api/services'
 import { uid } from '@/lib/id'
+import { filterByKind } from '@/lib/taskKind'
 import { connectivity } from '@/offline/connectivity'
 import { localDb, type OutboxOp } from '@/offline/db'
 import { syncEngine } from '@/offline/syncEngine'
@@ -54,7 +55,8 @@ async function patchCache(task: Task, patch: Partial<Task>) {
 export function filterLocally(tasks: Task[], q: C.TaskQuery, userId?: string): Task[] {
   const prio: Record<Priority, number> = { high: 0, medium: 1, low: 2 }
   let list = tasks
-  if (q.scope === 'assigned' && userId) list = list.filter((t) => t.assigneeIds.includes(userId))
+  if (q.kind) list = filterByKind(list, q.kind, userId)
+  else if (q.scope === 'assigned' && userId) list = list.filter((t) => t.assigneeIds.includes(userId))
   else if (q.scope !== 'org' && userId) list = list.filter((t) => t.assigneeIds.includes(userId) || t.createdBy === userId)
   if (q.status?.length) list = list.filter((t) => q.status!.includes(t.status))
   if (q.priority?.length) list = list.filter((t) => q.priority!.includes(t.priority))
@@ -76,8 +78,11 @@ export async function fetchTasks(q: C.TaskQuery): Promise<{ items: Task[]; total
   const userId = useAuthStore.getState().user?.id
   const pendingLocal = await localDb.tasks.filter((t) => !!t.pendingSync).toArray()
   try {
-    const page = await taskApi.list({ pageSize: 500, ...q })
-    await localDb.tasks.bulkPut(page.items)
+    const raw = await taskApi.list({ pageSize: 500, ...q })
+    await localDb.tasks.bulkPut(raw.items)
+    // Defensive and idempotent: a server that predates `kind` ignores it, so apply the same rule here.
+    const kindItems = filterByKind(raw.items, q.kind, userId)
+    const page = kindItems.length === raw.items.length ? raw : { ...raw, items: kindItems, total: Math.max(0, raw.total - (raw.items.length - kindItems.length)) }
     // Keep unsynced local changes visible on top of server data.
     const overlay = new Map(filterLocally(pendingLocal, q, userId).map((t) => [t.id, t]))
     const items = page.items.map((t) => overlay.get(t.id) ?? t)

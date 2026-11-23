@@ -62,7 +62,7 @@ export function ChartLegend({ items }: { items: { label: string; color: string; 
         <li key={i.label} className="inline-flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded-sm" style={{ background: i.color }} aria-hidden />
           {i.label}
-          {i.value !== undefined && <span className="font-medium text-fg tabular-nums">{i.value}</span>}
+          {i.value !== undefined && <span className="font-medium text-fg tabular-nums">{typeof i.value === 'number' ? i.value.toLocaleString('en-IN') : i.value}</span>}
         </li>
       ))}
     </ul>

@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
-import { format, startOfMonth, subDays } from 'date-fns'
+import { useEffect, useState } from 'react'
+import { format, parseISO, startOfMonth, subDays } from 'date-fns'
 import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { AlertTriangle, CalendarClock, CheckCircle2, ChevronLeft, ChevronRight, Clock, FileDown, FileSpreadsheet, ListChecks, Play, Target, TrendingUp } from 'lucide-react'
 import type { Priority, TaskStatus } from '@/types/models'
@@ -10,6 +10,7 @@ import { Modal } from '@/components/ui/Modal'
 import { PriorityBadge, StatusBadge } from '@/components/tasks/TaskBits'
 import { useAsync } from '@/hooks/useAsync'
 import { cn, fmtDate, PRIORITY_LABEL, STATUS_LABEL } from '@/lib/format'
+import { fmtNum, onTimeText, periodTick, plural, reportCategoryRows, shortLabel, turnaroundPoints, UNCATEGORISED_COLOR, UNCATEGORISED_ID } from '@/lib/stats'
 import { useAuthStore, usePermission } from '@/store/authStore'
 import { useLookupStore } from '@/store/lookupStore'
 import { toast } from '@/store/uiStore'
@@ -66,20 +67,23 @@ export default function ReportsPage() {
     })
   }
 
-  const filterSummary = useMemo(() => {
-    const parts = [`${fmtDate(query.from)} - ${fmtDate(query.to)}`, `grouped by ${query.groupBy}`]
+  // The on-screen line says "Today"; exported files are opened later, so they carry absolute dates.
+  const describeFilters = (absolute: boolean) => {
+    const day = (d: string) => (absolute ? format(parseISO(d), 'd MMM yyyy') : fmtDate(d))
+    const parts = [`${day(query.from)} - ${day(query.to)}`, `grouped by ${query.groupBy}`]
     if (query.categoryId?.length) parts.push(`Categories: ${query.categoryId.map((id) => categories.find((c) => c.id === id)?.name ?? id).join(', ')}`)
     if (query.assigneeId?.length) parts.push(`Employees: ${query.assigneeId.map((id) => people.find((p) => p.id === id)?.name ?? id).join(', ')}`)
     if (query.priority?.length) parts.push(`Priority: ${query.priority.map((p) => PRIORITY_LABEL[p]).join(', ')}`)
     if (query.status?.length) parts.push(`Status: ${query.status.map((s) => STATUS_LABEL[s]).join(', ')}`)
     return parts.join(' · ')
-  }, [query, categories, people])
+  }
+  const filterSummary = describeFilters(false)
 
   async function exportPdf() {
     if (!data) return
     setExporting('pdf')
     try {
-      await buildPdf(data, { orgName: org?.name ?? 'Organisation', brand: org?.branding.primaryColor, filters: filterSummary })
+      await buildPdf(data, { orgName: org?.name ?? 'Organisation', brand: org?.branding.primaryColor, filters: describeFilters(true) })
     } catch (e) {
       toast({ kind: 'error', title: 'PDF export failed', body: errorMessage(e) })
     } finally {
@@ -91,7 +95,7 @@ export default function ReportsPage() {
     if (!data) return
     setExporting('xlsx')
     try {
-      await buildWorkbook(data, filterSummary, org?.name)
+      await buildWorkbook(data, describeFilters(true), org?.name)
     } catch (e) {
       toast({ kind: 'error', title: 'Excel export failed', body: errorMessage(e) })
     } finally {
@@ -197,8 +201,8 @@ export default function ReportsPage() {
           ) : (
             <>
               <div className="grid gap-4 lg:grid-cols-2">
-                <TurnaroundChart data={data} />
-                <TrendChart data={data} />
+                <TurnaroundChart data={data} groupBy={query.groupBy} />
+                <TrendChart data={data} groupBy={query.groupBy} />
               </div>
               <EmployeePerformance data={data} />
               <CategoryPerformance data={data} />
@@ -221,42 +225,46 @@ function Kpis({ s }: { s: ReportResponse['summary'] }) {
       <StatCard label="Completion rate" value={`${s.completionRate}%`} icon={<TrendingUp className="h-5 w-5" />} tone="info" />
       <StatCard label="Avg turnaround" value={fmtHours(s.avgTurnaroundHours)} icon={<Clock className="h-5 w-5" />} tone="neutral" />
       <StatCard label="Overdue" value={s.overdue} icon={<AlertTriangle className="h-5 w-5" />} tone="danger" />
-      <StatCard label="On-time rate" value={`${s.onTimeRate}%`} icon={<Target className="h-5 w-5" />} tone={s.onTimeRate >= 80 ? 'success' : 'warning'} />
+      <StatCard label="On-time rate" value={onTimeText(s.onTimeRate, s.completed)} hint={s.completed ? undefined : 'Nothing completed'} icon={<Target className="h-5 w-5" />} tone={s.completed ? (s.onTimeRate >= 80 ? 'success' : 'warning') : 'neutral'} />
     </div>
   )
 }
 
-function TurnaroundChart({ data }: { data: ReportResponse }) {
-  const pts = data.turnaround.filter((p) => p.avgHours > 0)
+const weekNote = (groupBy?: ReportQuery['groupBy']) => (groupBy === 'week' ? ' Weeks are labelled by the date they start.' : '')
+
+function TurnaroundChart({ data, groupBy }: { data: ReportResponse; groupBy?: ReportQuery['groupBy'] }) {
+  // The server answers 0 for a period without completed tasks: that is "no data", not "0 hours".
+  const points = turnaroundPoints(data.turnaround)
+  const pts = points.filter((p) => p.avgHours !== null) as { period: string; avgHours: number }[]
   const best = [...pts].sort((a, b) => a.avgHours - b.avgHours)[0]
   const worst = [...pts].sort((a, b) => b.avgHours - a.avgHours)[0]
   const summary = pts.length ? `Average turnaround per period. Fastest: ${best.period} (${fmtHours(best.avgHours)}). Slowest: ${worst.period} (${fmtHours(worst.avgHours)}).` : 'No completed tasks in this range.'
   return (
-    <ChartCard title="Turnaround time" subtitle="Average hours from creation to completion" summary={summary}>
+    <ChartCard title="Turnaround time" subtitle={`Average hours from creation to completion.${weekNote(groupBy)}`} summary={summary}>
       <ResponsiveContainer width="100%" height={240}>
-        <LineChart data={data.turnaround} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
+        <LineChart data={points} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
           <CartesianGrid vertical={false} stroke={gridStroke} />
-          <XAxis dataKey="period" tick={axisTick} tickLine={false} axisLine={{ stroke: gridStroke }} minTickGap={16} />
-          <YAxis tick={axisTick} tickLine={false} axisLine={false} unit="h" />
+          <XAxis dataKey="period" tick={axisTick} tickLine={false} axisLine={{ stroke: gridStroke }} minTickGap={8} tickFormatter={periodTick} />
+          <YAxis tick={axisTick} tickLine={false} axisLine={false} unit="h" allowDecimals={false} />
           <Tooltip contentStyle={tooltipStyle} labelStyle={tooltipLabelStyle} itemStyle={tooltipItemStyle} formatter={(v) => [fmtHours(Number(v)), 'Avg turnaround']} />
-          <Line type="monotone" dataKey="avgHours" name="Avg turnaround" stroke="var(--brand)" strokeWidth={2} dot={{ r: 3, fill: 'var(--brand)' }} activeDot={{ r: 5 }} />
+          <Line type="linear" dataKey="avgHours" name="Avg turnaround" stroke="var(--brand)" strokeWidth={2} dot={{ r: 3, fill: 'var(--brand)' }} activeDot={{ r: 5 }} connectNulls />
         </LineChart>
       </ResponsiveContainer>
     </ChartCard>
   )
 }
 
-function TrendChart({ data }: { data: ReportResponse }) {
+function TrendChart({ data, groupBy }: { data: ReportResponse; groupBy?: ReportQuery['groupBy'] }) {
   const tot = data.overdueTrend.reduce((a, p) => ({ created: a.created + p.created, completed: a.completed + p.completed, overdue: a.overdue + p.overdue }), { created: 0, completed: 0, overdue: 0 })
-  const summary = `Across ${data.overdueTrend.length} periods: ${tot.created} created, ${tot.completed} completed, ${tot.overdue} overdue.`
+  const summary = `Across ${plural(data.overdueTrend.length, 'period')}: ${tot.created} created, ${tot.completed} completed, ${tot.overdue} overdue.`
   return (
-    <ChartCard title="Overdue trend" subtitle="Created vs completed vs overdue by period" summary={summary}>
+    <ChartCard title="Overdue trend" subtitle={`Overdue = due in that period and still overdue or finished late.${weekNote(groupBy)}`} summary={summary}>
       <ResponsiveContainer width="100%" height={240}>
         <BarChart data={data.overdueTrend} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
           <CartesianGrid vertical={false} stroke={gridStroke} />
-          <XAxis dataKey="period" tick={axisTick} tickLine={false} axisLine={{ stroke: gridStroke }} minTickGap={16} />
-          <YAxis allowDecimals={false} tick={axisTick} tickLine={false} axisLine={false} />
-          <Tooltip contentStyle={tooltipStyle} labelStyle={tooltipLabelStyle} itemStyle={tooltipItemStyle} cursor={cursorFill} />
+          <XAxis dataKey="period" tick={axisTick} tickLine={false} axisLine={{ stroke: gridStroke }} minTickGap={8} tickFormatter={periodTick} />
+          <YAxis allowDecimals={false} tick={axisTick} tickLine={false} axisLine={false} tickFormatter={fmtNum} />
+          <Tooltip contentStyle={tooltipStyle} labelStyle={tooltipLabelStyle} itemStyle={tooltipItemStyle} cursor={cursorFill} formatter={(v) => (typeof v === 'number' ? fmtNum(v) : String(v))} />
           <Bar dataKey="created" name="Created" fill="var(--info)" radius={[3, 3, 0, 0]} />
           <Bar dataKey="completed" name="Completed" fill="var(--success)" radius={[3, 3, 0, 0]} />
           <Bar dataKey="overdue" name="Overdue" fill="var(--danger)" radius={[3, 3, 0, 0]} />
@@ -268,9 +276,10 @@ function TrendChart({ data }: { data: ReportResponse }) {
 }
 
 function EmployeePerformance({ data }: { data: ReportResponse }) {
-  const rows = data.byEmployee.map((r) => ({ ...r, completionRate: r.assigned ? Math.round((r.completed / r.assigned) * 100) : 0 }))
+  // On-time rate only exists for people who completed something (the server says 0 % otherwise): chart it as no bar, table as a dash.
+  const rows = data.byEmployee.map((r) => ({ ...r, completionRate: r.assigned ? Math.round((r.completed / r.assigned) * 100) : 0, onTimeChart: r.completed ? r.onTimeRate : null }))
   const top = [...rows].sort((a, b) => b.completionRate - a.completionRate)[0]
-  const summary = rows.length ? `${rows.length} employees. Highest completion rate: ${top.name} at ${top.completionRate}% (on-time ${top.onTimeRate}%).` : 'No assigned tasks.'
+  const summary = rows.length ? `${rows.length} employees. Highest completion rate: ${top.name} at ${top.completionRate}% (on-time ${onTimeText(top.onTimeRate, top.completed)}).` : 'No assigned tasks.'
   return (
     <div className="grid gap-4 xl:grid-cols-5">
       <ChartCard title="Employee performance" subtitle="Completion and on-time rate" summary={summary} className="xl:col-span-2">
@@ -278,10 +287,10 @@ function EmployeePerformance({ data }: { data: ReportResponse }) {
           <BarChart data={rows} layout="vertical" margin={{ top: 0, right: 12, left: 0, bottom: 0 }}>
             <CartesianGrid horizontal={false} stroke={gridStroke} />
             <XAxis type="number" domain={[0, 100]} unit="%" tick={axisTick} tickLine={false} axisLine={false} />
-            <YAxis type="category" dataKey="name" width={100} tick={axisTick} tickLine={false} axisLine={false} />
-            <Tooltip contentStyle={tooltipStyle} labelStyle={tooltipLabelStyle} itemStyle={tooltipItemStyle} cursor={cursorFill} formatter={(v, n) => [`${v}%`, n]} />
+            <YAxis type="category" dataKey="name" width={104} tick={axisTick} tickLine={false} axisLine={false} interval={0} tickFormatter={(v: string) => shortLabel(v, 16)} />
+            <Tooltip contentStyle={tooltipStyle} labelStyle={tooltipLabelStyle} itemStyle={tooltipItemStyle} cursor={cursorFill} formatter={(v, n) => [typeof v === 'number' ? `${v}%` : '—', n]} />
             <Bar dataKey="completionRate" name="Completion" fill="var(--brand)" radius={[0, 3, 3, 0]} barSize={12} />
-            <Bar dataKey="onTimeRate" name="On-time" fill="var(--success)" radius={[0, 3, 3, 0]} barSize={12} />
+            <Bar dataKey="onTimeChart" name="On-time" fill="var(--success)" radius={[0, 3, 3, 0]} barSize={12} />
           </BarChart>
         </ResponsiveContainer>
         <Legend items={[{ label: 'Completion %', color: 'var(--brand)' }, { label: 'On-time %', color: 'var(--success)' }]} />
@@ -305,11 +314,11 @@ function EmployeePerformance({ data }: { data: ReportResponse }) {
               {rows.map((r) => (
                 <tr key={r.userId} className="border-b border-border last:border-0">
                   <td className="px-4 py-2.5 font-medium text-fg">{r.name}</td>
-                  <td className="px-3 py-2.5 text-right tabular-nums">{r.assigned}</td>
-                  <td className="px-3 py-2.5 text-right tabular-nums">{r.completed}</td>
-                  <td className={cn('px-3 py-2.5 text-right tabular-nums', r.overdue ? 'text-danger' : 'text-muted')}>{r.overdue}</td>
+                  <td className="px-3 py-2.5 text-right tabular-nums">{fmtNum(r.assigned)}</td>
+                  <td className="px-3 py-2.5 text-right tabular-nums">{fmtNum(r.completed)}</td>
+                  <td className={cn('px-3 py-2.5 text-right tabular-nums', r.overdue ? 'text-danger' : 'text-muted')}>{fmtNum(r.overdue)}</td>
                   <td className="px-3 py-2.5 text-right tabular-nums">{r.completionRate}%</td>
-                  <td className="px-3 py-2.5 text-right tabular-nums">{r.onTimeRate}%</td>
+                  <td className="px-3 py-2.5 text-right tabular-nums">{onTimeText(r.onTimeRate, r.completed)}</td>
                   <td className="px-4 py-2.5 text-right text-muted tabular-nums">{fmtHours(r.avgTurnaroundHours)}</td>
                 </tr>
               ))}
@@ -323,18 +332,19 @@ function EmployeePerformance({ data }: { data: ReportResponse }) {
 
 function CategoryPerformance({ data }: { data: ReportResponse }) {
   const cats = useLookupStore((s) => s.categories)
-  const rows = data.byCategory.map((r) => ({ ...r, color: cats.find((c) => c.id === r.categoryId)?.color ?? 'var(--brand)' }))
+  // Tasks without a category are not in `byCategory`: the remainder of the summary is shown as "Uncategorised".
+  const rows = reportCategoryRows(data.summary, data.byCategory).map((r) => ({ ...r, color: cats.find((c) => c.id === r.categoryId)?.color ?? (r.categoryId === UNCATEGORISED_ID ? UNCATEGORISED_COLOR : 'var(--brand)') }))
   const summary = rows.length ? `Completion rate by category: ${rows.map((r) => `${r.name} ${r.completionRate}% (${r.completed}/${r.assigned})`).join('; ')}.` : 'No categorised tasks.'
   return (
     <div className="grid gap-4 xl:grid-cols-5">
       <ChartCard title="Category performance" subtitle="Completion rate per category" summary={summary} className="xl:col-span-2">
-        <ResponsiveContainer width="100%" height={240}>
-          <BarChart data={rows} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
-            <CartesianGrid vertical={false} stroke={gridStroke} />
-            <XAxis dataKey="name" tick={axisTick} tickLine={false} axisLine={{ stroke: gridStroke }} interval={0} tickFormatter={(v: string) => (v.length > 10 ? v.slice(0, 9) + '…' : v)} />
-            <YAxis domain={[0, 100]} unit="%" tick={axisTick} tickLine={false} axisLine={false} />
+        <ResponsiveContainer width="100%" height={Math.max(200, rows.length * 38 + 40)}>
+          <BarChart data={rows} layout="vertical" margin={{ top: 4, right: 16, left: 0, bottom: 0 }}>
+            <CartesianGrid horizontal={false} stroke={gridStroke} />
+            <XAxis type="number" domain={[0, 100]} unit="%" tick={axisTick} tickLine={false} axisLine={false} />
+            <YAxis type="category" dataKey="name" width={104} tick={axisTick} tickLine={false} axisLine={false} interval={0} tickFormatter={(v: string) => shortLabel(v, 16)} />
             <Tooltip contentStyle={tooltipStyle} labelStyle={tooltipLabelStyle} itemStyle={tooltipItemStyle} cursor={cursorFill} formatter={(v) => [`${v}%`, 'Completion rate']} />
-            <Bar dataKey="completionRate" name="Completion rate" radius={[4, 4, 0, 0]} barSize={32}>
+            <Bar dataKey="completionRate" name="Completion rate" radius={[0, 4, 4, 0]} barSize={18}>
               {rows.map((r) => (
                 <Cell key={r.categoryId} fill={r.color} />
               ))}
@@ -364,9 +374,9 @@ function CategoryPerformance({ data }: { data: ReportResponse }) {
                       {r.name}
                     </span>
                   </td>
-                  <td className="px-3 py-2.5 text-right tabular-nums">{r.assigned}</td>
-                  <td className="px-3 py-2.5 text-right tabular-nums">{r.completed}</td>
-                  <td className={cn('px-3 py-2.5 text-right tabular-nums', r.overdue ? 'text-danger' : 'text-muted')}>{r.overdue}</td>
+                  <td className="px-3 py-2.5 text-right tabular-nums">{fmtNum(r.assigned)}</td>
+                  <td className="px-3 py-2.5 text-right tabular-nums">{fmtNum(r.completed)}</td>
+                  <td className={cn('px-3 py-2.5 text-right tabular-nums', r.overdue ? 'text-danger' : 'text-muted')}>{fmtNum(r.overdue)}</td>
                   <td className="px-4 py-2.5 text-right tabular-nums">{r.completionRate}%</td>
                 </tr>
               ))}
@@ -385,7 +395,7 @@ function RowsTable({ rows }: { rows: ReportResponse['rows'] }) {
   const slice = rows.slice((page - 1) * PAGE, page * PAGE)
   return (
     <Card>
-      <CardHeader title="Task details" subtitle={`${rows.length} task${rows.length === 1 ? '' : 's'}`} />
+      <CardHeader title="Task details" subtitle={plural(rows.length, 'task')} />
       <div className="overflow-x-auto">
         <table className="w-full min-w-[860px] text-sm">
           <thead className="bg-surface-2 text-left text-xs text-subtle uppercase">
@@ -567,13 +577,13 @@ async function buildPdf(data: ReportResponse, opts: { orgName: string; brand?: s
   let y = table(
     'Summary',
     ['Total tasks', 'Completed', 'Completion rate', 'Avg turnaround', 'Overdue', 'On-time rate'],
-    [[s.total, s.completed, `${s.completionRate}%`, fmtHours(s.avgTurnaroundHours), s.overdue, `${s.onTimeRate}%`]],
+    [[s.total, s.completed, `${s.completionRate}%`, fmtHours(s.avgTurnaroundHours), s.overdue, onTimeText(s.onTimeRate, s.completed)]],
     124,
   )
   y = table(
     'By employee',
     ['Employee', 'Assigned', 'Completed', 'Overdue', 'On-time', 'Avg turnaround'],
-    data.byEmployee.map((r) => [r.name, r.assigned, r.completed, r.overdue, `${r.onTimeRate}%`, fmtHours(r.avgTurnaroundHours)]),
+    data.byEmployee.map((r) => [r.name, r.assigned, r.completed, r.overdue, onTimeText(r.onTimeRate, r.completed), fmtHours(r.avgTurnaroundHours)]),
     y,
   )
   if (y > 480) {
@@ -583,7 +593,7 @@ async function buildPdf(data: ReportResponse, opts: { orgName: string; brand?: s
   y = table(
     'By category',
     ['Category', 'Assigned', 'Completed', 'Overdue', 'Completion rate'],
-    data.byCategory.map((r) => [r.name, r.assigned, r.completed, r.overdue, `${r.completionRate}%`]),
+    reportCategoryRows(s, data.byCategory).map((r) => [r.name, r.assigned, r.completed, r.overdue, `${r.completionRate}%`]),
     y,
   )
   doc.addPage()
@@ -622,7 +632,7 @@ async function buildWorkbook(data: ReportResponse, filters: string, orgName?: st
         ['Completion rate (%)', s.completionRate],
         ['Avg turnaround (hours)', s.avgTurnaroundHours],
         ['Overdue', s.overdue],
-        ['On-time rate (%)', s.onTimeRate],
+        ['On-time rate (%)', s.completed ? s.onTimeRate : ''],
       ],
     },
     {
@@ -640,11 +650,11 @@ async function buildWorkbook(data: ReportResponse, filters: string, orgName?: st
     },
     {
       name: 'By employee',
-      rows: data.byEmployee.map((r) => ({ Employee: r.name, Assigned: r.assigned, Completed: r.completed, Overdue: r.overdue, 'On-time rate (%)': r.onTimeRate, 'Avg turnaround (hours)': r.avgTurnaroundHours })),
+      rows: data.byEmployee.map((r) => ({ Employee: r.name, Assigned: r.assigned, Completed: r.completed, Overdue: r.overdue, 'On-time rate (%)': r.completed ? r.onTimeRate : '', 'Avg turnaround (hours)': r.completed ? r.avgTurnaroundHours : '' })),
     },
     {
       name: 'By category',
-      rows: data.byCategory.map((r) => ({ Category: r.name, Assigned: r.assigned, Completed: r.completed, Overdue: r.overdue, 'Completion rate (%)': r.completionRate })),
+      rows: reportCategoryRows(s, data.byCategory).map((r) => ({ Category: r.name, Assigned: r.assigned, Completed: r.completed, Overdue: r.overdue, 'Completion rate (%)': r.completionRate })),
     },
     {
       name: 'Trend',

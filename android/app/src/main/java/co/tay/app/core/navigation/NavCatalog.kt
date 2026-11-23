@@ -31,7 +31,7 @@ object NavCatalog {
             NavEntry(Tasks, "Tasks", Lucide.ListChecks),
             NavEntry(Capture, "Voice assistant", Lucide.Mic),
             NavEntry(FollowUps, "Follow-ups", Lucide.CalendarClock),
-            NavEntry(Expenses, "Expenses", Lucide.Wallet),
+            NavEntry(Expenses, "Accounts", Lucide.Wallet),
             NavEntry(MyExtensions, "My extension requests", Lucide.Hourglass, accountTypes = listOf(AccountType.Business), roles = listOf(SystemRole.Employee, SystemRole.Manager)),
             NavEntry(Insights, "Productivity", Lucide.TrendingUp),
             NavEntry(Notifications, "Notifications", Lucide.Bell, badge = BadgeKey.Notifications),

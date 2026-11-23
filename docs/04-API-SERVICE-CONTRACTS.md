@@ -271,6 +271,7 @@ Auth required. **Response** `{ "ok": true }`. **Server notes.** Revoke the acces
 | `categoryId` | `string[]` | |
 | `assigneeId` | `string[]` | any-of |
 | `scope` | `mine` (default) \| `assigned` \| `org` | `mine` = created by **or** assigned to me; `assigned` = assigned to me; `org` = all visible (403 without `task.view_all`) |
+| `kind` | `individual` \| `organizational` | Optional, **replaces `scope` when present** (clients still send a legacy `scope` too so older servers keep working: `individual` → `mine`; `organizational` → `org` with `task.view_all`, otherwise `mine`, never `assigned`, because `assigned` hides the tasks a person created for others; clients then narrow the superset with the same rule). `individual` = created by me and assigned to nobody but me (a personal to-do). `organizational` = every other task I can see: tasks others assigned to me or I delegated, and the whole organisation for callers with `task.view_all`. Unknown value → 422 `fields.kind`. Individual accounts have no organisation and do not use it |
 | `dueFrom`, `dueTo` | ISO | inclusive, compared to `dueAt` |
 | `tag` | string | exact tag |
 | `sort` | `dueAt` (default; no-due last) \| `-dueAt` \| `priority` (high first) \| `-updatedAt` \| `createdAt` | |
@@ -934,6 +935,24 @@ Same query parameters as `GET /expenses`. **Response** `ExpenseSummaryResponse`
 
 ---
 
+## 10c. Income (Accounts)
+
+The expenses rough book is the **Accounts** page: it also records money received. Income mirrors §10b exactly, on its own URL prefix, and shares the table (`expenses.entry_type`, migration `007_accounts_income.sql`).
+
+| Expenses (§10b, unchanged) | Income |
+|---|---|
+| `GET /expenses`, `GET /expenses/summary` | `GET /income`, `GET /income/summary` |
+| `POST /expenses` | `POST /income` |
+| `PATCH /expenses/:id`, `DELETE /expenses/:id` | `PATCH /income/:id`, `DELETE /income/:id` |
+
+* Same query (`from`, `to`, `category`, `scope=mine|team`, `userId`, `q`), same request/response shapes, same owner-only edit/delete, same `scope=team` rule (business account + `expense.view_all`; the permission covers team income too).
+* Every `Expense` object (both prefixes) now has `"type": "expense" | "income"`. `/expenses` only ever returns and touches expenses, `/income` only income: an income id is a 404 under `/expenses` and vice versa.
+* **Income categories** (`category`): `salary | business | freelance | investment | refund | gift | other`. Expense categories are unchanged and are rejected for income (422 `fields.category` "Pick a category") and vice versa. Wording: "Describe the income".
+* `clientId` idempotency is per prefix. Voice/quick-add (`/ai/...`) still only produces **expenses**.
+* **Not migrated yet**: when `expenses.entry_type` does not exist, every `/income*` route answers **503 `FEATURE_UNAVAILABLE`** ("Income tracking is not available on this server yet") and `/expenses*` keeps working unchanged. An older server without these routes answers 404. Clients treat 404/503 on `/income` as "income not available" and must never fall back to `/expenses`.
+
+---
+
 ## 11. Dashboards (TM-054 / TM-055 / TM-056)
 
 ### `GET /dashboard/personal`
@@ -1001,7 +1020,7 @@ GET /reports?from=2026-09-07&to=2026-10-07&categoryId=cat_fin&categoryId=cat_ops
 |---|---|
 | `from`, `to` | Dates or ISO strings. Defaults: the last 30 days. Expanded to start and end of day |
 | `categoryId[]`, `assigneeId[]`, `priority[]`, `status[]` | any-of filters |
-| `groupBy` | `day` (`dd MMM`) \| `week` (default, `Wk dd MMM`, week start) \| `month` (`MMM yyyy`) |
+| `groupBy` | `day` (`dd MMM`) \| `week` (default, `Wk dd MMM`, labelled by the week's **Monday**; weeks run Monday–Sunday) \| `month` (`MMM yyyy`). For ranges of about a year or more (≥ 330 days) day and week labels also carry the year (`dd MMM yyyy`) so two years never merge |
 
 **Response** `ReportResponse`
 ```json

@@ -5,7 +5,8 @@
 // - Temp ids (local_*) are rewritten to server ids for any later ops on the same task.
 // - 409 VERSION_CONFLICT parks the op as `conflict` with the server copy for the user to resolve.
 import { ApiError } from '@/api/http'
-import { aiApi, expenseApi, extensionApi, taskApi } from '@/api/services'
+import { aiApi, expenseApi, extensionApi, incomeApi, taskApi } from '@/api/services'
+import { INCOME_UNAVAILABLE_MESSAGE, isIncomeUnavailable } from '@/lib/accounts'
 import type { Task } from '@/types/models'
 import { uid } from '@/lib/id'
 import { connectivity } from './connectivity'
@@ -185,6 +186,20 @@ async function execute(item: OutboxItem) {
       const expense = await expenseApi.create({ ...op.body, taskId: op.body.taskId ? await resolveId(op.body.taskId) : undefined })
       await localDb.expenses.delete(`local_${op.body.clientId}`)
       await localDb.expenses.put(expense)
+      return
+    }
+    case 'income.create': {
+      let income
+      try {
+        income = await incomeApi.create(op.body)
+      } catch (e) {
+        // Older server / unmigrated database: park the entry as failed (retried on later syncs) instead of
+        // blocking the whole queue behind a retryable 503. Never falls back to /expenses.
+        if (isIncomeUnavailable(e)) throw new ApiError(404, 'NOT_FOUND', INCOME_UNAVAILABLE_MESSAGE)
+        throw e
+      }
+      await localDb.expenses.delete(`local_${op.body.clientId}`)
+      await localDb.expenses.put(income)
       return
     }
     case 'extension.create': {

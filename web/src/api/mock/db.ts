@@ -7,6 +7,7 @@ import type {
   Designation,
   Expense,
   ExpenseCategory,
+  IncomeCategory,
   ExtensionRequest,
   NotificationRule,
   OrgInvite,
@@ -59,8 +60,9 @@ export interface MockDB {
   notifications: AppNotification[]
   rules: NotificationRule[]
   tickets: SupportTicket[]
+  /** Accounts entries: expenses AND income (`type`; missing = expense), like the real `expenses` table. */
   expenses: Expense[]
-  /** idempotency: expense clientId -> expenseId */
+  /** idempotency: clientId -> entry id. Expense keys are `user:clientId`, income keys `income:user:clientId` (per prefix). */
   expenseClientIds: Record<string, string>
   sessions: Record<string, string> // token -> userId
   otps: Record<string, { code: string; userId: string; purpose: 'register' | 'reset'; expiresAt: string }>
@@ -68,8 +70,8 @@ export interface MockDB {
   clientIds: Record<string, string> // idempotency: clientId -> taskId
 }
 
-const KEY = 'tm_mock_db_v5'
-const DB_VERSION = 5
+const KEY = 'tm_mock_db_v6'
+const DB_VERSION = 6
 /** Shared password for every seeded demo account (mock backend only). */
 export const DEMO_PASSWORD = 'Demo@1234'
 
@@ -410,7 +412,36 @@ function seed(): MockDB {
   const expenses: Expense[] = expSpecs.map(([userId, daysAgo, amount, category, description, source, merchant, paymentMethod], i) => {
     const u = users.find((x) => x.id === userId)!
     const createdAt = iso(setHours(startOfDay(subDays(now, daysAgo)), 9 + (i % 9)))
-    return { id: `exp_${i + 1}`, orgId: u.orgId, userId, amount, currency: 'INR', category, description, spentOn: ymd(daysAgo), merchant, paymentMethod, source, createdAt, ...(i === 4 ? { taskId: 't_9' } : {}) }
+    return { id: `exp_${i + 1}`, type: 'expense', orgId: u.orgId, userId, amount, currency: 'INR', category, description, spentOn: ymd(daysAgo), merchant, paymentMethod, source, createdAt, ...(i === 4 ? { taskId: 't_9' } : {}) }
+  })
+
+  // Income: [user, daysAgo, amount, category, description, source, from?, receivedVia?]
+  type IncSpec = [userId: string, daysAgo: number, amount: number, category: IncomeCategory, description: string, source: Expense['source'], from?: string, receivedVia?: string]
+  const incSpecs: IncSpec[] = [
+    ['u_emp1', 0, 1500, 'refund', 'Travel claim refund', 'form', 'Acme Finance', 'Bank transfer'],
+    ['u_emp1', 2, 3200, 'freelance', 'Logo design for a friend', 'text', 'Neha S.', 'UPI'],
+    ['u_emp1', 5, 800, 'gift', 'Birthday gift money', 'form', undefined, 'Cash'],
+    ['u_emp1', 11, 62000, 'salary', 'Salary for last month', 'form', 'Acme Corp', 'Bank transfer'],
+    ['u_emp1', 24, 1250, 'investment', 'Mutual fund dividend', 'text', 'HDFC AMC', 'Bank transfer'],
+    ['u_mgr', 0, 15000, 'business', 'Consulting retainer', 'voice', 'Globex India', 'Bank transfer'],
+    ['u_mgr', 4, 88000, 'salary', 'Salary for last month', 'form', 'Acme Corp', 'Bank transfer'],
+    ['u_mgr', 13, 4200, 'investment', 'Fixed deposit interest', 'text', 'SBI', 'Bank transfer'],
+    ['u_emp2', 1, 2100, 'refund', 'Online order refund', 'text', 'Flipkart', 'UPI'],
+    ['u_emp2', 6, 54000, 'salary', 'Salary for last month', 'form', 'Acme Corp', 'Bank transfer'],
+    ['u_emp2', 18, 3500, 'freelance', 'Weekend data-entry gig', 'form', undefined, 'UPI'],
+    ['u_admin', 0, 25000, 'business', 'Client payment — Initech project', 'form', 'Initech', 'Bank transfer'],
+    ['u_admin', 3, 120000, 'salary', 'Director’s drawing', 'form', 'Acme Corp', 'Bank transfer'],
+    ['u_admin', 15, 7800, 'investment', 'Dividend income', 'text', 'Zerodha', 'Bank transfer'],
+    ['u_ind', 0, 4500, 'freelance', 'Website fix for a client', 'voice', 'Ravi Traders', 'UPI'],
+    ['u_ind', 1, 700, 'refund', 'Cab fare refund', 'text', 'Uber', 'UPI'],
+    ['u_ind', 3, 45000, 'salary', 'Monthly salary', 'form', 'Bright Labs', 'Bank transfer'],
+    ['u_ind', 9, 2000, 'gift', 'Diwali gift from family', 'form', undefined, 'UPI'],
+    ['u_ind', 20, 12500, 'business', 'Tutoring income', 'text', undefined, 'Cash'],
+  ]
+  const income: Expense[] = incSpecs.map(([userId, daysAgo, amount, category, description, source, merchant, paymentMethod], i) => {
+    const u = users.find((x) => x.id === userId)!
+    const createdAt = iso(setHours(startOfDay(subDays(now, daysAgo)), 10 + (i % 8)))
+    return { id: `inc_${i + 1}`, type: 'income', orgId: u.orgId, userId, amount, currency: 'INR', category, description, spentOn: ymd(daysAgo), merchant, paymentMethod, source, createdAt }
   })
 
   return {
@@ -430,7 +461,7 @@ function seed(): MockDB {
     notifications,
     rules,
     tickets: [],
-    expenses,
+    expenses: [...expenses, ...income],
     expenseClientIds: {},
     sessions: {},
     otps: {},

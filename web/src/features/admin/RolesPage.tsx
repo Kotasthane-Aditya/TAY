@@ -46,7 +46,7 @@ const GROUPS: { title: string; perms: { key: Permission; label: string; descript
     perms: [
       { key: 'report.view', label: 'View reports', description: 'Open reports and analytics.' },
       { key: 'report.export', label: 'Export reports', description: 'Download reports as PDF or Excel and schedule them.' },
-      { key: 'expense.view_all', label: 'View team expenses', description: 'See every member’s expense entries and totals (read-only).' },
+      { key: 'expense.view_all', label: 'View team accounts', description: 'See every member’s expenses and income, and their totals (read-only).' },
     ],
   },
 ]

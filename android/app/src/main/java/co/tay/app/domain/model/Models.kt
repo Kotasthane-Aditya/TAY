@@ -366,13 +366,42 @@ data class AppNotification(
     val link: String? = null,
 )
 
+/** What an Accounts entry is. Expenses and income share the model, the cache and the screen but never mix in a list. */
+@Serializable
+enum class EntryType(val wire: String) {
+    @SerialName("expense") Expense("expense"),
+    @SerialName("income") Income("income");
+
+    companion object {
+        /** Unknown / missing values are expenses: old servers and old cached rows only ever knew expenses. */
+        fun fromWire(value: String?): EntryType = entries.firstOrNull { it.wire == value } ?: Expense
+    }
+}
+
+/**
+ * One enum for both kinds of entry (the wire names are what the API uses). Expense categories are the first nine;
+ * `salary..gift` are income-only; [Other] belongs to both. Always go through [forType] when offering a choice, so an
+ * expense picker never shows income categories and vice versa.
+ */
 @Serializable
 enum class ExpenseCategory(val label: String) {
     @SerialName("travel") Travel("Travel"), @SerialName("food") Food("Food"), @SerialName("fuel") Fuel("Fuel"),
     @SerialName("office") Office("Office"), @SerialName("utilities") Utilities("Utilities"), @SerialName("client") Client("Client"),
-    @SerialName("medical") Medical("Medical"), @SerialName("shopping") Shopping("Shopping"), @SerialName("other") Other("Other");
+    @SerialName("medical") Medical("Medical"), @SerialName("shopping") Shopping("Shopping"), @SerialName("other") Other("Other"),
+    @SerialName("salary") Salary("Salary"), @SerialName("business") Business("Business"), @SerialName("freelance") Freelance("Freelance"),
+    @SerialName("investment") Investment("Investment"), @SerialName("refund") Refund("Refund"), @SerialName("gift") Gift("Gift");
 
     val wire: String get() = name.lowercase()
+
+    fun isValidFor(type: EntryType): Boolean = this in forType(type)
+
+    companion object {
+        private val EXPENSE = listOf(Travel, Food, Fuel, Office, Utilities, Client, Medical, Shopping, Other)
+        private val INCOME = listOf(Salary, Business, Freelance, Investment, Refund, Gift, Other)
+
+        /** The categories offered for [type], in display order. */
+        fun forType(type: EntryType): List<ExpenseCategory> = if (type == EntryType.Income) INCOME else EXPENSE
+    }
 }
 
 @Serializable enum class ExpenseSource { @SerialName("text") Text, @SerialName("voice") Voice, @SerialName("form") Form }
@@ -380,6 +409,8 @@ enum class ExpenseCategory(val label: String) {
 @Serializable
 data class Expense(
     val id: String,
+    /** Missing on servers that predate income: those entries are expenses. */
+    val type: EntryType = EntryType.Expense,
     val orgId: String? = null,
     val userId: String = "",
     val userName: String? = null,

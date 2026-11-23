@@ -6,7 +6,8 @@ import { Badge, ConfidencePill, Input, Select } from '@/components/ui/primitives
 import { cn } from '@/lib/format'
 import { currencySymbol, todayYmd } from '@/lib/money'
 import type { ExpenseCategory } from '@/types/models'
-import { CategoryIcon, EXPENSE_CATEGORY_OPTIONS } from './expenseMeta'
+import { CategoryIcon } from './CategoryIcon'
+import { EXPENSE_CATEGORY_OPTIONS } from './categoryMeta'
 
 interface Props {
   draft: ExpenseDraft

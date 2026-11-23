@@ -43,6 +43,7 @@ interface TaskApi {
         @Query("categoryId") categoryId: List<String>? = null,
         @Query("assigneeId") assigneeId: List<String>? = null,
         @Query("scope") scope: String? = null,
+        @Query("kind") kind: String? = null,
         @Query("dueFrom") dueFrom: String? = null,
         @Query("dueTo") dueTo: String? = null,
         @Query("tag") tag: String? = null,
@@ -120,6 +121,32 @@ interface ExpenseApi {
     @POST("expenses") suspend fun create(@Body body: CreateExpenseRequest): Expense
     @PATCH("expenses/{id}") suspend fun update(@Path("id") id: String, @Body body: JsonObject): Expense
     @DELETE("expenses/{id}") suspend fun remove(@Path("id") id: String): OkResponse
+
+    // Income mirrors expenses on its own prefix (docs/04 section 10c). Never fall back to `/expenses` for income: an older
+    // server answers 404 and a server without migration 007 answers 503 FEATURE_UNAVAILABLE; both mean "not available".
+    @GET("income")
+    suspend fun listIncome(
+        @Query("from") from: String? = null,
+        @Query("to") to: String? = null,
+        @Query("category") category: List<String>? = null,
+        @Query("scope") scope: String? = null,
+        @Query("userId") userId: List<String>? = null,
+        @Query("q") q: String? = null,
+    ): List<Expense>
+
+    @GET("income/summary")
+    suspend fun summaryIncome(
+        @Query("from") from: String? = null,
+        @Query("to") to: String? = null,
+        @Query("category") category: List<String>? = null,
+        @Query("scope") scope: String? = null,
+        @Query("userId") userId: List<String>? = null,
+        @Query("q") q: String? = null,
+    ): ExpenseSummaryResponse
+
+    @POST("income") suspend fun createIncome(@Body body: CreateExpenseRequest): Expense
+    @PATCH("income/{id}") suspend fun updateIncome(@Path("id") id: String, @Body body: JsonObject): Expense
+    @DELETE("income/{id}") suspend fun removeIncome(@Path("id") id: String): OkResponse
 }
 
 interface DashboardApi {

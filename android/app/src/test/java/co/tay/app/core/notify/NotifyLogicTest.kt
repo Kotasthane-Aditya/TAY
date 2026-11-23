@@ -21,12 +21,30 @@ class NotifyLogicTest {
         val r = NotificationSelection.select(feed, emptySet(), maxIndividual = 3)
         assertEquals(listOf("n8", "n7", "n6"), r.toShow.map { it.id })
         assertEquals(8, r.nextShown.size)
+        assertEquals("the 5 items beyond the cap are counted so they can be summarised, not dropped silently", 5, r.overflow)
+    }
+
+    @Test fun noOverflowWhenEverythingFits() {
+        val r = NotificationSelection.select((1..3).map { n("n$it") }, emptySet())
+        assertEquals(3, r.toShow.size)
+        assertEquals(0, r.overflow)
+        assertEquals(0, NotificationSelection.select(emptyList(), emptySet()).overflow)
     }
 
     @Test fun rememberedSetForgetsIdsThatLeftTheFeed() {
         val r = NotificationSelection.select(listOf(n("a")), alreadyShown = setOf("gone", "a"))
         assertTrue(r.toShow.isEmpty())
         assertEquals(setOf("a"), r.nextShown)
+    }
+
+    @Test fun everyLinkTheBackendWritesHasAnAndroidDestination() {
+        // Links the server puts on notifications (assign/update/extension/hierarchy/celebration jobs).
+        assertEquals(co.tay.app.core.navigation.TaskDetail("t1"), DeepLinks.fromWebPath("/app/tasks/t1"))
+        assertEquals(co.tay.app.core.navigation.AdminExtensions, DeepLinks.fromWebPath("/admin/extensions"))
+        assertEquals(co.tay.app.core.navigation.AdminHierarchy, DeepLinks.fromWebPath("/admin/hierarchy?tab=requests"))
+        assertEquals(co.tay.app.core.navigation.AdminCelebrations, DeepLinks.fromWebPath("/admin/celebrations"))
+        assertEquals(co.tay.app.core.navigation.Dashboard, DeepLinks.fromWebPath("/app"))
+        assertNull(DeepLinks.fromWebPath("/somewhere/unknown"))
     }
 
     @Test fun tapTargetIsTaskOrNotificationList() {

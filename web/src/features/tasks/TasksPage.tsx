@@ -9,6 +9,8 @@ import { KanbanBoard } from '@/components/tasks/KanbanBoard'
 import { CalendarView, calendarRange } from '@/components/tasks/CalendarView'
 import { OfflineBadge } from '@/components/tasks/taskActions'
 import { useAsync } from '@/hooks/useAsync'
+import { useTaskKind } from '@/hooks/useTaskKind'
+import { usePermission } from '@/store/authStore'
 import { fetchTasks, useTaskStore } from '@/store/taskStore'
 import { useUiStore } from '@/store/uiStore'
 
@@ -21,6 +23,8 @@ export default function TasksPage() {
   const storedView = useUiStore((s) => s.taskView)
   const setTaskView = useUiStore((s) => s.setTaskView)
   const revision = useTaskStore((s) => s.revision)
+  const kind = useTaskKind(params)
+  const canViewAll = usePermission('task.view_all')
 
   const urlView = params.get('view') as View | null
   const view: View = urlView && VIEWS.includes(urlView) ? urlView : storedView
@@ -32,14 +36,14 @@ export default function TasksPage() {
   }, [monthParam])
 
   const query = useMemo(() => {
-    const q = parseTaskParams(params)
+    const q = parseTaskParams(params, { kind, canViewAll })
     if (view === 'calendar') {
       const { from, to } = calendarRange(month)
       q.dueFrom = from.toISOString()
       q.dueTo = to.toISOString()
     }
     return q
-  }, [params, view, month])
+  }, [params, view, month, kind, canViewAll])
   const queryKey = JSON.stringify(query)
 
   const { data, error, loading, reload } = useAsync(() => fetchTasks(query), [queryKey, revision])
@@ -77,20 +81,27 @@ export default function TasksPage() {
         }
       />
 
-      <div className="mb-3 flex justify-end">
-        <Segmented<View>
-          label="Task view"
-          value={view}
-          onChange={setView}
-          options={[
-            { value: 'list', label: 'List', icon: <List className="h-4 w-4" aria-hidden /> },
-            { value: 'kanban', label: 'Board', icon: <Columns3 className="h-4 w-4" aria-hidden /> },
-            { value: 'calendar', label: 'Calendar', icon: <CalendarDays className="h-4 w-4" aria-hidden /> },
-          ]}
-        />
-      </div>
-
-      <TaskFilters params={params} setParams={(p) => setParams(p, { replace: true })} resultCount={data?.items.length} loading={loading} hideDueRange={view === 'calendar'} />
+      <TaskFilters
+        params={params}
+        setParams={(p) => setParams(p, { replace: true })}
+        resultCount={data?.items.length}
+        loading={loading}
+        hideDueRange={view === 'calendar'}
+        afterSearch={
+          <div className="overflow-x-auto">
+            <Segmented<View>
+              label="Task view"
+              value={view}
+              onChange={setView}
+              options={[
+                { value: 'list', label: 'List', icon: <List className="h-4 w-4" aria-hidden /> },
+                { value: 'kanban', label: 'Board', icon: <Columns3 className="h-4 w-4" aria-hidden /> },
+                { value: 'calendar', label: 'Calendar', icon: <CalendarDays className="h-4 w-4" aria-hidden /> },
+              ]}
+            />
+          </div>
+        }
+      />
 
       {error && !data ? (
         <ErrorState error={error} onRetry={reload} />
@@ -109,7 +120,7 @@ export default function TasksPage() {
           body={filtered ? 'Try clearing a filter or searching for something else.' : 'Capture your first task by voice or with the form.'}
           action={
             filtered ? (
-              <Button variant="secondary" onClick={() => setParams(new URLSearchParams(), { replace: true })}>
+              <Button variant="secondary" onClick={() => setParams(kind ? new URLSearchParams({ kind }) : new URLSearchParams(), { replace: true })}>
                 Clear filters
               </Button>
             ) : (

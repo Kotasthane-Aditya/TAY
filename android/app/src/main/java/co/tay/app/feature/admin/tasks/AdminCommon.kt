@@ -57,6 +57,9 @@ import com.composables.icons.lucide.UsersRound
 /** `onTimeRate`, `completionRate` etc. arrive as whole percentages from the server (web `pct`). */
 fun pct(n: Double): String = "${Math.round(n)}%"
 
+/** A rate that only means something when there is something to measure it on (e.g. on-time % needs completed tasks): "—" otherwise. */
+fun pctOrDash(n: Double, basis: Int): String = if (basis <= 0) "—" else pct(n)
+
 /** Web `fmtHours`: "—" for zero, days beyond 48 h, one decimal under 10 h. */
 fun fmtHours(h: Double): String = when {
     h == 0.0 || h.isNaN() -> "—"

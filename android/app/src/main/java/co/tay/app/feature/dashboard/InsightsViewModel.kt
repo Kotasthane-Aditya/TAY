@@ -2,15 +2,11 @@ package co.tay.app.feature.dashboard
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import co.tay.app.core.common.ApiError
 import co.tay.app.core.common.AppResult
 import co.tay.app.core.common.Loadable
 import co.tay.app.core.session.SessionManager
 import co.tay.app.data.remote.dto.ProductivityStats
-import co.tay.app.data.remote.dto.ReportQuery
-import co.tay.app.data.remote.dto.ReportResponse
 import co.tay.app.data.remote.dto.TaskQuery
-import co.tay.app.domain.model.Perm
 import co.tay.app.domain.model.Task
 import co.tay.app.domain.repository.DashboardRepository
 import co.tay.app.domain.repository.LookupRepository
@@ -26,8 +22,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.time.Instant
-import java.time.temporal.ChronoUnit
 import javax.inject.Inject
 
 data class InsightsData(
@@ -35,7 +29,8 @@ data class InsightsData(
     val stats: ProductivityStats,
     val fromCache: Boolean,
     val turnaround: Turnaround,
-    val onTimeRate: Int,
+    /** Whole percent, or null when nothing has been completed yet (there is nothing to measure). */
+    val onTimeRate: Int?,
 )
 
 @HiltViewModel
@@ -61,15 +56,10 @@ class InsightsViewModel @Inject constructor(
     private fun load(silent: Boolean) {
         viewModelScope.launch {
             if (!silent) _state.value = Loadable.Loading
-            val canReport = session.currentUser?.can(Perm.REPORT_VIEW) == true
-            val now = Instant.now()
-            val (tasksRes, dash, report) = coroutineScope {
+            val (tasksRes, dash) = coroutineScope {
                 val t = async { tasksRepo.listAll(TaskQuery(scope = "mine")) }
                 val d = async { dashboard.personal() }
-                val r = async {
-                    if (canReport) (dashboard.report(ReportQuery(now.minus(30, ChronoUnit.DAYS).toString(), now.toString(), groupBy = "week")) as? AppResult.Success)?.value else null
-                }
-                Triple(t.await(), d.await(), r.await())
+                t.await() to d.await()
             }
             when (tasksRes) {
                 is AppResult.Failure -> if (!silent || _state.value !is Loadable.Content) _state.value = Loadable.Failed(tasksRes.error)
@@ -77,9 +67,10 @@ class InsightsViewModel @Inject constructor(
                     val tasks = tasksRes.value.items
                     val serverStats = (dash as? AppResult.Success)?.value?.stats
                     val stats = serverStats ?: InsightsLogic.computeStats(tasks)
-                    val turnaround = report?.let { r -> Turnaround(r.turnaround.map { TurnaroundPoint(it.period, Math.round(it.avgHours).toInt()) }, Math.round(r.summary.avgTurnaroundHours).toInt()) }
-                        ?: InsightsLogic.computeTurnaround(tasks)
-                    val rate = Math.round(report?.summary?.onTimeRate?.let { if (it <= 1.0) it * 100 else it } ?: stats.onTimeRate).toInt()
+                    // Everything on this screen is about the signed-in user's own tasks, so the turnaround is computed from them
+                    // (the /reports endpoint covers the whole organisation for managers and admins).
+                    val turnaround = InsightsLogic.computeTurnaround(tasks)
+                    val rate = InsightsLogic.onTimePercent(stats)
                     _state.value = Loadable.Content(InsightsData(tasks, stats, tasksRes.value.fromCache || serverStats == null, turnaround, rate), fromCache = tasksRes.value.fromCache || serverStats == null)
                 }
             }

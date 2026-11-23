@@ -10,7 +10,7 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "typecheck": "tsc -b",
-    "test": "node --test \"src/lib/voice/*.test.ts\""
+    "test": "node --test \"src/lib/voice/*.test.ts\" \"src/lib/*.test.ts\""
   },
   "dependencies": {
     "chrono-node": "^2.10.2",

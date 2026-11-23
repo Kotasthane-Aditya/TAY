@@ -105,26 +105,26 @@ export function TaskListView({ tasks }: { tasks: Task[] }) {
           <caption className="sr-only">Tasks</caption>
           <thead className="border-b border-border bg-surface-2 text-left text-xs font-medium tracking-wide text-subtle uppercase">
             <tr>
-              <th scope="col" className="w-10 px-3 py-2.5">
+              <th scope="col" className="w-10 px-3 py-2">
                 <input type="checkbox" aria-label="Select all tasks" checked={allSelected} onChange={() => setSelected(allSelected ? new Set() : new Set(tasks.map((t) => t.id)))} className="h-4 w-4 accent-[var(--brand)]" />
               </th>
-              <th scope="col" className="px-3 py-2.5">Number</th>
-              <th scope="col" className="px-3 py-2.5">Title</th>
-              <th scope="col" className="px-3 py-2.5">Category</th>
-              <th scope="col" className="px-3 py-2.5">Priority</th>
-              <th scope="col" className="px-3 py-2.5">Status</th>
-              <th scope="col" className="px-3 py-2.5">Due</th>
-              <th scope="col" className="px-3 py-2.5">Assignees</th>
+              <th scope="col" className="px-3 py-2">Number</th>
+              <th scope="col" className="px-3 py-2">Title</th>
+              <th scope="col" className="px-3 py-2">Category</th>
+              <th scope="col" className="px-3 py-2">Priority</th>
+              <th scope="col" className="px-3 py-2">Status</th>
+              <th scope="col" className="px-3 py-2">Due</th>
+              <th scope="col" className="px-3 py-2">Assignees</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
             {tasks.map((t) => (
               <tr key={t.id} className={cn('transition-colors hover:bg-surface-2', selected.has(t.id) && 'bg-brand-soft')}>
-                <td className="px-3 py-2.5">
+                <td className="px-3 py-2">
                   <input type="checkbox" aria-label={`Select ${t.title}`} checked={selected.has(t.id)} onChange={() => toggle(t.id)} className="h-4 w-4 accent-[var(--brand)]" />
                 </td>
-                <td className="px-3 py-2.5 text-xs font-semibold whitespace-nowrap text-subtle">{t.number ?? '—'}</td>
-                <td className="max-w-md px-3 py-2.5">
+                <td className="px-3 py-2 text-xs font-semibold whitespace-nowrap text-subtle">{t.number ?? '—'}</td>
+                <td className="max-w-md px-3 py-2">
                   <div className="flex items-center gap-2">
                     <Link to={`/app/tasks/${t.id}`} className={cn('font-medium text-fg hover:text-brand hover:underline', t.status === 'completed' && 'text-muted line-through')}>
                       {t.title}
@@ -132,19 +132,19 @@ export function TaskListView({ tasks }: { tasks: Task[] }) {
                     <TaskFlags task={t} />
                   </div>
                 </td>
-                <td className="px-3 py-2.5">
+                <td className="px-3 py-2">
                   <CategoryChip categoryId={t.categoryId} />
                 </td>
-                <td className="px-3 py-2.5">
+                <td className="px-3 py-2">
                   <PriorityBadge priority={t.priority} />
                 </td>
-                <td className="px-3 py-2.5">
+                <td className="px-3 py-2">
                   <StatusSelect task={t} />
                 </td>
-                <td className="px-3 py-2.5 whitespace-nowrap">
+                <td className="px-3 py-2 whitespace-nowrap">
                   <DueLabel task={t} />
                 </td>
-                <td className="px-3 py-2.5">
+                <td className="px-3 py-2">
                   <TaskAssignees ids={t.assigneeIds} />
                 </td>
               </tr>
@@ -154,10 +154,10 @@ export function TaskListView({ tasks }: { tasks: Task[] }) {
       </div>
 
       {/* Mobile cards */}
-      <ul className="space-y-2 md:hidden">
+      <ul className="space-y-1.5 md:hidden">
         {tasks.map((t) => (
           <li key={t.id} className="flex items-start gap-2">
-            <input type="checkbox" aria-label={`Select ${t.title}`} checked={selected.has(t.id)} onChange={() => toggle(t.id)} className="mt-4 h-4 w-4 shrink-0 accent-[var(--brand)]" />
+            <input type="checkbox" aria-label={`Select ${t.title}`} checked={selected.has(t.id)} onChange={() => toggle(t.id)} className="mt-3 h-4 w-4 shrink-0 accent-[var(--brand)]" />
             <div className="min-w-0 flex-1">
               <TaskCard task={t} />
             </div>

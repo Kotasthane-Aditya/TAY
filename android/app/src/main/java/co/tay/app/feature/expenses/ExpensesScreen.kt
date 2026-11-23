@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -33,7 +34,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,6 +45,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import co.tay.app.core.common.ApiError
 import co.tay.app.core.common.Loadable
 import co.tay.app.core.designsystem.AppDimensions
 import co.tay.app.core.designsystem.ContentWidth
@@ -79,11 +83,24 @@ import co.tay.app.core.designsystem.components.TayPickerField
 import co.tay.app.core.designsystem.components.TayTextField
 import co.tay.app.core.designsystem.components.Tone
 import co.tay.app.core.voice.MicPermissionDialogs
+import co.tay.app.core.voice.SpeechConsentDialog
+import co.tay.app.core.voice.RecorderState
+import co.tay.app.core.voice.SpeechFailure
+import co.tay.app.core.voice.SpeechLogic
+import co.tay.app.core.voice.WavFormat
+import co.tay.app.data.remote.dto.SpeechConsent
+import co.tay.app.feature.capture.TranscribeLogic
+import co.tay.app.feature.capture.VoiceMode
+import co.tay.app.feature.capture.VoicePlanner
+import co.tay.app.feature.capture.VoiceLanguages
 import co.tay.app.core.voice.rememberMicPermission
+import co.tay.app.domain.model.EntryType
 import co.tay.app.domain.model.Expense
 import co.tay.app.domain.model.ExpenseCategory
+import com.composables.icons.lucide.CircleAlert
 import com.composables.icons.lucide.CloudOff
 import com.composables.icons.lucide.Download
+import com.composables.icons.lucide.Info
 import com.composables.icons.lucide.Link2
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Mic
@@ -106,10 +123,25 @@ fun ExpensesScreen(onOpenTask: (String) -> Unit, vm: ExpensesViewModel = hiltVie
             }
         }
     }
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { quickVm.stopListening() }
+    // The microphone cannot be used in the background: end dictation/recording (what was captured is kept).
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { quickVm.onBackgrounded() }
+    // Speech config (server transcription on/off, consent) is fetched when the screen opens; a failure (404 included) means "off".
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { quickVm.refreshSpeechConfig() }
 
     val mic = rememberMicPermission()
     MicPermissionDialogs(mic)
+    LaunchedEffect(quickVm) {
+        quickVm.events.collect { e ->
+            when (e) {
+                QuickAddEvent.StartCapture -> mic.ensure { quickVm.startCapture() }
+            }
+        }
+    }
+    if (quick.consentDialog) {
+        quick.speechConfig?.consent?.let { consent ->
+            SpeechConsentDialog(consent.disclosure, quick.consentBusy, quick.consentError, onAllow = quickVm::allowConsent, onNotNow = quickVm::declineConsent)
+        }
+    }
 
     ExpensesContent(
         state = state,
@@ -119,7 +151,19 @@ fun ExpensesScreen(onOpenTask: (String) -> Unit, vm: ExpensesViewModel = hiltVie
                 onText = quickVm::setText,
                 onParse = quickVm::parse,
                 onManual = { vm.openNew(quick.text.trim()) },
-                onMic = { if (quick.listening) quickVm.stopListening() else mic.ensure { quickVm.startListening() } },
+                voice = QuickVoiceActions(
+                    // Consent first, so the user is not sent through the permission flow for a feature they then decline.
+                    onMic = {
+                        when {
+                            quick.listening -> quickVm.stopListening()
+                            quick.plan == VoiceMode.ConsentNeeded -> quickVm.showConsent()
+                            else -> mic.ensure { quickVm.startCapture() }
+                        }
+                    },
+                    setLanguage = quickVm::setLanguage, retry = quickVm::retryTranscription, dictateOnDevice = quickVm::dictateOnDevice,
+                    allowTranscription = quickVm::showConsent, dismissNotices = quickVm::dismissNotices, dismissIssue = quickVm::dismissSpeechIssue,
+                    leave = quickVm::onBackgrounded,
+                ),
                 onEdit = quickVm::edit,
                 onRemove = quickVm::remove,
                 onSave = quickVm::save,
@@ -127,17 +171,17 @@ fun ExpensesScreen(onOpenTask: (String) -> Unit, vm: ExpensesViewModel = hiltVie
             )
         },
         actions = ExpensesActions(
-            setScope = vm::setScope, setPreset = vm::setPreset, setCustomFrom = vm::setCustomFrom, setCustomTo = vm::setCustomTo,
+            setView = vm::setView, setPreset = vm::setPreset, setCustomFrom = vm::setCustomFrom, setCustomTo = vm::setCustomTo,
             setCategories = vm::setCategories, setMembers = vm::setMembers, setQuery = vm::setQuery, clearFilters = vm::clearFilters,
             refresh = vm::refresh, export = vm::exportCsv, edit = vm::openEdit, askDelete = vm::askDelete, openTask = onOpenTask,
             confirmDelete = vm::confirmDelete, cancelDelete = vm::cancelDelete, closeForm = vm::closeForm,
-            editForm = vm::editForm, submitForm = vm::submitForm,
+            editForm = vm::editForm, submitForm = vm::submitForm, openNew = { vm.openNew() },
         ),
     )
 }
 
 data class ExpensesActions(
-    val setScope: (ExpenseScope) -> Unit,
+    val setView: (AccountsView) -> Unit,
     val setPreset: (DatePreset) -> Unit,
     val setCustomFrom: (java.time.LocalDate?) -> Unit,
     val setCustomTo: (java.time.LocalDate?) -> Unit,
@@ -155,6 +199,7 @@ data class ExpensesActions(
     val closeForm: () -> Unit,
     val editForm: (change: (ExpenseForm) -> ExpenseForm, clearError: String?) -> Unit,
     val submitForm: () -> Unit,
+    val openNew: () -> Unit = {},
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -167,8 +212,8 @@ fun ExpensesContent(state: ExpensesUiState, quickAdd: @Composable () -> Unit, ac
     val sheetExpense = selected?.let { s -> state.items.firstOrNull { it.id == s.id } }
 
     ScreenScaffold(
-        title = "Expenses",
-        actions = { TayIconButton(Lucide.Download, "Export CSV", actions.export, enabled = state.items.isNotEmpty() && !state.exporting) },
+        title = AccountsCopy.PAGE_TITLE,
+        actions = { TayIconButton(Lucide.Download, "Export ${AccountsCopy.noun(state.type)} as CSV", actions.export, enabled = state.items.isNotEmpty() && !state.exporting) },
     ) { padding ->
         ContentWidth {
             PullRefreshBox(refreshing = (state.list as? Loadable.Content)?.refreshing == true, onRefresh = actions.refresh) {
@@ -177,20 +222,33 @@ fun ExpensesContent(state: ExpensesUiState, quickAdd: @Composable () -> Unit, ac
                     contentPadding = PaddingValues(start = AppDimensions.gutter, end = AppDimensions.gutter, top = padding.calculateTopPadding() + 4.dp, bottom = padding.calculateBottomPadding() + 24.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
+                    // Compact header: one scrollable row of views (4 for team viewers, 2 for everyone else).
                     item {
-                        Text("Your rough book: just say or type what you spent.", style = MaterialTheme.typography.bodyMedium, color = c.muted)
-                    }
-                    if (state.canTeam) item {
                         ChoiceChips(
-                            options = listOf(Option(ExpenseScope.Mine, "My expenses"), Option(ExpenseScope.Team, "Team")),
-                            selected = setOf(f.scope), onToggle = actions.setScope,
+                            options = state.views.map { Option(it, it.label) },
+                            selected = setOf(state.view), onToggle = actions.setView, scrollable = true,
+                            modifier = Modifier.semantics { contentDescription = "Accounts view" },
                         )
                     }
-                    if (!state.team) item { quickAdd() }
-                    else item { InfoBanner("Team view is read-only. Only the person who logged an expense can change it.") }
+                    when {
+                        state.incomeUnavailable -> {}
+                        state.team -> item { InfoBanner(AccountsCopy.teamReadOnly(state.type)) }
+                        state.type == EntryType.Expense -> item { quickAdd() }
+                        else -> item { AddIncomeCard(onAdd = { actions.openNew() }) }
+                    }
 
+                    if (state.incomeUnavailable) item {
+                        TayCard {
+                            EmptyState(
+                                icon = Lucide.CloudOff,
+                                title = ApiError.INCOME_UNAVAILABLE_MESSAGE,
+                                body = AccountsCopy.INCOME_UNAVAILABLE_BODY,
+                                action = { TayButton("Try again", actions.refresh, variant = ButtonVariant.Secondary) },
+                            )
+                        }
+                    } else {
                     if ((state.list as? Loadable.Content)?.fromCache == true) item {
-                        InfoBanner("You're offline. Showing expenses saved on this device.", tone = Tone.Warning, icon = Lucide.CloudOff)
+                        InfoBanner(AccountsCopy.offlineBanner(state.type), tone = Tone.Warning, icon = Lucide.CloudOff)
                     }
                     item { SummaryCards(state) }
                     item { FiltersCard(state, actions) }
@@ -199,14 +257,18 @@ fun ExpensesContent(state: ExpensesUiState, quickAdd: @Composable () -> Unit, ac
 
                     item {
                         val items = state.items
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             SectionTitle(if (state.team) "Team entries" else "Entries")
                             if (state.list is Loadable.Content) {
+                                // Totals only add up entries in the workspace currency; the others are listed, never summed in.
+                                val own = ExpenseStats.inCurrency(items, state.currency)
                                 Text(
-                                    "${items.size} entr${if (items.size == 1) "y" else "ies"} · ${ExpenseRules.money(ExpenseStats.sum(items), state.currency)}" +
-                                        if (items.map { it.currency }.toSet().size > 1) " (mixed currencies)" else "",
+                                    "${AccountsCopy.totalLabel(state.type)} ${AccountsCopy.money(state.type, ExpenseStats.sum(own), state.currency)} · ${own.size} entr${if (own.size == 1) "y" else "ies"}",
                                     style = MaterialTheme.typography.bodySmall, color = c.muted,
                                 )
+                                ExpenseStats.otherCurrencyNote(ExpenseStats.otherCurrencies(items, state.currency))?.let {
+                                    Text(it, style = MaterialTheme.typography.bodySmall, color = c.muted)
+                                }
                             }
                         }
                     }
@@ -218,15 +280,15 @@ fun ExpensesContent(state: ExpensesUiState, quickAdd: @Composable () -> Unit, ac
                                 TayCard {
                                     EmptyState(
                                         icon = Lucide.Wallet,
-                                        title = if (f.hasFilters) "No expenses match" else "No expenses ${presetPhrase(state)}",
-                                        body = if (state.team) "Nobody in the team has logged expenses for these filters."
-                                        else "Type something like “Spent 450 on a cab” above, or use the voice assistant.",
+                                        title = AccountsCopy.emptyTitle(state.type, f.hasFilters, presetPhrase(state)),
+                                        body = AccountsCopy.emptyBody(state.type, state.team),
                                         action = if (f.hasFilters) ({ TayButton("Clear filters", actions.clearFilters, variant = ButtonVariant.Secondary) }) else null,
                                     )
                                 }
                             } else items(ExpenseStats.groupByDay(list.data), key = { it.first }) { (day, xs) ->
                                 DayGroup(day, xs, state, onClick = { e -> selected = e })
                             }
+                    }
                     }
                 }
             }
@@ -245,8 +307,8 @@ fun ExpensesContent(state: ExpensesUiState, quickAdd: @Composable () -> Unit, ac
     state.form?.let { ExpenseFormDialog(it, state, actions) }
     state.deleting?.let { e ->
         ConfirmDialog(
-            title = "Delete this expense?", confirmLabel = "Delete", destructive = true, loading = state.deleteBusy,
-            message = "“${e.description}” (${ExpenseRules.money(e.amount, e.currency)}) will be removed permanently.",
+            title = AccountsCopy.deleteTitle(e.type), confirmLabel = "Delete", destructive = true, loading = state.deleteBusy,
+            message = "“${e.description}” (${AccountsCopy.money(e.type, e.amount, e.currency)}) will be removed permanently.",
             onConfirm = actions.confirmDelete, onDismiss = actions.cancelDelete,
         )
     }
@@ -275,10 +337,14 @@ private fun SummaryCards(state: ExpensesUiState) {
         return
     }
     fun cap(p: PeriodTotal) = "${p.count} entr${if (p.count == 1) "y" else "ies"}"
+    // No "+" in the big tiles (it would wrap onto its own line); the green tone carries "income" there.
+    fun money(v: Double) = ExpenseRules.money(v, state.currency)
+    val lead = if (state.type == EntryType.Income) Tone.Success else Tone.Brand
+    val rest = if (state.type == EntryType.Income) Tone.Success else Tone.Neutral
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        StatTile("Today", ExpenseRules.money(cards.today.total, state.currency), Modifier.weight(1f).widthIn(min = 140.dp), Tone.Brand, cap(cards.today))
-        StatTile("This week", ExpenseRules.money(cards.week.total, state.currency), Modifier.weight(1f).widthIn(min = 140.dp), caption = cap(cards.week))
-        StatTile("This month", ExpenseRules.money(cards.month.total, state.currency), Modifier.weight(1f).widthIn(min = 140.dp), caption = cap(cards.month))
+        StatTile("Today", money(cards.today.total), Modifier.weight(1f).widthIn(min = 140.dp), lead, cap(cards.today))
+        StatTile("This week", money(cards.week.total), Modifier.weight(1f).widthIn(min = 140.dp), rest, cap(cards.week))
+        StatTile("This month", money(cards.month.total), Modifier.weight(1f).widthIn(min = 140.dp), rest, cap(cards.month))
     }
 }
 
@@ -296,9 +362,9 @@ private fun FiltersCard(state: ExpensesUiState, a: ExpensesActions) {
                     error = if (f.customInvalid) "Start must be before the end" else null)
                 DateField(f.customTo, a.setCustomTo, label = "To", minDate = f.customFrom, maxDate = java.time.LocalDate.now())
             }
-            SearchField(f.query, a.setQuery, placeholder = "Search description or merchant")
+            SearchField(f.query, a.setQuery, placeholder = AccountsCopy.searchHint(state.type))
             TayPickerField(
-                options = EXPENSE_CATEGORY_OPTIONS, selected = f.categories, onChange = a.setCategories,
+                options = categoryOptions(state.type), selected = f.categories, onChange = a.setCategories,
                 label = "Categories", placeholder = "All categories", sheetTitle = "Categories",
             )
             if (state.team) {
@@ -318,20 +384,24 @@ private fun ChartsSection(state: ExpensesUiState) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
     TayCard(contentPadding = 0.dp) {
         Column {
-            CardHeader("By category", Modifier.padding(16.dp), subtitle = "Spending ${presetPhrase(state)}")
+            CardHeader("By category", Modifier.padding(16.dp), subtitle = AccountsCopy.chartSubtitle(state.type, presetPhrase(state)))
             if (summary == null || summary.byCategory.isEmpty()) {
-                Text(
-                    if (state.list is Loadable.Loading) "Loading…" else "No expenses ${presetPhrase(state)}.",
-                    Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium, color = TayTheme.colors.muted,
-                )
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        if (state.list is Loadable.Loading) "Loading…" else AccountsCopy.chartEmpty(state.type, presetPhrase(state)),
+                        style = MaterialTheme.typography.bodyMedium, color = TayTheme.colors.muted,
+                    )
+                    summary?.let { sm -> ExpenseStats.otherCurrencyNote(sm.otherCurrencies)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = TayTheme.colors.muted) } }
+                }
             } else {
-                val slices = summary.byCategory.map { ChartPoint(it.category.fullLabel(), it.total.toFloat(), it.category.color()) }
+                val slices = summary.byCategory.map { ChartPoint(it.category.fullLabel(), it.total.toDouble(), it.category.color()) }
                 Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     DonutChart(
-                        slices, centerValue = ExpenseStats.compactMoney(summary.total, summary.currency), centerLabel = "${summary.count} entries",
-                        description = "Spending by category: " + summary.byCategory.joinToString { "${it.category.fullLabel()} ${ExpenseRules.money(it.total, summary.currency)}" },
+                        slices, centerValue = ExpenseStats.compactMoney(summary.total, summary.currency), centerLabel = "${summary.count} entr${if (summary.count == 1) "y" else "ies"}",
+                        description = "${AccountsCopy.categoryChartDescription(state.type)}: " + summary.byCategory.joinToString { "${it.category.fullLabel()} ${ExpenseRules.money(it.total, summary.currency)}" },
                     )
                     ChartLegend(summary.byCategory.map { "${it.category.fullLabel()} ${ExpenseRules.money(it.total, summary.currency)}" to it.category.color() })
+                    ExpenseStats.otherCurrencyNote(summary.otherCurrencies)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = TayTheme.colors.muted) }
                 }
             }
         }
@@ -345,9 +415,10 @@ private fun ChartsSection(state: ExpensesUiState) {
                 Box(Modifier.padding(16.dp)) {
                     TrendChart(
                         labels = days.map { runCatching { java.time.LocalDate.parse(it.date).let { d -> "${d.dayOfMonth} ${d.month.getDisplayName(java.time.format.TextStyle.SHORT, trendLocale)}" } }.getOrDefault(it.date) },
-                        series = listOf(LineSeries("Spent", TayTheme.colors.brand, days.map { it.total.toFloat() })),
-                        valueFormatter = { ExpenseStats.compactMoney(it.toDouble(), summary.currency) },
-                        description = "Daily spending from ${range.from} to ${range.to}. Total ${ExpenseRules.money(summary.total, summary.currency)}.",
+                        series = listOf(LineSeries(AccountsCopy.seriesName(state.type), if (state.type == EntryType.Income) TayTheme.colors.success else TayTheme.colors.brand, days.map { it.total.toDouble() })),
+                        valueFormatter = { ExpenseRules.money(it, summary.currency) },
+                        axisFormatter = { ExpenseStats.compactMoney(it, summary.currency) },
+                        description = "${AccountsCopy.trendDescription(state.type)} from ${range.from} to ${range.to}. Total ${ExpenseRules.money(summary.total, summary.currency)}.",
                     )
                 }
             }
@@ -363,17 +434,17 @@ private fun MemberTotals(state: ExpensesUiState) {
     TayCard(contentPadding = 0.dp) {
         Column {
             CardHeader("Per-member totals", Modifier.padding(16.dp), subtitle = "For the selected range and filters")
-            if (rows.isEmpty()) EmptyState("No team expenses in this range")
+            if (rows.isEmpty()) EmptyState(AccountsCopy.noTeamInRange(state.type))
             else Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 rows.forEach { r ->
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(r.name, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = TayTheme.colors.fg, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text("${r.count} entr${if (r.count == 1) "y" else "ies"}", style = MaterialTheme.typography.bodySmall, color = TayTheme.colors.muted)
-                            Text(ExpenseRules.money(r.total, state.summary?.currency ?: state.currency), style = MaterialTheme.typography.labelLarge, color = TayTheme.colors.fg)
+                            Text(AccountsCopy.money(state.type, r.total, state.summary?.currency ?: state.currency), style = MaterialTheme.typography.labelLarge, color = if (state.type == EntryType.Income) TayTheme.colors.success else TayTheme.colors.fg)
                         }
                         Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(TayTheme.colors.surface2)) {
-                            Box(Modifier.fillMaxWidth((r.total / max).toFloat().coerceIn(0.02f, 1f)).height(8.dp).clip(RoundedCornerShape(4.dp)).background(TayTheme.colors.brand))
+                            Box(Modifier.fillMaxWidth((r.total / max).toFloat().coerceIn(0.02f, 1f)).height(8.dp).clip(RoundedCornerShape(4.dp)).background(if (state.type == EntryType.Income) TayTheme.colors.success else TayTheme.colors.brand))
                         }
                     }
                 }
@@ -391,7 +462,7 @@ private fun DayGroup(day: String, items: List<Expense>, state: ExpensesUiState, 
         Column {
             Row(Modifier.fillMaxWidth().background(c.surface2).padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(ExpenseStats.dayLabel(day), style = MaterialTheme.typography.labelMedium, color = c.muted)
-                Text(ExpenseRules.money(ExpenseStats.sum(items), state.currency), style = MaterialTheme.typography.labelMedium, color = c.muted)
+                Text(ExpenseStats.dayTotalText(items, state.currency, state.type), style = MaterialTheme.typography.labelMedium, color = c.muted)
             }
             items.forEachIndexed { i, e ->
                 if (i > 0) TayDivider()
@@ -425,7 +496,7 @@ private fun ExpenseRow(e: Expense, team: Boolean, editable: Boolean, onClick: ()
                 if (e.taskId != null && !e.taskId!!.startsWith("local_")) TayBadge("Linked task", tone = Tone.Brand, icon = Lucide.Link2)
             }
         }
-        Text(ExpenseRules.money(e.amount, e.currency), style = MaterialTheme.typography.labelLarge, color = c.fg)
+        Text(AccountsCopy.money(e.type, e.amount, e.currency), style = MaterialTheme.typography.labelLarge, color = if (e.type == EntryType.Income) c.success else c.fg)
     }
 }
 
@@ -434,9 +505,9 @@ private fun ExpenseSheet(e: Expense, canEdit: Boolean, onDismiss: () -> Unit, on
     val c = TayTheme.colors
     TayBottomSheet(onDismiss, title = e.description) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(ExpenseRules.money(e.amount, e.currency), style = MaterialTheme.typography.headlineMedium, color = c.fg)
+            Text(AccountsCopy.money(e.type, e.amount, e.currency), style = MaterialTheme.typography.headlineMedium, color = if (e.type == EntryType.Income) c.success else c.fg)
             Text("${e.category.fullLabel()} · ${ExpenseStats.dayLabel(e.spentOn)}", style = MaterialTheme.typography.bodyMedium, color = c.muted)
-            listOfNotNull(e.merchant?.takeIf { it.isNotBlank() }?.let { "Merchant: $it" }, e.paymentMethod?.takeIf { it.isNotBlank() }?.let { "Paid by: $it" }, "Added by: ${e.source.label()}")
+            listOfNotNull(e.merchant?.takeIf { it.isNotBlank() }?.let { "${AccountsCopy.partyLabel(e.type)}: $it" }, e.paymentMethod?.takeIf { it.isNotBlank() }?.let { "${AccountsCopy.methodLabel(e.type)}: $it" }, "Added by: ${e.source.label()}")
                 .forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = c.subtle) }
             if (e.pendingSync) InfoBanner("Waiting to sync. It will be saved when you're back online. You can delete it, but not edit it yet.", tone = Tone.Warning, icon = Lucide.CloudOff)
             e.taskId?.takeIf { !it.startsWith("local_") }?.let { id ->
@@ -459,28 +530,28 @@ private fun ExpenseFormDialog(form: ExpenseForm, state: ExpensesUiState, a: Expe
         if (form.taskId.isNotBlank() && opts.none { it.value == form.taskId }) listOf(Option(form.taskId, "Linked task")) + opts else opts
     }
     TayDialog(
-        title = if (form.isEdit) "Edit expense" else "Add expense",
+        title = if (form.isEdit) AccountsCopy.editTitle(form.type) else AccountsCopy.addLabel(form.type),
         onDismiss = a.closeForm,
-        confirmLabel = if (form.isEdit) "Save changes" else "Add expense",
+        confirmLabel = if (form.isEdit) "Save changes" else AccountsCopy.addLabel(form.type),
         onConfirm = a.submitForm, loading = form.busy,
         modifier = Modifier.padding(16.dp).widthIn(max = AppDimensions.FormMaxWidth),
     ) {
-        if (!form.isEdit) Text("Log something you spent. Only you can edit your entries.", style = MaterialTheme.typography.bodySmall, color = TayTheme.colors.subtle)
+        if (!form.isEdit) Text(AccountsCopy.formIntro(form.type), style = MaterialTheme.typography.bodySmall, color = TayTheme.colors.subtle)
         TayTextField(
             form.amount, { v -> upd("amount") { it.copy(amount = v) } }, label = "Amount", required = true, placeholder = "0",
             keyboardType = KeyboardType.Decimal, error = form.errors["amount"],
             trailing = { Text(ExpenseRules.currencySymbol(form.currency), style = MaterialTheme.typography.labelLarge, color = TayTheme.colors.muted) },
         )
         TayDropdown(EXPENSE_CURRENCIES.map { Option(it, it) }, form.currency, { v -> upd("currency") { it.copy(currency = v) } }, label = "Currency", error = form.errors["currency"])
-        TayDropdown(EXPENSE_CATEGORY_OPTIONS, form.category, { v -> upd("category") { it.copy(category = v) } }, label = "Category", error = form.errors["category"])
+        TayDropdown(categoryOptions(form.type), form.category, { v -> upd("category") { it.copy(category = v) } }, label = "Category", error = form.errors["category"])
         TayTextField(
             form.description, { v -> upd("description") { it.copy(description = v) } }, label = "Description", required = true, maxLength = 200,
-            placeholder = "e.g. Cab to the client office", error = form.errors["description"],
+            placeholder = AccountsCopy.descriptionPlaceholder(form.type), error = form.errors["description"],
         )
-        DateField(form.spentOn, { d -> upd("spentOn") { it.copy(spentOn = d) } }, label = "Date", required = true, clearable = false, maxDate = java.time.LocalDate.now(), error = form.errors["spentOn"])
-        TayTextField(form.merchant, { v -> upd("merchant") { it.copy(merchant = v) } }, label = "Merchant", placeholder = "Optional", maxLength = 120, error = form.errors["merchant"])
+        DateField(form.spentOn, { d -> upd("spentOn") { it.copy(spentOn = d) } }, label = AccountsCopy.dateLabel(form.type), required = true, clearable = false, maxDate = java.time.LocalDate.now(), error = form.errors["spentOn"])
+        TayTextField(form.merchant, { v -> upd("merchant") { it.copy(merchant = v) } }, label = AccountsCopy.partyLabel(form.type), placeholder = "Optional", maxLength = 120, error = form.errors["merchant"])
         TayDropdown(
-            listOf(Option("", "Not specified")) + PAYMENT_METHODS.map { Option(it, it) }, form.paymentMethod, { v -> upd { it.copy(paymentMethod = v) } }, label = "Paid by",
+            listOf(Option("", "Not specified")) + PAYMENT_METHODS.map { Option(it, it) }, form.paymentMethod, { v -> upd { it.copy(paymentMethod = v) } }, label = AccountsCopy.methodLabel(form.type),
         )
         TayPickerField(
             options = taskOptions, selected = setOfNotNull(form.taskId.ifBlank { null }), onChange = { s -> upd("taskId") { it.copy(taskId = s.firstOrNull().orEmpty()) } },
@@ -489,15 +560,36 @@ private fun ExpenseFormDialog(form: ExpenseForm, state: ExpensesUiState, a: Expe
     }
 }
 
+// ---------------------------------------------------------------- add income
+
+/** Income has no voice / AI quick-add (those only produce expenses): one button opens the manual form. */
+@Composable
+private fun AddIncomeCard(onAdd: () -> Unit) {
+    TayButton(AccountsCopy.addLabel(EntryType.Income), onAdd, Modifier.fillMaxWidth(), leadingIcon = Lucide.Plus)
+}
+
 // ---------------------------------------------------------------- quick add
 
+data class QuickVoiceActions(
+    val onMic: () -> Unit,
+    val setLanguage: (String) -> Unit,
+    val retry: () -> Unit,
+    val dictateOnDevice: () -> Unit,
+    val allowTranscription: () -> Unit,
+    val dismissNotices: () -> Unit,
+    val dismissIssue: () -> Unit,
+    /** The card left the screen (view switch): stop any recording. */
+    val leave: () -> Unit,
+)
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun QuickAddCard(
     state: QuickAddState,
     onText: (String) -> Unit,
     onParse: () -> Unit,
     onManual: () -> Unit,
-    onMic: () -> Unit,
+    voice: QuickVoiceActions,
     onEdit: (String, ExpenseField?, (ExpenseDraft) -> ExpenseDraft) -> Unit,
     onRemove: (String) -> Unit,
     onSave: () -> Unit,
@@ -505,37 +597,79 @@ private fun QuickAddCard(
 ) {
     val c = TayTheme.colors
     val busy = state.busy != QuickBusy.None
+    // Switching to an income or team view removes this card: never leave the microphone running behind it.
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { voice.leave() } }
     TayCard {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             TayTextField(
-                value = if (state.listening && state.interim.isNotBlank()) "${state.text} ${state.interim}".trim() else state.text,
+                value = if (state.dictating && state.interim.isNotBlank()) "${state.text} ${state.interim}".trim() else state.text,
                 onValueChange = onText,
                 placeholder = "e.g. Spent 450 on a cab to the client office",
                 maxLength = 500,
-                enabled = !busy && !state.listening,
+                enabled = !busy && !state.listening && !state.transcribing,
                 imeAction = androidx.compose.ui.text.input.ImeAction.Done,
                 onImeAction = onParse,
-                trailing = if (state.speechAvailable) ({
+                trailing = if (state.micUsable) ({
                     TayIconButton(
-                        if (state.listening) Lucide.Square else Lucide.Mic, if (state.listening) "Stop dictation" else "Dictate an expense", onMic,
-                        enabled = !busy, tint = if (state.listening) c.danger else c.muted,
+                        if (state.listening) Lucide.Square else Lucide.Mic, if (state.listening) "Stop recording" else "Dictate an expense", voice.onMic,
+                        enabled = state.micEnabled || state.isActive, tint = if (state.listening) c.danger else c.muted,
                     )
                 }) else null,
                 modifier = Modifier.semantics { contentDescription = "Describe an expense" },
             )
+            // Voice language: the same persisted choice as the Voice assistant and Settings, in one compact scrollable row.
+            ChoiceChips(
+                options = QuickVoice.languageOptions(state.language).map { Option(it, QuickVoice.chipLabel(it), enabled = !state.isActive && !state.transcribing) },
+                selected = setOf(state.language), onToggle = voice.setLanguage, scrollable = true,
+                modifier = Modifier.semantics { contentDescription = "Voice language" },
+            )
+            if (state.plan == VoiceMode.BlockedAutoOnDevice) {
+                InfoBanner(VoicePlanner.AUTO_BLOCKED_MESSAGE, tone = Tone.Warning, icon = Lucide.CircleAlert)
+                if (state.speechConfig?.enabled == true && state.online && state.speechConfig.consent.status != SpeechConsent.GRANTED) {
+                    TayButton("Allow voice transcription", voice.allowTranscription, size = ButtonSize.Sm, variant = ButtonVariant.Secondary, leadingIcon = Lucide.Mic)
+                }
+            } else if (!state.micUsable) {
+                InfoBanner("Voice dictation isn't available on this device. Type instead.", tone = Tone.Warning, icon = Lucide.CircleAlert)
+            }
+            if (state.isRecording || state.transcribing) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+                    if (state.transcribing) {
+                        androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = c.brand)
+                        Text("Transcribing…", style = MaterialTheme.typography.bodyMedium, color = c.fg)
+                    } else {
+                        Box(Modifier.size(8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(c.danger))
+                        Text("Recording " + TranscribeLogic.clockWithLimit(state.elapsedMs, WavFormat.MAX_DURATION_MS), style = MaterialTheme.typography.labelLarge, color = c.danger)
+                    }
+                }
+            }
+            state.recordingNotice?.let { InfoBanner(it, tone = Tone.Warning, icon = Lucide.Info) }
+            state.transcribeNotice?.let { n ->
+                InfoBanner(n.message, tone = if (n.canRetry) Tone.Warning else Tone.Danger, icon = Lucide.CircleAlert)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (n.canRetry && state.hasAudio) TayButton("Retry", voice.retry, variant = ButtonVariant.Secondary, size = ButtonSize.Sm, enabled = !state.transcribing)
+                    if (n.offerDictation) TayButton("Dictate on this device instead", voice.dictateOnDevice, variant = ButtonVariant.Secondary, size = ButtonSize.Sm, leadingIcon = Lucide.Mic)
+                    TayButton("Type instead", voice.dismissNotices, variant = ButtonVariant.Ghost, size = ButtonSize.Sm)
+                }
+            }
+            if (!state.transcribing) state.detectedLanguage?.let { TayBadge("Detected: ${VoiceLanguages.shortLabel(it)}", tone = Tone.Info) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TayButton("Add", onParse, Modifier.weight(1f), loading = state.busy == QuickBusy.Parsing, enabled = !busy && !state.listening, leadingIcon = Lucide.Plus)
+                TayButton("Add", onParse, Modifier.weight(1f), loading = state.busy == QuickBusy.Parsing, enabled = !busy && !state.isActive && !state.transcribing, leadingIcon = Lucide.Plus)
                 TayButton("Manual entry", onManual, Modifier.weight(1f), variant = ButtonVariant.Secondary, enabled = !busy, leadingIcon = Lucide.PencilLine)
             }
             Text(
                 when {
-                    state.listening -> state.interim.ifBlank { "Listening…" }
-                    state.online -> "Type or dictate. The assistant fills in amount, category and date for you to confirm."
-                    else -> "You're offline. Built-in rules will read it and it will sync later."
+                    state.dictating -> state.interim.ifBlank { "Listening…" }
+                    state.isRecording -> "Recording. Tap the stop button when you're done."
+                    !state.online -> "You're offline. Built-in rules will read it and it will sync later."
+                    else -> "Type or dictate. The assistant fills in amount, category and date for you to confirm." +
+                        (QuickVoice.hint(state)?.let { " $it" } ?: "")
                 },
                 style = MaterialTheme.typography.bodySmall, color = if (state.listening) c.fg else c.subtle,
             )
-            state.speechIssue?.let { Text(it.message, style = MaterialTheme.typography.bodySmall, color = c.warning) }
+            state.speechIssue?.let { issue ->
+                InfoBanner(issue.message, tone = if (issue.fallbackToTyping) Tone.Danger else Tone.Warning, icon = Lucide.CircleAlert)
+                if (issue.fallbackToTyping) TayButton("Type instead", voice.dismissIssue, variant = ButtonVariant.Ghost, size = ButtonSize.Sm)
+            }
             state.message?.let { m ->
                 InfoBanner(m, tone = Tone.Warning, action = if (state.parsed == null && state.text.isNotBlank()) ({ TayButton("Enter manually", onManual, size = ButtonSize.Sm, variant = ButtonVariant.Secondary) }) else null)
             }

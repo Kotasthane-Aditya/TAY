@@ -16,6 +16,7 @@ import type {
   RoleDef,
   Designation,
   Expense,
+  EntryCategory,
   ExpenseCategory,
   Task,
   TaskStatus,
@@ -54,6 +55,8 @@ export type ErrorCode =
   | 'SPEECH_QUOTA_EXCEEDED'
   /** A dependency such as email delivery is not configured/available (503). */
   | 'SERVICE_UNAVAILABLE'
+  /** 503: a feature's database migration has not been applied yet (e.g. `/income*` before migration 007). */
+  | 'FEATURE_UNAVAILABLE'
   | 'INTERNAL'
 
 export interface Page<T> {
@@ -212,8 +215,13 @@ export interface TaskQuery {
   priority?: Priority[]
   categoryId?: string[]
   assigneeId?: string[]
-  /** 'mine' = created by or assigned to me; 'org' requires task.view_all */
+  /** Legacy: 'mine' = created by or assigned to me; 'org' requires task.view_all. Ignored by the server when `kind` is present. */
   scope?: 'mine' | 'assigned' | 'org'
+  /**
+   * Business accounts' two-way choice. `individual` = created by me and assigned to nobody but me; `organizational` =
+   * every other task I can see (whole organisation with task.view_all). Clients also send a matching legacy `scope`.
+   */
+  kind?: 'individual' | 'organizational'
   dueFrom?: string
   dueTo?: string
   tag?: string
@@ -493,7 +501,8 @@ export interface ParseExpenseResponse {
   expenses: ExpenseCandidate[]
 }
 
-// ---------- Expenses (rough book) ----------
+// ---------- Accounts: expenses (rough book) and income ----------
+// `/income*` mirrors `/expenses*` exactly (same query, request and response shapes); see docs §10b/§10c.
 
 export interface ExpenseQuery {
   from?: string
@@ -509,7 +518,8 @@ export interface CreateExpenseRequest {
   clientId: string
   amount: number
   currency?: string
-  category: ExpenseCategory
+  /** Expense category for `/expenses`, income category for `/income`. */
+  category: EntryCategory
   description: string
   spentOn: string
   paymentMethod?: string
@@ -523,10 +533,12 @@ export interface ExpenseSummaryResponse {
   currency: string
   total: number
   count: number
-  byCategory: { category: ExpenseCategory; total: number; count: number }[]
+  byCategory: { category: EntryCategory; total: number; count: number }[]
   byDay: { date: string; total: number }[]
   /** Team scope only */
   byUser?: { userId: string; name: string; total: number; count: number }[]
+  /** Entries in other currencies are NOT part of the totals above; they are reported here instead. */
+  otherCurrencies?: { currency: string; total: number; count: number }[]
 }
 
 // ---------- People: birthdays & work anniversaries ----------

@@ -140,7 +140,7 @@ function ProfileTab({ org, onSaved }: { org: Organization; onSaved: (o: Organiza
           onChange={(e) => setCurrency(e.target.value)}
           options={CURRENCIES.map((c) => ({ value: c, label: currencyLabel(c) }))}
           error={errors.currency}
-          hint="Default currency for expense entries."
+          hint="Default currency for expense and income entries."
         />
       </div>
       <SaveBar dirty={dirty} busy={busy} onSave={save} onReset={reset} />

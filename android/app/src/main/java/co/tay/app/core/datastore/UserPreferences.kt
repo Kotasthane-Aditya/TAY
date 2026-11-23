@@ -6,8 +6,10 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import co.tay.app.core.designsystem.ThemePref
+import co.tay.app.domain.model.TaskKind
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -31,6 +33,8 @@ class UserPreferences @Inject constructor(@ApplicationContext private val contex
     private val orgBrand = booleanPreferencesKey("use_org_branding")
     private val taskView = stringPreferencesKey("task_view")
     private val voiceLang = stringPreferencesKey("voice_language")
+    /** Per user, so two people signing in on one phone do not inherit each other's mode. */
+    private fun taskKindKey(userId: String) = stringPreferencesKey("task_kind_$userId")
 
     val flow: Flow<UiPrefs> = context.prefsStore.data.map { p ->
         UiPrefs(
@@ -40,6 +44,10 @@ class UserPreferences @Inject constructor(@ApplicationContext private val contex
             voiceLanguage = p[voiceLang],
         )
     }
+
+    /** Last Individual / Organizational choice of this signed-in user (null = never chosen: the screen defaults to Organizational). */
+    suspend fun taskKind(userId: String): TaskKind? = TaskKind.fromWire(context.prefsStore.data.first()[taskKindKey(userId)])
+    suspend fun setTaskKind(userId: String, kind: TaskKind) = context.prefsStore.edit { it[taskKindKey(userId)] = kind.wire }
 
     suspend fun setTheme(value: ThemePref) = context.prefsStore.edit { it[theme] = value.name }
     suspend fun setUseOrgBranding(value: Boolean) = context.prefsStore.edit { it[orgBrand] = value }

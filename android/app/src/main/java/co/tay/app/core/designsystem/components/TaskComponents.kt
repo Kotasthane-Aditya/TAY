@@ -1,7 +1,11 @@
 package co.tay.app.core.designsystem.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
@@ -79,7 +83,10 @@ fun TaskFlags(task: Task, modifier: Modifier = Modifier) {
     }
 }
 
-/** Compact task card used by lists, Kanban and dashboards. */
+/**
+ * Compact task card used by lists, Kanban and dashboards. Three tight rows so more tasks fit on screen:
+ * title + priority; due date + flags + assignees; then "number · category" with an optional [footer] (status, "Move to…").
+ */
 @Composable
 fun TaskCard(
     task: Task,
@@ -88,28 +95,38 @@ fun TaskCard(
     category: Category? = null,
     assignees: List<AvatarPerson> = emptyList(),
     compact: Boolean = false,
+    footer: (@Composable () -> Unit)? = null,
 ) {
     val c = TayTheme.colors
-    TayCard(modifier, onClick = onClick, contentPadding = 12.dp) {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val showCategory = !compact && category != null
+    TayCard(modifier, onClick = onClick, contentPadding = 10.dp) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-                Column(Modifier.weight(1f)) {
-                    task.number?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = c.subtle) }
-                    Text(
-                        task.title, style = MaterialTheme.typography.titleSmall,
-                        color = if (task.status == TaskStatus.Completed) c.muted else c.fg,
-                        textDecoration = if (task.status == TaskStatus.Completed) TextDecoration.LineThrough else null,
-                        maxLines = 3, overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                Text(
+                    task.title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
+                    color = if (task.status == TaskStatus.Completed) c.muted else c.fg,
+                    textDecoration = if (task.status == TaskStatus.Completed) TextDecoration.LineThrough else null,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
                 PriorityBadge(task.priority)
             }
-            if (!compact && category != null) CategoryChip(category)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 DueLabel(task.dueAt, task.status, Modifier.weight(1f, fill = false))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TaskFlags(task)
-                    if (!compact && assignees.isNotEmpty()) AvatarStack(assignees)
+                    if (!compact && assignees.isNotEmpty()) AvatarStack(assignees, size = 22.dp)
+                }
+            }
+            if (task.number != null || showCategory || footer != null) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        task.number?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = c.subtle, maxLines = 1) }
+                        if (showCategory && category != null) {
+                            Box(Modifier.size(6.dp).clip(CircleShape).background(parseHexColor(category.color)))
+                            Text(category.name, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelSmall, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    footer?.invoke()
                 }
             }
         }

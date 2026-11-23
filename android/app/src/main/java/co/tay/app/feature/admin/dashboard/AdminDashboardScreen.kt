@@ -66,7 +66,6 @@ import co.tay.app.domain.model.TaskStatus
 import co.tay.app.feature.admin.tasks.AssignActionSheet
 import co.tay.app.feature.admin.tasks.GridRows
 import co.tay.app.feature.admin.tasks.SectionCard
-import co.tay.app.feature.admin.tasks.pct
 import com.composables.icons.lucide.AlarmClock
 import com.composables.icons.lucide.ArrowRight
 import com.composables.icons.lucide.ChartColumn
@@ -245,20 +244,21 @@ private fun MiniCard(title: String, icon: androidx.compose.ui.graphics.vector.Im
 @Composable
 private fun CategoryChart(data: AdminDashboardResponse) {
     val c = TayTheme.colors
-    val rows = data.byCategory.filter { it.count > 0 || it.overdue > 0 }
-    SectionCard("Tasks by category", subtitle = "Total tasks with overdue count") {
-        if (rows.isEmpty()) EmptyState("No categorised tasks")
+    val rows = DashboardStats.categoryRows(data)
+    fun colorOf(r: CategorySlice) = r.color?.let { parseHexColor(it) } ?: c.subtle
+    SectionCard("Tasks by category", subtitle = "All ${data.totals.total} tasks, with overdue count") {
+        if (rows.isEmpty()) EmptyState("No tasks yet")
         else {
             SimpleBarChart(
-                rows.map { ChartPoint(if (it.name.length > 10) it.name.take(9) + "…" else it.name, it.count.toFloat(), parseHexColor(it.color)) },
+                rows.map { ChartPoint(it.name, it.count.toDouble(), colorOf(it)) },
                 description = "Tasks per category",
             )
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                rows.sortedByDescending { it.count }.forEach { r ->
+                rows.forEach { r ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(Modifier.size(10.dp).clip(CircleShape).background(parseHexColor(r.color)))
+                        Box(Modifier.size(10.dp).clip(CircleShape).background(colorOf(r)))
                         Text(r.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = c.fg, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text("${r.count} tasks", style = MaterialTheme.typography.bodySmall, color = c.muted)
+                        Text("${r.count} task${if (r.count == 1) "" else "s"}", style = MaterialTheme.typography.bodySmall, color = c.muted)
                         if (r.overdue > 0) TayBadge("${r.overdue} overdue", tone = Tone.Danger)
                     }
                 }
@@ -275,7 +275,7 @@ private fun PriorityDonut(data: AdminDashboardResponse) {
     SectionCard("Open tasks by priority") {
         if (total == 0) EmptyState("No open tasks")
         else Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            DonutChart(data.byPriority.map { ChartPoint(it.priority.label, it.count.toFloat(), color(it.priority)) }, centerValue = total.toString(), centerLabel = "open", description = "Open tasks by priority")
+            DonutChart(data.byPriority.map { ChartPoint(it.priority.label, it.count.toDouble(), color(it.priority)) }, centerValue = total.toString(), centerLabel = "open", description = "Open tasks by priority")
             ChartLegend(data.byPriority.map { "${it.priority.label} · ${it.count}" to color(it.priority) })
         }
     }
@@ -299,11 +299,12 @@ private fun Workload(data: AdminDashboardResponse) {
 private fun WorkloadRow(r: AdminWorkload, max: Int) {
     val c = TayTheme.colors
     val load = r.open + r.overdue
-    val onTimeColor = if (r.onTimeRate >= 80) c.success else if (r.onTimeRate >= 50) c.warning else c.danger
-    Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = "${r.name}: ${r.open} open, ${r.overdue} overdue, ${r.completed} completed, ${pct(r.onTimeRate)} on time" }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    val onTimeText = DashboardStats.onTimeText(r.completed, r.onTimeRate)
+    val onTimeColor = if (onTimeText == null) c.subtle else if (r.onTimeRate >= 80) c.success else if (r.onTimeRate >= 50) c.warning else c.danger
+    Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = "${r.name}: ${r.open} open, ${r.overdue} overdue, ${r.completed} completed, ${onTimeText ?: "no completed tasks yet"}" }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(r.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = c.fg, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text("${pct(r.onTimeRate)} on time", style = MaterialTheme.typography.labelLarge, color = onTimeColor)
+            Text(onTimeText ?: "No completed yet", style = MaterialTheme.typography.labelLarge, color = onTimeColor)
         }
         Text("${r.open} open · ${r.overdue} overdue · ${r.completed} completed", style = MaterialTheme.typography.bodySmall, color = if (r.overdue > 0) c.danger else c.muted)
         Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(c.surface2)) {

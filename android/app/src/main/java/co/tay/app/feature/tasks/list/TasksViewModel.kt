@@ -11,7 +11,9 @@ import co.tay.app.core.datastore.UserPreferences
 import co.tay.app.core.notify.ReminderScheduler
 import co.tay.app.core.session.SessionManager
 import co.tay.app.core.utilities.Format
+import co.tay.app.domain.model.Perm
 import co.tay.app.domain.model.Task
+import co.tay.app.domain.model.TaskKind
 import co.tay.app.domain.model.TaskStatus
 import co.tay.app.domain.repository.LookupRepository
 import co.tay.app.domain.repository.TaskList
@@ -23,6 +25,7 @@ import co.tay.app.feature.tasks.logic.CalendarLogic
 import co.tay.app.feature.tasks.logic.TaskFilterState
 import co.tay.app.feature.tasks.logic.TaskPermissions
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -62,6 +65,7 @@ data class TasksUiState(
 interface TasksActions {
     fun setView(view: TaskViewMode)
     fun setSearch(q: String)
+    fun setKind(kind: TaskKind)
     fun updateFilters(change: (TaskFilterState) -> TaskFilterState)
     fun clearFilters()
     fun refresh()
@@ -90,6 +94,7 @@ class TasksViewModel @Inject constructor(
     val state: StateFlow<TasksUiState> = _state.asStateFlow()
     val lookups: StateFlow<Lookups> = lookup.snapshot(viewModelScope)
 
+    private val ready = CompletableDeferred<Unit>()
     private var loadJob: Job? = null
     private var searchJob: Job? = null
 
@@ -98,26 +103,48 @@ class TasksViewModel @Inject constructor(
         viewModelScope.launch {
             // Persisted view mode; the first emission decides what the first load fetches.
             val stored = prefs.flow.first().taskView
+            val storedKind = meId?.let { runCatching { prefs.taskKind(it) }.getOrNull() }
             val req = handoff.take()
-            _state.update { it.copy(view = req?.view ?: stored, filters = req?.filters ?: it.filters) }
+            val filters = (req?.filters ?: _state.value.filters).let { it.copy(kind = resolveKind(it.kind, storedKind)) }
+            _state.update { it.copy(view = req?.view ?: stored, filters = filters) }
             if (req?.view != null) prefs.setTaskView(req.view)
             reload()
-            // A dashboard tile can ask for a filtered list while this screen is already alive.
-            launch { handoff.request.filterNotNull().collect { r -> handoff.take(); applyRequest(r) } }
+            ready.complete(Unit)
             repo.revision.drop(1).collect { reload(silent = true) }
         }
     }
 
+    private val me get() = session.currentUser
+    private val meId get() = me?.id
+
+    /** Organisation accounts always have a kind (requested, else last choice, else Organizational); individual accounts none. */
+    private fun resolveKind(requested: TaskKind?, stored: TaskKind?): TaskKind? = TaskKind.resolve(requested, stored, me?.isBusiness == true)
+
+    private fun TaskFilterState.query(page: Int? = null, pageSize: Int? = null, calendar: Pair<java.time.LocalDate, java.time.LocalDate>? = null) =
+        toQuery(page = page, pageSize = pageSize, calendar = calendar, canViewAll = me?.can(Perm.TASK_VIEW_ALL) == true)
+
+    /**
+     * Applies a dashboard request posted while the Tasks screen is open. Called from the screen's composition (not from
+     * the ViewModel scope): a ViewModel left behind by navigation can outlive its screen for a moment, and would swallow
+     * the request meant for the new one. Starts only after the initial load decided the first state.
+     */
+    suspend fun collectHandoff() {
+        ready.await()
+        handoff.request.filterNotNull().collect { r -> handoff.take(); applyRequest(r) }
+    }
+
     private fun applyRequest(r: TaskListRequest) {
-        _state.update { it.copy(filters = r.filters, view = r.view ?: it.view, items = emptyList(), total = 0, loadedPages = 0, selecting = false, selected = emptySet()) }
+        // A tile that names no kind keeps the one on screen; one that suggests a kind shows it (without overwriting the saved choice).
+        val filters = r.filters.copy(kind = resolveKind(r.filters.kind, _state.value.filters.kind))
+        _state.update { it.copy(filters = filters, view = r.view ?: it.view, items = emptyList(), total = 0, loadedPages = 0, selecting = false, selected = emptySet()) }
         r.view?.let { v -> viewModelScope.launch { prefs.setTaskView(v) } }
         reload()
     }
 
     private suspend fun fetch(s: TasksUiState, pageSize: Int, page: Int): AppResult<TaskList> = when (s.view) {
-        TaskViewMode.List -> repo.list(s.filters.toQuery(page = page, pageSize = pageSize))
-        TaskViewMode.Board -> repo.listAll(s.filters.toQuery())
-        TaskViewMode.Calendar -> repo.listAll(s.filters.toQuery(calendar = CalendarLogic.range(s.month)))
+        TaskViewMode.List -> repo.list(s.filters.query(page = page, pageSize = pageSize))
+        TaskViewMode.Board -> repo.listAll(s.filters.query())
+        TaskViewMode.Calendar -> repo.listAll(s.filters.query(calendar = CalendarLogic.range(s.month)))
     }
 
     private fun reload(silent: Boolean = false, refreshing: Boolean = false) {
@@ -157,6 +184,13 @@ class TasksViewModel @Inject constructor(
         searchJob = viewModelScope.launch { delay(SEARCH_DEBOUNCE_MS); reload() }
     }
 
+    override fun setKind(kind: TaskKind) {
+        if (me?.isBusiness != true || kind == _state.value.filters.kind) return
+        _state.update { it.copy(filters = it.filters.copy(kind = kind), items = emptyList(), total = 0, loadedPages = 0, selecting = false, selected = emptySet(), error = null) }
+        meId?.let { id -> viewModelScope.launch { runCatching { prefs.setTaskKind(id, kind) } } }
+        reload()
+    }
+
     override fun updateFilters(change: (TaskFilterState) -> TaskFilterState) {
         _state.update { it.copy(filters = change(it.filters)) }
         searchJob?.cancel()
@@ -174,7 +208,7 @@ class TasksViewModel @Inject constructor(
         _state.update { it.copy(loadingMore = true) }
         viewModelScope.launch {
             val next = s.loadedPages + 1
-            when (val r = repo.list(s.filters.toQuery(page = next, pageSize = PAGE_SIZE))) {
+            when (val r = repo.list(s.filters.query(page = next, pageSize = PAGE_SIZE))) {
                 is AppResult.Success -> _state.update {
                     val merged = (it.items + r.value.items).distinctBy { t -> t.id }
                     it.copy(items = merged, total = r.value.total.coerceAtLeast(merged.size), loadedPages = next, loadingMore = false, fromCache = it.fromCache || r.value.fromCache)

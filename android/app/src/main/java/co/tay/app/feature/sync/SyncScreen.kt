@@ -114,8 +114,10 @@ private fun StatusCard(state: SyncUiState, vm: SyncViewModel) {
     val c = TayTheme.colors
     TayCard {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            // With large text the status and the button no longer fit side by side (the word "Online" broke in two): stack them.
+            val stacked = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
+            val statusRow: @Composable (Modifier) -> Unit = { m ->
+                Row(m.semantics { liveRegion = LiveRegionMode.Polite }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(if (state.online) Lucide.Cloud else Lucide.CloudOff, null, Modifier.size(40.dp).clip(AppShapes.card).background(if (state.online) c.successSoft else c.warningSoft).padding(9.dp), tint = if (state.online) c.success else c.warning)
                     Column {
                         Text(
@@ -128,8 +130,12 @@ private fun StatusCard(state: SyncUiState, vm: SyncViewModel) {
                         )
                     }
                 }
+            }
+            val syncButton: @Composable () -> Unit = {
                 TayButton("Sync now", vm::syncNow, enabled = state.online, loading = state.flushing, leadingIcon = Lucide.RefreshCw)
             }
+            if (stacked) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { statusRow(Modifier.fillMaxWidth()); syncButton() }
+            else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { statusRow(Modifier.weight(1f)); syncButton() }
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatTile("Queued", "${state.queue.size}", Modifier.weight(1f).widthIn(min = 120.dp))
                 StatTile("Conflicts", "${state.conflicts.size}", Modifier.weight(1f).widthIn(min = 120.dp), tone = if (state.conflicts.isNotEmpty()) Tone.Warning else Tone.Neutral)

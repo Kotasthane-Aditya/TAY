@@ -90,7 +90,7 @@ private fun InsightsBody(d: InsightsData, lookups: Lookups) {
         { m -> StatTile("Overdue", "${s.overdue}", m, if (s.overdue > 0) Tone.Danger else Tone.Success) },
         { m ->
             StatTile(
-                "On-time rate", "${d.onTimeRate}%", m, if (d.onTimeRate >= 80) Tone.Success else if (d.onTimeRate >= 60) Tone.Warning else Tone.Danger,
+                "On-time rate", d.onTimeRate?.let { "$it%" } ?: "—", m, when { d.onTimeRate == null -> Tone.Neutral; d.onTimeRate >= 80 -> Tone.Success; d.onTimeRate >= 60 -> Tone.Warning; else -> Tone.Danger },
                 caption = d.turnaround.avgHours.takeIf { it > 0 }?.let { "Avg turnaround ${InsightsLogic.formatHours(it)}" },
             )
         },
@@ -104,12 +104,11 @@ private fun InsightsBody(d: InsightsData, lookups: Lookups) {
         }
     }
 
-    val statusPoints = listOf(ChartPoint("Completed", s.completed.toFloat(), c.success), ChartPoint("Pending", s.pending.toFloat(), c.subtle), ChartPoint("In progress", s.inProgress.toFloat(), c.info), ChartPoint("Overdue", s.overdue.toFloat(), c.danger))
-    val byCat = d.tasks.groupBy { it.categoryId ?: "" }.map { (id, list) ->
-        val cat = lookups.category(id.ifEmpty { null })
-        ChartPoint(cat?.name ?: "Uncategorised", list.size.toFloat(), cat?.let { parseHexColor(it.color) } ?: c.subtle)
-    }.sortedByDescending { it.value }.take(8)
-    val priorityPoints = Priority.entries.map { p -> ChartPoint(p.label, d.tasks.count { it.priority == p }.toFloat(), when (p) { Priority.High -> c.danger; Priority.Medium -> c.warning; Priority.Low -> c.info }) }
+    val statusPoints = listOf(ChartPoint("Completed", s.completed.toDouble(), c.success), ChartPoint("Pending", s.pending.toDouble(), c.subtle), ChartPoint("In progress", s.inProgress.toDouble(), c.info), ChartPoint("Overdue", s.overdue.toDouble(), c.danger))
+    val byCat = InsightsLogic.categoryCounts(d.tasks, { id -> lookups.category(id)?.name }).map { cc ->
+        ChartPoint(cc.name, cc.count.toDouble(), cc.categoryId?.let { id -> lookups.category(id)?.color?.let { parseHexColor(it) } } ?: c.subtle)
+    }
+    val priorityPoints = Priority.entries.map { p -> ChartPoint(p.label, d.tasks.count { it.priority == p }.toDouble(), when (p) { Priority.High -> c.danger; Priority.Medium -> c.warning; Priority.Low -> c.info }) }
 
     val wide = !co.tay.app.core.designsystem.isCompactWidth
     val blocks: List<@Composable () -> Unit> = listOf(
@@ -117,11 +116,15 @@ private fun InsightsBody(d: InsightsData, lookups: Lookups) {
         {
             ChartCardBox("14-day trend", "Tasks completed vs created per day") {
                 val labels = s.trend.map { runCatching { LocalDate.parse(it.date).format(DateTimeFormatter.ofPattern("d MMM")) }.getOrDefault(it.date) }
-                TrendChart(labels, listOf(LineSeries("Completed", c.success, s.trend.map { it.completed.toFloat() }), LineSeries("Created", c.brand, s.trend.map { it.created.toFloat() })), description = "Tasks completed and created per day")
+                TrendChart(labels, listOf(LineSeries("Completed", c.success, s.trend.map { it.completed.toDouble() }), LineSeries("Created", c.brand, s.trend.map { it.created.toDouble() })), description = "Tasks completed and created per day")
                 ChartLegend(listOf("Completed ${s.trend.sumOf { it.completed }}" to c.success, "Created ${s.trend.sumOf { it.created }}" to c.brand))
             }
         },
-        { ChartCardBox("Tasks by category") { if (byCat.isEmpty()) Text("No tasks yet.", style = MaterialTheme.typography.bodyMedium, color = c.subtle) else SimpleBarChart(byCat, description = "Tasks by category") } },
+        { ChartCardBox("Tasks by category") { if (byCat.isEmpty()) Text("No tasks yet.", style = MaterialTheme.typography.bodyMedium, color = c.subtle) else {
+            SimpleBarChart(byCat, description = "Tasks by category")
+            // Names are cut to fit under the bars, so list them in full with their counts.
+            ChartLegend(byCat.map { "${it.label} ${it.value.toInt()}" to (it.color ?: c.subtle) })
+        } } },
         {
             ChartCardBox("Tasks by priority") {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) { DonutChart(priorityPoints, size = 160.dp, centerValue = "${d.tasks.size}", centerLabel = "tasks", description = "Tasks by priority") }
@@ -130,7 +133,7 @@ private fun InsightsBody(d: InsightsData, lookups: Lookups) {
         },
         {
             ChartCardBox("Turnaround time", "Average hours from creation to completion, by week (last 30 days)") {
-                SimpleBarChart(d.turnaround.series.map { ChartPoint(it.period, it.avgHours.toFloat()) }, valueFormatter = { "${it.toInt()}h" }, description = "Average turnaround ${InsightsLogic.formatHours(d.turnaround.avgHours)} by week")
+                SimpleBarChart(d.turnaround.series.map { ChartPoint(it.period, it.avgHours.toDouble()) }, valueFormatter = { "${it.toInt()}h" }, description = "Average turnaround ${InsightsLogic.formatHours(d.turnaround.avgHours)} by week")
             }
         },
     )

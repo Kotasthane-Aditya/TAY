@@ -11,6 +11,8 @@ import { markFollowUpDone, RescheduleFollowUpModal } from '@/components/tasks/Fo
 import { ExtensionStatusBadge } from '@/components/tasks/taskActions'
 import { useAsync } from '@/hooks/useAsync'
 import { cn, fmtDate, PRIORITY_LABEL } from '@/lib/format'
+import { onTimeText, onTimeTone, plural } from '@/lib/stats'
+import { dominantKind } from '@/lib/taskKind'
 import { useAuthStore } from '@/store/authStore'
 import { useIntakeStore } from '@/store/intakeStore'
 import { useSyncStore } from '@/store/syncStore'
@@ -32,6 +34,9 @@ export default function PersonalDashboardPage() {
 
   const today = format(new Date(), 'yyyy-MM-dd')
   const s = data?.stats
+  // Business accounts split the task list into Individual / Organizational: send tiles to the one holding most of their tasks.
+  const kindParam = (tasks: Task[] | undefined) => (user.accountType === 'business' ? `kind=${dominantKind(tasks ?? [], user.id)}` : '')
+  const tasksLink = (query: string, tasks: Task[] | undefined) => `/app/tasks?${[query, kindParam(tasks)].filter(Boolean).join('&')}`
 
   return (
     <div className="space-y-6">
@@ -64,10 +69,10 @@ export default function PersonalDashboardPage() {
               Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-20" />)
             ) : (
               <>
-                <StatCard label="Due today" value={data!.today.length} icon={<CalendarCheck className="h-5 w-5" />} tone="brand" onClick={() => navigate(`/app/tasks?from=${today}&to=${today}&status=pending&status=in_progress`)} />
-                <StatCard label="Overdue" value={data!.overdue.length} icon={<AlertTriangle className="h-5 w-5" />} tone={data!.overdue.length ? 'danger' : 'success'} onClick={() => navigate('/app/tasks?status=overdue')} />
+                <StatCard label="Due today" value={data!.today.length} icon={<CalendarCheck className="h-5 w-5" />} tone="brand" onClick={() => navigate(tasksLink(`from=${today}&to=${today}&status=pending&status=in_progress`, data?.today))} />
+                <StatCard label="Overdue" value={data!.overdue.length} icon={<AlertTriangle className="h-5 w-5" />} tone={data!.overdue.length ? 'danger' : 'success'} onClick={() => navigate(tasksLink('status=overdue', data?.overdue))} />
                 <StatCard label="Follow-ups" value={data!.followUps.length} hint="pending" icon={<AlarmClock className="h-5 w-5" />} tone="info" onClick={() => navigate('/app/follow-ups')} />
-                <StatCard label="On-time rate" value={`${s!.onTimeRate}%`} icon={<Gauge className="h-5 w-5" />} tone={s!.onTimeRate >= 80 ? 'success' : s!.onTimeRate >= 60 ? 'warning' : 'danger'} onClick={() => navigate('/app/tasks?status=completed')} />
+                <StatCard label="On-time rate" value={onTimeText(s!.onTimeRate, s!.completed)} hint={s!.completed ? undefined : 'Nothing completed yet'} icon={<Gauge className="h-5 w-5" />} tone={onTimeTone(s!.onTimeRate, s!.completed)} onClick={() => navigate('/app/tasks?status=completed')} />
               </>
             )}
           </div>
@@ -75,17 +80,17 @@ export default function PersonalDashboardPage() {
           {data && (
             <div className="grid gap-5 lg:grid-cols-3">
               <div className="space-y-5 lg:col-span-2">
-                <Section title="Today" subtitle={data.today.length ? `${data.today.length} task${data.today.length > 1 ? 's' : ''} due today` : undefined} link={{ to: `/app/tasks?from=${today}&to=${today}`, label: 'View all' }}>
+                <Section title="Today" subtitle={data.today.length ? `${plural(data.today.length, 'task')} due today` : undefined} link={{ to: tasksLink(`from=${today}&to=${today}`, data.today), label: 'View all' }}>
                   {data.today.length ? <QuickList tasks={data.today} /> : <Empty>Nothing due today. Enjoy the breathing room.</Empty>}
                 </Section>
 
                 {data.overdue.length > 0 && (
-                  <Section title={<span className="text-danger">Overdue</span>} subtitle="These have slipped past their deadline" accent link={{ to: '/app/tasks?status=overdue', label: 'View all' }}>
+                  <Section title={<span className="text-danger">Overdue</span>} subtitle="These have slipped past their deadline" accent link={{ to: tasksLink('status=overdue', data.overdue), label: 'View all' }}>
                     <QuickList tasks={data.overdue} />
                   </Section>
                 )}
 
-                <Section title="Upcoming deadlines" subtitle="Next 7 days" link={{ to: '/app/tasks?view=calendar', label: 'Calendar' }}>
+                <Section title="Upcoming deadlines" subtitle="Next 7 days" link={{ to: tasksLink('view=calendar', data.upcoming), label: 'Calendar' }}>
                   {data.upcoming.length ? <UpcomingByDay tasks={data.upcoming} /> : <Empty>No deadlines in the next week.</Empty>}
                 </Section>
               </div>
@@ -108,8 +113,8 @@ export default function PersonalDashboardPage() {
 
                 <ChartCard
                   title="Last 14 days"
-                  subtitle={`On-time rate ${s!.onTimeRate}%`}
-                  summary={`Over the last 14 days you completed ${s!.trend.reduce((a, b) => a + b.completed, 0)} tasks and created ${s!.trend.reduce((a, b) => a + b.created, 0)}.`}
+                  subtitle="Completed and created per day"
+                  summary={`Over the last 14 days you completed ${plural(s!.trend.reduce((a, b) => a + b.completed, 0), 'task')} and created ${s!.trend.reduce((a, b) => a + b.created, 0)}.`}
                   height={160}
                   footer={
                     <ChartLegend
@@ -147,7 +152,7 @@ export default function PersonalDashboardPage() {
                   }
                 >
                   <StatusDonut
-                    center={`${s!.onTimeRate}%`}
+                    center={onTimeText(s!.onTimeRate, s!.completed)}
                     centerLabel="on time"
                     data={[
                       { name: 'Completed', value: s!.completed, color: 'var(--success)' },

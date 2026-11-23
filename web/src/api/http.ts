@@ -115,7 +115,8 @@ export async function request<T>(method: HttpMethod, path: string, opts: Request
         signal: opts.signal,
         headers: {
           Accept: 'application/json',
-          ...(opts.form ? {} : { 'Content-Type': 'application/json' }),
+          // Only declare JSON when there is a body: the real API rejects `Content-Type: application/json` with an empty body (DELETE).
+          ...(opts.form || opts.body === undefined ? {} : { 'Content-Type': 'application/json' }),
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: opts.form ?? (opts.body !== undefined ? JSON.stringify(opts.body) : undefined),

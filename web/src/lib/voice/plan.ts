@@ -60,3 +60,26 @@ export function extractionLanguage(input: { detectedLanguage?: string | null; se
   if (selected && selected.toLowerCase() !== AUTO) return selected
   return clean(input.profile ?? undefined) ?? 'en-IN'
 }
+
+// ---------- Microphone availability (shared by the Capture page and the Accounts quick add) ----------
+
+export type MicBlock = 'checking' | 'auto' | 'unsupported' | 'no-dictation'
+
+/** Why the microphone can't be used right now, if it can't. */
+export function micBlock(input: { online: boolean; configState: string; active: boolean; plan: VoicePlan; recorderSupported: boolean; dictationSupported: boolean }): MicBlock | undefined {
+  const { online, configState, active, plan } = input
+  if (online && (configState === 'loading' || configState === 'idle') && !active) return 'checking'
+  if (plan.mode === 'blocked-auto-on-device') return 'auto'
+  if (!input.recorderSupported && !(plan.mode === 'on-device' && input.dictationSupported)) return 'unsupported'
+  if (plan.mode === 'on-device' && !input.dictationSupported) return 'no-dictation'
+  return undefined
+}
+
+/**
+ * Language sent to /ai/parse-expense. Typed text uses the profile language (as before); spoken text uses
+ * the detected language, else the selected one, else the profile language.
+ */
+export function parseLanguage(input: { usedVoice: boolean; detectedLanguage?: string | null; selected?: string | null; profile?: string | null }): string {
+  if (!input.usedVoice) return clean(input.profile ?? undefined) ?? 'en-IN'
+  return extractionLanguage({ detectedLanguage: input.detectedLanguage, selected: input.selected, profile: input.profile })
+}
