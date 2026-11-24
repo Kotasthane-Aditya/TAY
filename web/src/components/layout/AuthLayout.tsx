@@ -17,7 +17,7 @@ export function AuthLayout({ wide }: { wide?: boolean }) {
         <div className="pointer-events-none absolute -top-24 -right-24 h-80 w-80 rounded-full bg-white/10" aria-hidden />
         <div className="pointer-events-none absolute -bottom-32 -left-20 h-96 w-96 rounded-full bg-black/10" aria-hidden />
         <Link to="/" className="relative flex w-fit items-center" aria-label="tay.co.in home">
-          <TayLogo size="md" tone="inverse" className="[&>svg]:rounded-[10px] [&>svg]:ring-1 [&>svg]:ring-white/30" />
+          <TayLogo size="lg" tone="inverse" />
         </Link>
         <div className="relative space-y-6">
           <h2 className="text-3xl leading-tight font-semibold">Capture tasks the way you talk. Let AI handle the follow-through.</h2>
