@@ -63,7 +63,6 @@ fun ExtensionApprovalsScreen(onOpenTask: (String) -> Unit, vm: ExtensionApproval
 @Composable
 fun ExtensionApprovalsContent(state: ExtensionsState, people: List<DirectoryEntry>, vm: ExtensionApprovalsViewModel, onOpenTask: (String) -> Unit) {
     val c = TayTheme.colors
-    val full = GridItemSpan(Int.MAX_VALUE)
     ScreenScaffold(title = "Extension approvals") { padding ->
         PullRefreshBox(state.refreshing, { vm.load(true) }, Modifier.fillMaxSize().padding(padding)) {
             ContentWidth {
@@ -74,10 +73,10 @@ fun ExtensionApprovalsContent(state: ExtensionsState, people: List<DirectoryEntr
                         GridCells.Adaptive(340.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        item(span = { full }) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
                             Text("Review requests from employees for more time on their tasks", style = MaterialTheme.typography.bodyMedium, color = c.muted)
                         }
-                        item(span = { full }) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 co.tay.app.core.designsystem.components.ChoiceChips(
                                     listOf(ExtensionStatus.Pending to "Pending", ExtensionStatus.Approved to "Approved", ExtensionStatus.Rejected to "Rejected")
@@ -86,7 +85,7 @@ fun ExtensionApprovalsContent(state: ExtensionsState, people: List<DirectoryEntr
                                 )
                             }
                         }
-                        if (state.visible.isEmpty()) item(span = { full }) {
+                        if (state.visible.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                             TayCard {
                                 EmptyState(
                                     if (state.tab == ExtensionStatus.Pending) "No pending requests" else "No ${state.tab.name.lowercase()} requests",

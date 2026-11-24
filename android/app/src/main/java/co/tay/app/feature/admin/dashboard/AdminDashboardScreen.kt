@@ -28,8 +28,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import co.tay.app.core.common.Loadable
@@ -233,7 +237,14 @@ private fun MiniCard(title: String, icon: androidx.compose.ui.graphics.vector.Im
                 stats.forEach { (label, value, color) ->
                     Column(Modifier.weight(1f).clip(AppShapes.control).background(c.surface2).padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(value.toString(), style = MaterialTheme.typography.titleLarge, color = color)
-                        Text(label, style = MaterialTheme.typography.labelSmall, color = c.subtle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        // With a large system font a one-word label used to break mid-word ("Reschedul/ed"): it now shrinks to one line;
+                        // labels with spaces ("Aging (over threshold)") still wrap, between words.
+                        val labelStyle = MaterialTheme.typography.labelSmall
+                        BasicText(
+                            label, style = labelStyle.copy(color = c.subtle, textAlign = TextAlign.Center),
+                            maxLines = if (' ' in label) 2 else 1, overflow = TextOverflow.Ellipsis,
+                            autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = labelStyle.fontSize),
+                        )
                     }
                 }
             }

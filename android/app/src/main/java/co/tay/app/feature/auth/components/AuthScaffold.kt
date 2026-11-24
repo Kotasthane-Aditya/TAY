@@ -63,13 +63,13 @@ fun TayWordmark(modifier: Modifier = Modifier) {
 }
 
 /**
- * The product logo (stacked-check mark + "TAY") used on every auth screen. It is a vector (sharp at any density) and sits on a
- * white chip so the navy artwork stays readable in the dark theme too.
+ * The product logo (two check marks above "TAY") used on every auth screen. It is a vector (sharp at any density) and sits on a
+ * white chip so the blue artwork stays readable in the dark theme too.
  */
 @Composable
 fun TayBrandHeader(modifier: Modifier = Modifier) {
-    Box(modifier.background(Color.White, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 8.dp)) {
-        Image(painterResource(R.drawable.ic_tay_logo), contentDescription = "tay.co.in", modifier = Modifier.height(40.dp))
+    Box(modifier.background(Color.White, RoundedCornerShape(14.dp)).padding(horizontal = 10.dp, vertical = 8.dp)) {
+        Image(painterResource(R.drawable.ic_tay_logo), contentDescription = "tay.co.in", modifier = Modifier.height(64.dp))
     }
 }
 

@@ -182,7 +182,6 @@ private fun TaskGrid(
     onOpenTask: (String) -> Unit,
 ) {
     val c = TayTheme.colors
-    val full = GridItemSpan(Int.MAX_VALUE)
     val personById = remember(people) { people.associateBy { it.id } }
     val categoryById = remember(categories) { categories.associateBy { it.id } }
     LazyVerticalGrid(
@@ -192,8 +191,8 @@ private fun TaskGrid(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item(span = { full }) { FiltersCard(state.filters, categories, people, state.items, vm) }
-        item(span = { full }) {
+        item(span = { GridItemSpan(maxLineSpan) }) { FiltersCard(state.filters, categories, people, state.items, vm) }
+        item(span = { GridItemSpan(maxLineSpan) }) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(
                     if (state.loading) "Loading…" else "Showing ${state.items.size} of ${plural(state.total, "task")}",
@@ -202,8 +201,8 @@ private fun TaskGrid(
                 if (state.filters.activeCount > 0) TayButton("Clear filters", vm::clearFilters, variant = ButtonVariant.Ghost, size = ButtonSize.Sm, leadingIcon = Lucide.X)
             }
         }
-        if (state.fromCache) item(span = { full }) { InfoBanner("Showing cached tasks — you appear to be offline.", tone = Tone.Warning) }
-        if (state.items.isNotEmpty()) item(span = { full }) {
+        if (state.fromCache) item(span = { GridItemSpan(maxLineSpan) }) { InfoBanner("Showing cached tasks — you appear to be offline.", tone = Tone.Warning) }
+        if (state.items.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
             val all = TaskSelection.allSelected(state.items.map { it.id }, state.selected)
             Row(
                 Modifier.fillMaxWidth().semantics { contentDescription = if (all) "Deselect all tasks" else "Select all loaded tasks" },
@@ -213,7 +212,7 @@ private fun TaskGrid(
                 Text("Select all loaded", style = MaterialTheme.typography.bodyMedium, color = c.fg)
             }
         }
-        if (state.items.isEmpty()) item(span = { full }) {
+        if (state.items.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
             TayCard { EmptyState("No tasks found", body = if (state.filters.activeCount > 0) "Try clearing some filters." else "Assign a task to get started.") }
         }
         items(state.items, key = { it.id }) { task ->
@@ -223,7 +222,7 @@ private fun TaskGrid(
                 onToggle = { vm.toggleSelected(task.id) }, onOpen = { onOpenTask(task.id) },
             )
         }
-        if (state.hasMore && state.items.isNotEmpty()) item(span = { full }) {
+        if (state.hasMore && state.items.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
             LaunchedEffect(state.items.size) { vm.loadMore() }
             InlineLoader()
         }

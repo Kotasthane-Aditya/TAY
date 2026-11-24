@@ -58,6 +58,19 @@ data class LineSeries(val name: String, val color: Color, val values: List<Doubl
 
 private fun fmtNum(v: Double): String = ChartMath.format(v)
 
+/** [ChartMath.frame] for a chart [height] tall, measured with the real (font-scaled) axis-label and tap read-out text. */
+@Composable
+private fun rememberFrame(measurer: TextMeasurer, labelStyle: TextStyle, tipStyle: TextStyle, height: Dp): ChartMath.Frame {
+    val density = LocalDensity.current
+    return remember(measurer, labelStyle, tipStyle, height, density) {
+        with(density) {
+            val labelH = measurer.measure("0", labelStyle, maxLines = 1).size.height.toFloat()
+            val tipH = measurer.measure("0", tipStyle, maxLines = 1).size.height.toFloat()
+            ChartMath.frame(height.toPx(), labelH, tipH, 1.dp.toPx())
+        }
+    }
+}
+
 @Composable
 fun ChartLegend(items: List<Pair<String, Color>>, modifier: Modifier = Modifier) {
     @OptIn(ExperimentalLayoutApi::class)
@@ -89,8 +102,11 @@ fun SimpleBarChart(
     val values = points.map { ChartMath.sane(it.value) }
     val summary = description + ": " + points.indices.joinToString("; ") { "${points[it].label} ${valueFormatter(values[it])}" }
     val labelStyle = TextStyle(fontSize = 11.sp, color = c.subtle)
-    val axis = remember(values) { ChartMath.axis(values.maxOrNull() ?: 0.0, ChartMath.isWhole(values)) }
+    val tipStyle = TextStyle(fontSize = 12.sp, color = c.fg)
+    val frame = rememberFrame(measurer, labelStyle, tipStyle, height)
+    val axis = remember(values, frame.maxIntervals) { ChartMath.axis(values.maxOrNull() ?: 0.0, ChartMath.isWhole(values), frame.maxIntervals) }
     val left = remember(axis, axisFormatter, density) { axisGutter(measurer, labelStyle, axis, axisFormatter, density) }
+    val labelSteps = remember(points, labelStyle, density) { mutableMapOf<Int, Int>() } // slot width (px) -> label step
     Canvas(
         modifier.fillMaxWidth().height(height).semantics { contentDescription = summary }
             .pointerInput(points, left) {
@@ -103,7 +119,7 @@ fun SimpleBarChart(
             },
     ) {
         if (points.isEmpty()) return@Canvas
-        val bottom = 22.dp.toPx(); val top = 20.dp.toPx()
+        val bottom = frame.bottom; val top = frame.top
         val chartH = size.height - bottom - top
         val maxV = axis.max
         axis.ticks.forEach { tick ->
@@ -114,8 +130,11 @@ fun SimpleBarChart(
         }
         val slot = (size.width - left) / points.size
         val barW = min(slot * 0.6f, 40.dp.toPx())
-        // Every label gets its own slot (cut with an ellipsis when too long); with very narrow slots only every n-th is drawn.
-        val every = ChartMath.labelStep(slot, 28.dp.toPx(), 0f)
+        // Every label gets its own slot and is cut with an ellipsis when too long, as long as the cut labels still tell the bars
+        // apart; otherwise (or with very narrow slots) only every n-th label is drawn, with more room.
+        val every = labelSteps.getOrPut(slot.toInt()) {
+            ChartMath.barLabelStep(points.map { it.label }, slot, 4.dp.toPx(), ChartMath.labelStep(slot, 28.dp.toPx(), 0f)) { l, room -> fitChars(measurer, l, labelStyle, room) }
+        }
         points.forEachIndexed { i, p ->
             val v = values[i]
             val h = chartH * (v / maxV).toFloat()
@@ -126,14 +145,23 @@ fun SimpleBarChart(
                 val room = max(slot * every - 4.dp.toPx(), 1f)
                 val t = measurer.measure(p.label, labelStyle, overflow = TextOverflow.Ellipsis, maxLines = 1, constraints = Constraints(maxWidth = room.toInt()))
                 val cx = left + slot * i + slot / 2f
-                drawText(t, topLeft = Offset((cx - t.size.width / 2f).coerceIn(0f, size.width - t.size.width), top + chartH + 4.dp.toPx()))
+                drawText(t, topLeft = Offset((cx - t.size.width / 2f).coerceIn(0f, size.width - t.size.width), top + chartH + frame.xLabelTop))
             }
             if (selected == i) {
-                val t = measurer.measure(valueFormatter(v), TextStyle(fontSize = 12.sp, color = c.fg))
+                val t = measurer.measure(valueFormatter(v), tipStyle)
                 drawText(t, topLeft = Offset((x + barW / 2f - t.size.width / 2f).coerceIn(0f, size.width - t.size.width), top + chartH - h - t.size.height - 2.dp.toPx()))
             }
         }
     }
+}
+
+/** How many leading characters of [text] fit in [room] px when the rest becomes "…" (all of them when the whole text fits). */
+private fun fitChars(measurer: TextMeasurer, text: String, style: TextStyle, room: Float): Int {
+    fun width(s: String) = measurer.measure(s, style, softWrap = false, maxLines = 1).size.width
+    if (width(text) <= room) return text.length
+    var lo = 0; var hi = text.length - 1
+    while (lo < hi) { val mid = (lo + hi + 1) / 2; if (width(text.take(mid) + "…") <= room) lo = mid else hi = mid - 1 }
+    return lo
 }
 
 /** Width of the y-axis label column: the widest tick label plus a gap, so large numbers never run out of the chart. */
@@ -161,8 +189,10 @@ fun TrendChart(
     val clean = remember(series) { series.map { s -> s.copy(values = s.values.map { ChartMath.sane(it) }) } }
     val summary = description + ": " + clean.joinToString("; ") { s -> "${s.name}: " + labels.zip(s.values).joinToString(", ") { (l, v) -> "$l ${valueFormatter(v)}" } }
     val labelStyle = TextStyle(fontSize = 11.sp, color = c.subtle)
+    val tipStyle = TextStyle(fontSize = 12.sp, color = c.fg)
+    val frame = rememberFrame(measurer, labelStyle, tipStyle, height)
     val all = clean.flatMap { it.values }
-    val axis = remember(clean) { ChartMath.axis(all.maxOrNull() ?: 0.0, ChartMath.isWhole(all)) }
+    val axis = remember(clean, frame.maxIntervals) { ChartMath.axis(all.maxOrNull() ?: 0.0, ChartMath.isWhole(all), frame.maxIntervals) }
     val left = remember(axis, axisFormatter, density) { axisGutter(measurer, labelStyle, axis, axisFormatter, density) }
     // Thin the x labels by their real measured width (not a guess), and keep room at the right edge for half of the last label.
     val widest = remember(labels, measurer) { labels.maxByOrNull { it.length }?.let { measurer.measure(it, labelStyle, maxLines = 1).size.width } ?: 0 }
@@ -179,7 +209,7 @@ fun TrendChart(
             },
     ) {
         if (labels.isEmpty() || clean.isEmpty()) return@Canvas
-        val bottom = 22.dp.toPx(); val top = 20.dp.toPx()
+        val bottom = frame.bottom; val top = frame.top
         val chartH = size.height - bottom - top
         val chartW = size.width - left - rightPad
         axis.ticks.forEach { tick ->
@@ -195,7 +225,7 @@ fun TrendChart(
         labels.forEachIndexed { i, l ->
             if (i % every == 0) {
                 val t = measurer.measure(l, labelStyle, maxLines = 1)
-                drawText(t, topLeft = Offset((x(i) - t.size.width / 2f).coerceIn(0f, size.width - t.size.width), top + chartH + 4.dp.toPx()))
+                drawText(t, topLeft = Offset((x(i) - t.size.width / 2f).coerceIn(0f, size.width - t.size.width), top + chartH + frame.xLabelTop))
             }
         }
         clean.forEach { s ->
@@ -212,7 +242,7 @@ fun TrendChart(
         if (selected in 0 until n) {
             drawLine(c.borderStrong, Offset(x(selected), top), Offset(x(selected), top + chartH), strokeWidth = 1.dp.toPx())
             val text = labels[selected] + "  " + clean.joinToString("  ") { "${it.name} ${valueFormatter(it.values.getOrElse(selected) { 0.0 })}" }
-            val t = measurer.measure(text, TextStyle(fontSize = 12.sp, color = c.fg))
+            val t = measurer.measure(text, tipStyle)
             drawText(t, topLeft = Offset((x(selected) - t.size.width / 2f).coerceIn(0f, size.width - t.size.width), 0f))
         }
     }

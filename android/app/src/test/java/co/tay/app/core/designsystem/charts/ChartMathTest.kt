@@ -63,6 +63,49 @@ class ChartMathTest {
         assertEquals(1, ChartMath.labelStep(0f, 40f, 8f)); assertEquals(1, ChartMath.labelStep(Float.NaN, 40f, 8f))
     }
 
+    @Test fun xLabelsStartBelowTheZeroLabel() {
+        // the "0" y label is centred on the baseline; x labels used to start 4dp below it and ran into it ("₹0" on top of "1 Nov")
+        for (scale in listOf(1f, 1.3f, 2f)) {
+            val dp = 2.75f; val labelH = 15f * dp * scale; val tipH = 16f * dp * scale
+            val f = ChartMath.frame(200f * dp, labelH, tipH, dp)
+            assertTrue("scale $scale", f.xLabelTop > labelH / 2f)
+            // the x labels fit inside the canvas, so they never spill into the legend below it
+            assertTrue("scale $scale", f.bottom >= f.xLabelTop + labelH)
+            // the tap read-out drawn at y=0 ends above the top y label
+            assertTrue("scale $scale", f.top - labelH / 2f >= tipH)
+        }
+    }
+
+    @Test fun fewerTicksWhenLabelsWouldTouch() {
+        assertEquals(4, ChartMath.maxIntervals(300f, 40f))
+        assertEquals(2, ChartMath.maxIntervals(100f, 40f))
+        assertEquals(1, ChartMath.maxIntervals(10f, 40f)); assertEquals(1, ChartMath.maxIntervals(-5f, 40f))
+        assertEquals(4, ChartMath.maxIntervals(Float.NaN, 40f))
+        // and the axis honours the limit
+        assertTrue(ChartMath.axis(6.0, true, maxIntervals = 2).ticks.size <= 3)
+    }
+
+    // 10px per character, 10px for the ellipsis
+    private val mono: (String, Float) -> Int = { l, room -> if (l.length * 10f <= room) l.length else ((room - 10f) / 10f).toInt().coerceAtLeast(0) }
+
+    @Test fun barLabelsThatWouldAllReadTheSameAreThinnedInstead() {
+        val weeks = listOf("Wk 19 Oct", "Wk 26 Oct", "Wk 02 Nov", "Wk 09 Nov", "Wk 16 Nov", "Wk 23 Nov")
+        // 44px slots: every label would be cut to "Wk …" -> label every 2nd bar ("Wk 19 O…", "Wk 02 N…", …)
+        assertEquals(2, ChartMath.barLabelStep(weeks, 44f, 4f, 1, mono))
+        // wide slots: every label whole
+        assertEquals(1, ChartMath.barLabelStep(weeks, 100f, 4f, 1, mono))
+    }
+
+    @Test fun cutCategoryNamesThatStayDistinctKeepOneLabelPerBar() {
+        val cats = listOf("Human Resources", "Operations", "Finance", "Website Revamp", "Globex Corp")
+        // "Huma…", "Oper…", "Fina…", "Webs…", "Glob…" still tell the bars apart
+        assertEquals(1, ChartMath.barLabelStep(cats, 54f, 4f, 1, mono))
+        // the narrow-slot minimum still applies, and identical names do not force thinning
+        assertEquals(3, ChartMath.barLabelStep(cats, 54f, 4f, 3, mono))
+        assertEquals(1, ChartMath.barLabelStep(listOf("Same", "Same"), 100f, 4f, 1, mono))
+        assertEquals(1, ChartMath.barLabelStep(emptyList(), 50f, 4f, 1, mono))
+    }
+
     @Test fun bigAmountsKeepTheirCents() {
         // a Float chart value turned 9,876,893.21 into 9,876,893.00 in the tap tooltip
         assertEquals("9.88M", ChartMath.format(9_876_893.21))
