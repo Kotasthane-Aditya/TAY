@@ -20,6 +20,7 @@ import {
 import type { ActivityEntry, ActivityType } from '@/types/models'
 import { cn, fmtDate, fmtRelative, STATUS_LABEL } from '@/lib/format'
 import { useLookupStore } from '@/store/lookupStore'
+import { useT } from '@/i18n'
 
 const ICONS: Record<ActivityType, { icon: ComponentType<LucideProps>; tone: string }> = {
   created: { icon: PlusCircle, tone: 'bg-brand-soft text-brand-strong' },
@@ -47,14 +48,15 @@ function metaValue(v?: string) {
   return v
 }
 
-export function ActivityTimeline({ entries, empty = 'No activity yet.', showMeta = true }: { entries: ActivityEntry[]; empty?: string; showMeta?: boolean }) {
+export function ActivityTimeline({ entries, empty, showMeta = true }: { entries: ActivityEntry[]; empty?: string; showMeta?: boolean }) {
+  const { t } = useT()
   const person = useLookupStore((s) => s.person)
-  if (!entries.length) return <p className="py-8 text-center text-sm text-subtle">{empty}</p>
+  if (!entries.length) return <p className="py-8 text-center text-sm text-subtle">{empty ?? t('No activity yet.')}</p>
   return (
     <ol className="relative space-y-4 before:absolute before:top-2 before:bottom-2 before:left-4 before:w-px before:bg-border">
       {entries.map((a) => {
         const { icon: Icon, tone } = ICONS[a.type] ?? { icon: CircleDot, tone: 'bg-surface-2 text-muted' }
-        const actor = person(a.actorId)?.name ?? (a.actorId === 'system' || !a.actorId ? 'System' : 'Someone')
+        const actor = person(a.actorId)?.name ?? (a.actorId === 'system' || !a.actorId ? t('System') : t('Someone'))
         const hasMeta = showMeta && a.meta && (a.meta.from || a.meta.to || a.meta.reason)
         return (
           <li key={a.id} className="relative flex gap-3">
@@ -63,7 +65,7 @@ export function ActivityTimeline({ entries, empty = 'No activity yet.', showMeta
             </span>
             <div className="min-w-0 flex-1 pt-1">
               <p className="text-sm text-fg">
-                <span className="font-medium">{actor}</span> <span className={a.type === 'comment' ? 'text-fg' : 'text-muted'}>{a.type === 'comment' ? 'commented' : a.message}</span>
+                <span className="font-medium">{actor}</span> <span className={a.type === 'comment' ? 'text-fg' : 'text-muted'}>{a.type === 'comment' ? t('commented') : t(a.message)}</span>
               </p>
               {a.type === 'comment' && <p className="mt-1 rounded-lg bg-surface-2 px-3 py-2 text-sm whitespace-pre-wrap text-fg">{a.message}</p>}
               {hasMeta && a.type !== 'comment' && (

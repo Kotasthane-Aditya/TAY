@@ -1,6 +1,7 @@
 import { forwardRef, useId, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 import { Loader2 } from 'lucide-react'
 import { cn, initials } from '@/lib/format'
+import { useT } from '@/i18n'
 
 // ---------- Button ----------
 
@@ -253,11 +254,12 @@ export function CardHeader({ title, subtitle, action, className }: { title: Reac
   )
 }
 
-export function Spinner({ className, label = 'Loading' }: { className?: string; label?: string }) {
+export function Spinner({ className, label }: { className?: string; label?: string }) {
+  const { t } = useT()
   return (
     <span role="status" className={cn('inline-flex items-center gap-2 text-sm text-muted', className)}>
       <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-      <span className="sr-only">{label}</span>
+      <span className="sr-only">{label ?? t('Loading')}</span>
     </span>
   )
 }
@@ -309,13 +311,13 @@ export function EmptyState({ icon, title, body, action, className }: { icon?: Re
 }
 
 export function ErrorState({ error, onRetry }: { error: Error; onRetry?: () => void }) {
+  const { t } = useT()
   return (
     <div role="alert" className="flex flex-col items-center gap-3 rounded-lg border border-danger/30 bg-danger-soft p-6 text-center">
-      <p className="text-sm font-medium text-danger">{error.message || 'Something went wrong'}</p>
+      <p className="text-sm font-medium text-danger">{error.message || t('Something went wrong')}</p>
       {onRetry && (
         <Button size="sm" variant="secondary" onClick={onRetry}>
-          Try again
-        </Button>
+          {t('Try again')}</Button>
       )}
     </div>
   )

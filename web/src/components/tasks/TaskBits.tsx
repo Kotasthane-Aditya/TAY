@@ -4,12 +4,14 @@ import type { Priority, Task, TaskStatus } from '@/types/models'
 import { Badge, AvatarStack } from '@/components/ui/primitives'
 import { cn, dueTone, fmtDate, PRIORITY_LABEL, STATUS_LABEL } from '@/lib/format'
 import { useLookupStore } from '@/store/lookupStore'
+import { useT } from '@/i18n'
 
 export function PriorityBadge({ priority }: { priority: Priority }) {
+  const { t } = useT()
   const tone = priority === 'high' ? 'danger' : priority === 'medium' ? 'warning' : 'neutral'
   return (
     <Badge tone={tone}>
-      <span className="sr-only">Priority: </span>
+      <span className="sr-only">{t('Priority:')}</span>
       {PRIORITY_LABEL[priority]}
     </Badge>
   )
@@ -39,8 +41,9 @@ function CategoryText({ categoryId }: { categoryId?: string }) {
 }
 
 export function DueLabel({ task, className }: { task: Pick<Task, 'dueAt' | 'status'>; className?: string }) {
+  const { t } = useT()
   const tone = dueTone(task.dueAt, task.status)
-  if (!task.dueAt) return <span className={cn('text-xs text-subtle', className)}>No deadline</span>
+  if (!task.dueAt) return <span className={cn('text-xs text-subtle', className)}>{t('No deadline')}</span>
   return (
     <span className={cn('inline-flex items-center gap-1 text-xs', tone === 'danger' ? 'text-danger' : tone === 'warning' ? 'text-warning' : 'text-muted', className)}>
       <CalendarClock className="h-3.5 w-3.5" aria-hidden />
@@ -50,23 +53,24 @@ export function DueLabel({ task, className }: { task: Pick<Task, 'dueAt' | 'stat
 }
 
 export function TaskFlags({ task }: { task: Task }) {
+  const { t } = useT()
   return (
     <span className="inline-flex items-center gap-1.5 text-subtle">
       {task.pendingSync && (
-        <span title="Waiting to sync" className="text-warning">
-          <CloudOff className="h-3.5 w-3.5" aria-label="Waiting to sync" />
+        <span title={t('Waiting to sync')} className="text-warning">
+          <CloudOff className="h-3.5 w-3.5" aria-label={t('Waiting to sync')} />
         </span>
       )}
-      {task.source === 'voice' && <Mic className="h-3.5 w-3.5" aria-label="Captured by voice" />}
-      {task.followUp && task.followUp.status !== 'done' && <AlarmClock className="h-3.5 w-3.5" aria-label="Has follow-up" />}
+      {task.source === 'voice' && <Mic className="h-3.5 w-3.5" aria-label={t('Captured by voice')} />}
+      {task.followUp && task.followUp.status !== 'done' && <AlarmClock className="h-3.5 w-3.5" aria-label={t('Has follow-up')} />}
       {task.carryForwardCount > 0 && (
-        <span className="inline-flex items-center text-xs" title={`Carried forward ${task.carryForwardCount}×`}>
+        <span className="inline-flex items-center text-xs" title={t('Carried forward {carryForwardCount}×', { carryForwardCount: task.carryForwardCount })}>
           <Repeat2 className="h-3.5 w-3.5" aria-hidden />
           {task.carryForwardCount}
         </span>
       )}
-      {task.attachments.length > 0 && <Paperclip className="h-3.5 w-3.5" aria-label="Has attachments" />}
-      {task.escalated && task.status !== 'completed' && <ShieldAlert className="h-3.5 w-3.5 text-danger" aria-label="Escalated" />}
+      {task.attachments.length > 0 && <Paperclip className="h-3.5 w-3.5" aria-label={t('Has attachments')} />}
+      {task.escalated && task.status !== 'completed' && <ShieldAlert className="h-3.5 w-3.5 text-danger" aria-label={t('Escalated')} />}
     </span>
   )
 }

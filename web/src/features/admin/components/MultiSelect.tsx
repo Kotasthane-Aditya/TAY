@@ -1,9 +1,11 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { cn } from '@/lib/format'
+import { useT } from '@/i18n'
 
 /** Compact multi-select dropdown with checkboxes. Empty selection = "All". */
 export function MultiSelect({ label, options, value, onChange, className }: { label: string; options: { value: string; label: string; color?: string }[]; value: string[]; onChange: (v: string[]) => void; className?: string }) {
+  const { t } = useT()
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   const id = useId()
@@ -22,7 +24,7 @@ export function MultiSelect({ label, options, value, onChange, className }: { la
     }
   }, [open])
 
-  const summary = value.length === 0 ? 'All' : value.length === 1 ? (options.find((o) => o.value === value[0])?.label ?? '1 selected') : `${value.length} selected`
+  const summary = value.length === 0 ? t('All') : value.length === 1 ? (options.find((o) => o.value === value[0])?.label ?? t('1 selected')) : t('{count} selected', { count: value.length })
 
   return (
     <div ref={ref} className={cn('relative flex flex-col gap-1.5', className)}>
@@ -43,8 +45,7 @@ export function MultiSelect({ label, options, value, onChange, className }: { la
       {open && (
         <div role="listbox" aria-multiselectable aria-labelledby={`${id}-l`} className="absolute top-full z-30 mt-1 max-h-64 w-full min-w-48 overflow-y-auto rounded-lg border border-border bg-surface p-1 shadow-[var(--shadow-pop)]">
           <button type="button" className="w-full rounded-md px-2 py-1.5 text-left text-xs text-brand-strong hover:bg-surface-2" onClick={() => onChange([])}>
-            Clear (all)
-          </button>
+            {t('Clear (all)')}</button>
           {options.map((o) => {
             const checked = value.includes(o.value)
             return (

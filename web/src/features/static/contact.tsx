@@ -7,21 +7,25 @@ import { ApiError } from '@/api/http'
 import { useAuthStore } from '@/store/authStore'
 import { toast } from '@/store/uiStore'
 import { COMPANY, docHref, type DocProps } from './common'
+import { useT, tx } from '@/i18n'
+import { rich } from '@/lib/rich'
 
-const SUBJECTS = ['General question', 'Technical support', 'Billing & plans', 'Voice / AI accuracy', 'Business account & onboarding', 'Privacy or data request', 'Feedback or feature request', 'Partnership']
+// The English subject is what is sent to support; it is translated only where shown.
+const SUBJECTS = [tx('General question'), tx('Technical support'), tx('Billing & plans'), tx('Voice / AI accuracy'), tx('Business account & onboarding'), tx('Privacy or data request'), tx('Feedback or feature request'), tx('Partnership')]
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 export function ContactDetails({ inApp }: DocProps) {
+  const { t } = useT()
   const rows = [
-    { icon: Mail, label: 'Email', value: <a href={`mailto:${COMPANY.supportEmail}`} className="text-brand-strong hover:underline">{COMPANY.supportEmail}</a> },
-    { icon: Phone, label: 'Phone', value: <a href={`tel:${COMPANY.phone.replace(/\s/g, '')}`} className="text-brand-strong hover:underline">{COMPANY.phone}</a> },
-    { icon: Clock, label: 'Hours', value: COMPANY.hours },
-    { icon: MapPin, label: 'Office', value: <>{COMPANY.name}<br />{COMPANY.city}</> },
-    { icon: Globe, label: 'Website', value: <a href={COMPANY.websiteUrl} target="_blank" rel="noopener noreferrer" className="text-brand-strong hover:underline">{COMPANY.website}</a> },
+    { icon: Mail, label: t('Email'), value: <a href={`mailto:${COMPANY.supportEmail}`} className="text-brand-strong hover:underline">{COMPANY.supportEmail}</a> },
+    { icon: Phone, label: t('Phone'), value: <a href={`tel:${COMPANY.phone.replace(/\s/g, '')}`} className="text-brand-strong hover:underline">{COMPANY.phone}</a> },
+    { icon: Clock, label: t('Hours'), value: t(COMPANY.hours) },
+    { icon: MapPin, label: t('Office'), value: <>{COMPANY.name}<br />{COMPANY.city}</> },
+    { icon: Globe, label: t('Website'), value: <a href={COMPANY.websiteUrl} target="_blank" rel="noopener noreferrer" className="text-brand-strong hover:underline">{COMPANY.website}</a> },
   ]
   return (
     <Card>
-      <CardHeader title="Get in touch" subtitle="We usually reply within one business day." />
+      <CardHeader title={t('Get in touch')} subtitle={t('We usually reply within one business day.')} />
       <dl className="space-y-4 px-5 py-4">
         {rows.map(({ icon: Icon, label, value }) => (
           <div key={label} className="flex gap-3">
@@ -35,7 +39,7 @@ export function ContactDetails({ inApp }: DocProps) {
       </dl>
       <div className="border-t border-border px-5 py-4">
         <Link to={docHref('support', inApp)} className="inline-flex items-center gap-1.5 text-sm font-medium text-brand-strong hover:underline">
-          <LifeBuoy className="h-4 w-4" aria-hidden /> Browse the support FAQ first
+          <LifeBuoy className="h-4 w-4" aria-hidden /> {t('Browse the support FAQ first')}
         </Link>
       </div>
     </Card>
@@ -43,6 +47,7 @@ export function ContactDetails({ inApp }: DocProps) {
 }
 
 export function ContactForm() {
+  const { t } = useT()
   const user = useAuthStore((s) => s.user)
   const empty = { name: user?.name ?? '', email: user?.email ?? '', subject: '', message: '' }
   const [form, setForm] = useState(empty)
@@ -57,21 +62,21 @@ export function ContactForm() {
     e.preventDefault()
     setError(undefined)
     const f: Record<string, string> = {}
-    if (!form.name.trim()) f.name = 'Name is required'
-    if (!EMAIL_RE.test(form.email.trim())) f.email = 'Enter a valid email'
-    if (!form.subject) f.subject = 'Choose a subject'
-    if (form.message.trim().length < 10) f.message = 'Tell us a bit more (10+ characters)'
+    if (!form.name.trim()) f.name = t('Name is required')
+    if (!EMAIL_RE.test(form.email.trim())) f.email = t('Enter a valid email')
+    if (!form.subject) f.subject = t('Choose a subject')
+    if (form.message.trim().length < 10) f.message = t('Tell us a bit more (10+ characters)')
     setFields(f)
     if (Object.keys(f).length) return
     setBusy(true)
     try {
       const res = await supportApi.createTicket({ name: form.name.trim(), email: form.email.trim(), subject: form.subject, message: form.message.trim() })
       setReference(res.reference)
-      toast({ kind: 'success', title: 'Message sent', body: `Reference ${res.reference}` })
+      toast({ kind: 'success', title: t('Message sent'), body: t('Reference {reference}', { reference: res.reference }) })
     } catch (err) {
       const ae = err as ApiError
       setFields(ae.fields ?? {})
-      setError(ae.code === 'OFFLINE' ? 'You’re offline. Reconnect and try again, or email us directly.' : ae.message)
+      setError(ae.code === 'OFFLINE' ? t('You’re offline. Reconnect and try again, or email us directly.') : ae.message)
     } finally {
       setBusy(false)
     }
@@ -84,9 +89,9 @@ export function ContactForm() {
           <span className="rounded-full bg-success-soft p-3 text-success">
             <CheckCircle2 className="h-7 w-7" aria-hidden />
           </span>
-          <h2 className="mt-4 text-lg font-semibold text-fg">Thanks — we’ve got your message</h2>
+          <h2 className="mt-4 text-lg font-semibold text-fg">{t('Thanks — we’ve got your message')}</h2>
           <p className="mt-1 max-w-sm text-sm text-muted">
-            A confirmation has been sent to <span className="font-medium text-fg">{form.email}</span>. Quote this reference if you follow up:
+            {rich(t('A confirmation has been sent to {email}. Quote this reference if you follow up:'), { email: <span className="font-medium text-fg">{form.email}</span> })}
           </p>
           <p className="mt-4 rounded-lg border border-dashed border-border-strong bg-surface-2 px-4 py-2 font-mono text-lg font-semibold tracking-wider text-fg">{reference}</p>
           <Button
@@ -97,8 +102,7 @@ export function ContactForm() {
               setForm(empty)
             }}
           >
-            Send another message
-          </Button>
+            {t('Send another message')}</Button>
         </div>
       </Card>
     )
@@ -106,7 +110,7 @@ export function ContactForm() {
 
   return (
     <Card>
-      <CardHeader title="Send us a message" subtitle="All fields are required." />
+      <CardHeader title={t('Send us a message')} subtitle={t('All fields are required.')} />
       <form onSubmit={onSubmit} noValidate className="space-y-4 px-5 py-5">
         <div aria-live="assertive">
           {error && (
@@ -116,15 +120,14 @@ export function ContactForm() {
           )}
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Input label="Name" required autoComplete="name" value={form.name} onChange={set('name')} error={fields.name} />
-          <Input label="Email" type="email" required autoComplete="email" value={form.email} onChange={set('email')} error={fields.email} />
+          <Input label={t('Name')} required autoComplete="name" value={form.name} onChange={set('name')} error={fields.name} />
+          <Input label={t('Email')} type="email" required autoComplete="email" value={form.email} onChange={set('email')} error={fields.email} />
         </div>
-        <Select label="Subject" required placeholder="Choose a topic" value={form.subject} onChange={set('subject')} options={SUBJECTS.map((s) => ({ value: s, label: s }))} error={fields.subject} />
-        <Textarea label="Message" required rows={6} value={form.message} onChange={set('message')} error={fields.message} hint="Include steps to reproduce, task numbers or screenshot links if relevant." />
+        <Select label={t('Subject')} required placeholder={t('Choose a topic')} value={form.subject} onChange={set('subject')} options={SUBJECTS.map((s) => ({ value: s, label: t(s) }))} error={fields.subject} />
+        <Textarea label={t('Message')} required rows={6} value={form.message} onChange={set('message')} error={fields.message} hint={t('Include steps to reproduce, task numbers or screenshot links if relevant.')} />
         <div className="flex justify-end">
           <Button type="submit" loading={busy} icon={<Send className="h-4 w-4" aria-hidden />}>
-            Send message
-          </Button>
+            {t('Send message')}</Button>
         </div>
       </form>
     </Card>

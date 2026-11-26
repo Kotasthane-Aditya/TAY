@@ -24,30 +24,31 @@ import { COMPANY, docHref, Section, type DocKey, type DocProps } from './common'
 import { ContactContent } from './contact'
 import { PrivacyContent, TermsContent } from './legal'
 import { SupportContent } from './support'
+import { useT, tx } from '@/i18n'
 
 // ---------- About ----------
 
 const CAPABILITIES = [
-  { icon: Mic, title: 'Voice & form intake', body: 'Speak naturally or type into a structured form. Continuous dictation can capture several tasks in one go.' },
-  { icon: Bot, title: 'AI extraction', body: 'The assistant identifies the action item, deadline, category, priority and any follow-up — and shows its confidence for each.' },
-  { icon: CalendarClock, title: 'Follow-ups & carry-forward', body: 'Follow-ups are scheduled automatically, and unfinished work carries forward so nothing silently drops off.' },
-  { icon: Hash, title: 'Team assignment & numbering', body: 'Assign to people or teams, with category-based numbers such as HR-0042 for easy reference.' },
-  { icon: BarChart3, title: 'Reports & insights', body: 'Completion rates, turnaround times, overdue trends and workload by employee or category, exportable.' },
-  { icon: WifiOff, title: 'Works offline', body: 'Capture and update tasks without a connection. Changes sync automatically and conflicts are surfaced for review.' },
-  { icon: Languages, title: 'Multilingual', body: 'Dictate in English, Hindi, Marathi, Gujarati, Tamil, Telugu, Bengali and more.' },
-  { icon: ShieldCheck, title: 'You stay in control', body: 'Nothing the AI suggests is saved until you confirm it. Ambiguous dates always ask before saving.' },
+  { icon: Mic, title: tx('Voice & form intake'), body: tx('Speak naturally or type into a structured form. Continuous dictation can capture several tasks in one go.') },
+  { icon: Bot, title: tx('AI extraction'), body: tx('The assistant identifies the action item, deadline, category, priority and any follow-up — and shows its confidence for each.') },
+  { icon: CalendarClock, title: tx('Follow-ups & carry-forward'), body: tx('Follow-ups are scheduled automatically, and unfinished work carries forward so nothing silently drops off.') },
+  { icon: Hash, title: tx('Team assignment & numbering'), body: tx('Assign to people or teams, with category-based numbers such as HR-0042 for easy reference.') },
+  { icon: BarChart3, title: tx('Reports & insights'), body: tx('Completion rates, turnaround times, overdue trends and workload by employee or category, exportable.') },
+  { icon: WifiOff, title: tx('Works offline'), body: tx('Capture and update tasks without a connection. Changes sync automatically and conflicts are surfaced for review.') },
+  { icon: Languages, title: tx('Multilingual'), body: tx('Dictate in English, Hindi, Marathi, Gujarati, Tamil, Telugu, Bengali and more.') },
+  { icon: ShieldCheck, title: tx('You stay in control'), body: tx('Nothing the AI suggests is saved until you confirm it. Ambiguous dates always ask before saving.') },
 ]
 
 export function AboutContent({ inApp }: DocProps) {
+  const { t } = useT()
   return (
     <div className="space-y-12">
       <Card className="overflow-hidden">
         <div className="grid gap-6 p-6 sm:p-8 md:grid-cols-[1fr_auto] md:items-center">
           <div>
-            <p className="text-xs font-semibold tracking-wider text-brand-strong uppercase">Our mission</p>
+            <p className="text-xs font-semibold tracking-wider text-brand-strong uppercase">{t('Our mission')}</p>
             <p className="mt-2 text-xl leading-relaxed font-medium text-fg">
-              Turn the things people say — in meetings, on calls, on the move — into clear, tracked work, so commitments are kept without the overhead of manual task entry.
-            </p>
+              {t('Turn the things people say — in meetings, on calls, on the move — into clear, tracked work, so commitments are kept without the overhead of manual task entry.')}</p>
           </div>
           <span className="hidden h-20 w-20 items-center justify-center rounded-2xl bg-brand-soft text-brand-strong md:flex" aria-hidden>
             <Compass className="h-10 w-10" />
@@ -55,45 +56,44 @@ export function AboutContent({ inApp }: DocProps) {
         </div>
       </Card>
 
-      <Section title="What it does">
+      <Section title={t('What it does')}>
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {CAPABILITIES.map(({ icon: Icon, title, body }) => (
             <li key={title} className="rounded-xl border border-border bg-surface p-4">
               <span className="mb-3 inline-flex rounded-lg bg-brand-soft p-2 text-brand-strong">
                 <Icon className="h-5 w-5" aria-hidden />
               </span>
-              <h3 className="font-medium text-fg">{title}</h3>
-              <p className="mt-1 text-sm text-muted">{body}</p>
+              <h3 className="font-medium text-fg">{t(title)}</h3>
+              <p className="mt-1 text-sm text-muted">{t(body)}</p>
             </li>
           ))}
         </ul>
       </Section>
 
-      <Section title="Who it’s for">
+      <Section title={t('Who it’s for')}>
         <div className="grid gap-4 md:grid-cols-2">
           <AudienceCard
             icon={UserIcon}
-            title="Individuals"
-            body="Professionals, freelancers and anyone juggling commitments. Capture tasks by voice, get reminders, snooze sensibly and see your own productivity trends."
-            points={['Personal categories & numbering', 'Reminders, snooze and follow-ups', 'Calendar sync (Google, Outlook)']}
+            title={t('Individuals')}
+            body={t('Professionals, freelancers and anyone juggling commitments. Capture tasks by voice, get reminders, snooze sensibly and see your own productivity trends.')}
+            points={[t('Personal categories & numbering'), t('Reminders, snooze and follow-ups'), t('Calendar sync (Google, Outlook)')]}
           />
           <AudienceCard
             icon={Building2}
-            title="Businesses"
-            body="Teams that need accountability. Administrators assign and track work, approve deadline extensions, configure escalation rules and report on performance."
-            points={['Roles & permissions', 'Bulk upload and exports', 'Organisation branding and notification rules']}
+            title={t('Businesses')}
+            body={t('Teams that need accountability. Administrators assign and track work, approve deadline extensions, configure escalation rules and report on performance.')}
+            points={[t('Roles & permissions'), t('Bulk upload and exports'), t('Organisation branding and notification rules')]}
           />
         </div>
       </Section>
 
-      <Section title="The company">
+      <Section title={t('The company')}>
         <Card className="p-6">
           <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
             <div className="max-w-xl">
               <h3 className="font-semibold text-fg">{COMPANY.name}</h3>
               <p className="mt-2 text-sm text-muted">
-                {COMPANY.product} is built by {COMPANY.name}, a software company based in {COMPANY.city}. We build practical AI products for small and growing businesses, with a focus on Indian languages, low-connectivity
-                environments and privacy by design.
+                {t('{product} is built by {company}, a software company based in {city}. We build practical AI products for small and growing businesses, with a focus on Indian languages, low-connectivity environments and privacy by design.', { product: COMPANY.product, company: COMPANY.name, city: COMPANY.city })}
               </p>
             </div>
             <ul className="space-y-2 text-sm">
@@ -117,13 +117,11 @@ export function AboutContent({ inApp }: DocProps) {
           <div className="mt-6 flex flex-wrap gap-2 border-t border-border pt-5">
             <Link to={docHref('contact', inApp)}>
               <Button variant="secondary" size="sm" icon={<Mail className="h-4 w-4" aria-hidden />}>
-                Contact us
-              </Button>
+                {t('Contact us')}</Button>
             </Link>
             <Link to={docHref('support', inApp)}>
               <Button variant="ghost" size="sm" icon={<LifeBuoy className="h-4 w-4" aria-hidden />}>
-                Support center
-              </Button>
+                {t('Support center')}</Button>
             </Link>
           </div>
         </Card>
@@ -156,20 +154,20 @@ function AudienceCard({ icon: Icon, title, body, points }: { icon: typeof Users;
 
 // ---------- Not found ----------
 
-export function NotFoundContent({ homeTo = '/', homeLabel = 'Go home' }: { homeTo?: string; homeLabel?: string }) {
+export function NotFoundContent({ homeTo = '/', homeLabel }: { homeTo?: string; homeLabel?: string }) {
+  const { t } = useT()
   return (
     <div className="flex flex-col items-center px-4 py-20 text-center">
       <p className="text-6xl font-bold tracking-tight text-brand-strong tabular-nums">404</p>
-      <h1 className="mt-4 text-xl font-semibold text-fg">We couldn’t find that page</h1>
-      <p className="mt-2 max-w-sm text-sm text-muted">The link may be broken, or the page may have moved. Check the address, or head back to somewhere familiar.</p>
+      <h1 className="mt-4 text-xl font-semibold text-fg">{t('We couldn’t find that page')}</h1>
+      <p className="mt-2 max-w-sm text-sm text-muted">{t('The link may be broken, or the page may have moved. Check the address, or head back to somewhere familiar.')}</p>
       <div className="mt-6 flex flex-wrap justify-center gap-2">
         <Link to={homeTo}>
-          <Button>{homeLabel}</Button>
+          <Button>{homeLabel ?? t('Go home')}</Button>
         </Link>
         <Link to="/app/help/support">
           <Button variant="ghost" icon={<LifeBuoy className="h-4 w-4" aria-hidden />}>
-            Get help
-          </Button>
+            {t('Get help')}</Button>
         </Link>
       </div>
     </div>
@@ -178,12 +176,13 @@ export function NotFoundContent({ homeTo = '/', homeLabel = 'Go home' }: { homeT
 
 // ---------- Registry ----------
 
+// Titles are translation keys: render them with t(title).
 export const DOCS: Record<DocKey, { title: string; subtitle: string; icon: typeof FileText; Component: ComponentType<DocProps> }> = {
-  about: { title: 'About tay.co.in', subtitle: 'An AI task manager that turns what you say into tracked, followed-up work.', icon: Compass, Component: AboutContent },
-  support: { title: 'Support center', subtitle: 'Answers to common questions and ways to reach us.', icon: LifeBuoy, Component: SupportContent },
-  contact: { title: 'Contact us', subtitle: 'Questions, feedback or a problem? We usually reply within one business day.', icon: Mail, Component: ContactContent },
-  terms: { title: 'Terms of Use', subtitle: 'The rules for using tay.co.in.', icon: FileText, Component: TermsContent },
-  privacy: { title: 'Privacy Policy', subtitle: 'What we collect, why, and the choices you have.', icon: ShieldCheck, Component: PrivacyContent },
+  about: { title: tx('About tay.co.in'), subtitle: tx('An AI task manager that turns what you say into tracked, followed-up work.'), icon: Compass, Component: AboutContent },
+  support: { title: tx('Support center'), subtitle: tx('Answers to common questions and ways to reach us.'), icon: LifeBuoy, Component: SupportContent },
+  contact: { title: tx('Contact us'), subtitle: tx('Questions, feedback or a problem? We usually reply within one business day.'), icon: Mail, Component: ContactContent },
+  terms: { title: tx('Terms of Use'), subtitle: tx('The rules for using tay.co.in.'), icon: FileText, Component: TermsContent },
+  privacy: { title: tx('Privacy Policy'), subtitle: tx('What we collect, why, and the choices you have.'), icon: ShieldCheck, Component: PrivacyContent },
 }
 
 export const isDocKey = (v?: string): v is DocKey => !!v && v in DOCS

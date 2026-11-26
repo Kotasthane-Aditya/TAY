@@ -7,11 +7,13 @@ import { Button, Input, Select, Textarea } from '@/components/ui/primitives'
 import { fmtDate, fromLocalInput, toLocalInput } from '@/lib/format'
 import { useTaskStore } from '@/store/taskStore'
 import { toast } from '@/store/uiStore'
+import { t, useT } from '@/i18n'
 
 const tomorrow9 = () => setMinutes(setHours(addDays(startOfDay(new Date()), 1), 9), 0).toISOString()
 
 /** Reschedule an existing follow-up (dueAt only). */
 export function RescheduleFollowUpModal({ open, onClose, taskId, currentDueAt, note, onDone }: { open: boolean; onClose: () => void; taskId: string; currentDueAt?: string; note?: string; onDone?: () => void }) {
+  const { t } = useT()
   const [value, setValue] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
@@ -25,12 +27,12 @@ export function RescheduleFollowUpModal({ open, onClose, taskId, currentDueAt, n
 
   async function submit() {
     const iso = fromLocalInput(value)
-    if (!iso || new Date(iso) <= new Date()) return setError('Pick a time in the future')
+    if (!iso || new Date(iso) <= new Date()) return setError(t('Pick a time in the future'))
     setBusy(true)
     try {
       await taskApi.updateFollowUp(taskId, { dueAt: iso })
       useTaskStore.getState().bump()
-      toast({ kind: 'success', title: `Follow-up moved to ${fmtDate(iso, true)}` })
+      toast({ kind: 'success', title: t('Follow-up moved to {date}', { date: fmtDate(iso, true) }) })
       onDone?.()
       onClose()
     } catch (e) {
@@ -44,28 +46,27 @@ export function RescheduleFollowUpModal({ open, onClose, taskId, currentDueAt, n
     <Modal
       open={open}
       onClose={onClose}
-      title="Reschedule follow-up"
+      title={t('Reschedule follow-up')}
       description={note}
       size="sm"
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
+            {t('Cancel')}</Button>
           <Button onClick={submit} loading={busy}>
-            Reschedule
-          </Button>
+            {t('Reschedule')}</Button>
         </>
       }
     >
-      <Input type="datetime-local" label="New follow-up time" value={value} onChange={(e) => setValue(e.target.value)} error={error} min={toLocalInput(new Date().toISOString())} />
-      {currentDueAt && <p className="mt-2 text-xs text-subtle">Currently due {fmtDate(currentDueAt, true)}</p>}
+      <Input type="datetime-local" label={t('New follow-up time')} value={value} onChange={(e) => setValue(e.target.value)} error={error} min={toLocalInput(new Date().toISOString())} />
+      {currentDueAt && <p className="mt-2 text-xs text-subtle">{t('Currently due {date}', { date: fmtDate(currentDueAt, true) })}</p>}
     </Modal>
   )
 }
 
 /** Create or edit a follow-up (note, due, urgency) via PUT /tasks/:id/follow-up. */
 export function EditFollowUpModal({ open, onClose, taskId, initial, onDone }: { open: boolean; onClose: () => void; taskId: string; initial?: { note: string; dueAt: string; urgency: Priority }; onDone?: () => void }) {
+  const { t } = useT()
   const [note, setNote] = useState('')
   const [due, setDue] = useState('')
   const [urgency, setUrgency] = useState<Priority>('medium')
@@ -83,15 +84,15 @@ export function EditFollowUpModal({ open, onClose, taskId, initial, onDone }: { 
   async function submit() {
     const iso = fromLocalInput(due)
     const errs: Record<string, string> = {}
-    if (!note.trim()) errs.note = 'Describe the follow-up'
-    if (!iso) errs.dueAt = 'Pick a date'
+    if (!note.trim()) errs.note = t('Describe the follow-up')
+    if (!iso) errs.dueAt = t('Pick a date')
     setErrors(errs)
     if (Object.keys(errs).length) return
     setBusy(true)
     try {
       await taskApi.setFollowUp(taskId, { note: note.trim(), dueAt: iso!, urgency })
       useTaskStore.getState().bump()
-      toast({ kind: 'success', title: initial ? 'Follow-up updated' : 'Follow-up added' })
+      toast({ kind: 'success', title: initial ? t('Follow-up updated') : t('Follow-up added') })
       onDone?.()
       onClose()
     } catch (e) {
@@ -106,30 +107,28 @@ export function EditFollowUpModal({ open, onClose, taskId, initial, onDone }: { 
     <Modal
       open={open}
       onClose={onClose}
-      title={initial ? 'Edit follow-up' : 'Add follow-up'}
+      title={initial ? t('Edit follow-up') : t('Add follow-up')}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
+            {t('Cancel')}</Button>
           <Button onClick={submit} loading={busy}>
-            Save
-          </Button>
+            {t('Save')}</Button>
         </>
       }
     >
       <div className="space-y-4">
-        <Textarea label="What to follow up on" required value={note} onChange={(e) => setNote(e.target.value)} error={errors.note} className="min-h-16" placeholder="e.g. Check whether finance approved the budget" />
+        <Textarea label={t('What to follow up on')} required value={note} onChange={(e) => setNote(e.target.value)} error={errors.note} className="min-h-16" placeholder={t('e.g. Check whether finance approved the budget')} />
         <div className="grid gap-4 sm:grid-cols-2">
-          <Input type="datetime-local" label="When" required value={due} onChange={(e) => setDue(e.target.value)} error={errors.dueAt} />
+          <Input type="datetime-local" label={t('When')} required value={due} onChange={(e) => setDue(e.target.value)} error={errors.dueAt} />
           <Select
-            label="Urgency"
+            label={t('Urgency')}
             value={urgency}
             onChange={(e) => setUrgency(e.target.value as Priority)}
             options={[
-              { value: 'high', label: 'High' },
-              { value: 'medium', label: 'Medium' },
-              { value: 'low', label: 'Low' },
+              { value: 'high', label: t('High') },
+              { value: 'medium', label: t('Medium') },
+              { value: 'low', label: t('Low') },
             ]}
           />
         </div>
@@ -142,9 +141,9 @@ export async function markFollowUpDone(taskId: string, onDone?: () => void) {
   try {
     await taskApi.updateFollowUp(taskId, { status: 'done' })
     useTaskStore.getState().bump()
-    toast({ kind: 'success', title: 'Follow-up marked done' })
+    toast({ kind: 'success', title: t('Follow-up marked done') })
     onDone?.()
   } catch (e) {
-    toast({ kind: 'error', title: 'Could not update follow-up', body: (e as Error).message })
+    toast({ kind: 'error', title: t('Could not update follow-up'), body: (e as Error).message })
   }
 }

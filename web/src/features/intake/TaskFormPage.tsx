@@ -17,6 +17,7 @@ import { useSyncStore } from '@/store/syncStore'
 import { fetchTaskDetail, taskCommands } from '@/store/taskStore'
 import { toast } from '@/store/uiStore'
 import type { Priority, Task } from '@/types/models'
+import { useT } from '@/i18n'
 
 interface FileRef {
   id: string
@@ -129,6 +130,7 @@ interface PolishState {
 }
 
 export default function TaskFormPage() {
+  const { t } = useT()
   const { id } = useParams()
   const editing = !!id
   const [params] = useSearchParams()
@@ -208,9 +210,9 @@ export default function TaskFormPage() {
 
   const validate = () => {
     const e: Record<string, string> = {}
-    if (!form.title.trim()) e.title = 'Give the task a title'
-    if (form.followUpEnabled && !form.followUpDueAt) e.followUpDueAt = 'Pick when to follow up'
-    if (needsReason && !form.changeReason.trim()) e.changeReason = 'Explain why the deadline is changing — assignees will see this'
+    if (!form.title.trim()) e.title = t('Give the task a title')
+    if (form.followUpEnabled && !form.followUpDueAt) e.followUpDueAt = t('Pick when to follow up')
+    if (needsReason && !form.changeReason.trim()) e.changeReason = t('Explain why the deadline is changing — assignees will see this')
     setErrors(e)
     if (e.title) titleRef.current?.focus()
     else if (Object.keys(e).length) document.querySelector<HTMLElement>(`[data-field="${Object.keys(e)[0]}"]`)?.focus()
@@ -226,7 +228,7 @@ export default function TaskFormPage() {
       }
       if (err.fields) setErrors((prev) => ({ ...prev, ...err.fields }))
       setFormError(err.message)
-    } else setFormError((err as Error).message || 'Something went wrong')
+    } else setFormError((err as Error).message || t('Something went wrong'))
   }
 
   const onUpload = async (files: FileList | null) => {
@@ -237,7 +239,7 @@ export default function TaskFormPage() {
         const r = await uploadApi.upload(file)
         setForm((f) => ({ ...f, files: [...f.files, { id: r.id, name: r.name, size: r.size }] }))
       } catch (e) {
-        toast({ kind: 'error', title: `Couldn’t upload ${file.name}`, body: (e as Error).message })
+        toast({ kind: 'error', title: t('Couldn’t upload {name}', { name: file.name }), body: (e as Error).message })
       } finally {
         setUploading((n) => n - 1)
       }
@@ -262,8 +264,8 @@ export default function TaskFormPage() {
       const err = e as ApiError
       toast({
         kind: 'error',
-        title: 'Couldn’t improve this task',
-        body: err.code === 'AI_UNAVAILABLE' ? 'The AI service is unavailable right now. Your text is unchanged.' : err.code === 'OFFLINE' ? 'You’re offline — try again once you’re connected.' : err.message,
+        title: t('Couldn’t improve this task'),
+        body: err.code === 'AI_UNAVAILABLE' ? t('The AI service is unavailable right now. Your text is unchanged.') : err.code === 'OFFLINE' ? t('You’re offline — try again once you’re connected.') : err.message,
       })
     } finally {
       setPolishing(false)
@@ -274,19 +276,19 @@ export default function TaskFormPage() {
     if (!polish) return []
     const { suggestion: s, base } = polish
     const rows: PolishRow[] = []
-    const none = <span className="italic">None</span>
-    if (s.title && s.title !== base.title.trim()) rows.push({ field: 'title', label: 'Title', current: base.title || none, suggested: s.title })
-    if (s.description && s.description !== base.description.trim()) rows.push({ field: 'description', label: 'Description', current: base.description || none, suggested: <span className="whitespace-pre-line">{s.description}</span> })
+    const none = <span className="italic">{t('None')}</span>
+    if (s.title && s.title !== base.title.trim()) rows.push({ field: 'title', label: t('Title'), current: base.title || none, suggested: s.title })
+    if (s.description && s.description !== base.description.trim()) rows.push({ field: 'description', label: t('Description'), current: base.description || none, suggested: <span className="whitespace-pre-line">{s.description}</span> })
     const cat = categories.find((c) => c.id === s.categoryId)
-    if (cat && cat.id !== base.categoryId) rows.push({ field: 'categoryId', label: 'Category', current: categories.find((c) => c.id === base.categoryId)?.name ?? none, suggested: cat.name })
-    if (s.priority !== base.priority) rows.push({ field: 'priority', label: 'Priority', current: fmtPriority(base.priority), suggested: fmtPriority(s.priority) })
-    if (s.tags.some((t) => !base.tags.includes(t))) rows.push({ field: 'tags', label: 'Tags', current: base.tags.length ? base.tags.join(', ') : none, suggested: Array.from(new Set([...base.tags, ...s.tags])).join(', ') })
-    if (s.dueAt && toLocalInput(s.dueAt) !== base.dueAt) rows.push({ field: 'dueAt', label: 'Due date', current: base.dueAt ? fmtDate(fromLocalInput(base.dueAt), true) : none, suggested: fmtPolishDue(s) })
+    if (cat && cat.id !== base.categoryId) rows.push({ field: 'categoryId', label: t('Category'), current: categories.find((c) => c.id === base.categoryId)?.name ?? none, suggested: cat.name })
+    if (s.priority !== base.priority) rows.push({ field: 'priority', label: t('Priority'), current: fmtPriority(base.priority), suggested: fmtPriority(s.priority) })
+    if (s.tags.some((tag) => !base.tags.includes(tag))) rows.push({ field: 'tags', label: t('Tags'), current: base.tags.length ? base.tags.join(', ') : none, suggested: Array.from(new Set([...base.tags, ...s.tags])).join(', ') })
+    if (s.dueAt && toLocalInput(s.dueAt) !== base.dueAt) rows.push({ field: 'dueAt', label: t('Due date'), current: base.dueAt ? fmtDate(fromLocalInput(base.dueAt), true) : none, suggested: fmtPolishDue(s) })
     if (s.followUp && (!base.followUpEnabled || base.followUpNote !== s.followUp.note)) {
-      rows.push({ field: 'followUp', label: 'Follow-up', current: base.followUpEnabled ? base.followUpNote || 'Follow up' : none, suggested: `${s.followUp.note} · ${fmtDate(s.followUp.dueAt, true)}` })
+      rows.push({ field: 'followUp', label: t('Follow-up'), current: base.followUpEnabled ? base.followUpNote || t('Follow up') : none, suggested: `${s.followUp.note} · ${fmtDate(s.followUp.dueAt, true)}` })
     }
     return rows
-  }, [polish, categories])
+  }, [polish, categories, t])
 
   const applyPolish = (fields: PolishField[]) => {
     if (!polish) return
@@ -302,11 +304,11 @@ export default function TaskFormPage() {
     const restore = Object.fromEntries(keys.map((k) => [k, polish.base[k]])) as Partial<FormState>
     setForm((f) => ({ ...f, ...restore }))
     setPolish({ ...polish, applied: [] })
-    toast({ kind: 'info', title: 'AI changes undone' })
+    toast({ kind: 'info', title: t('AI changes undone') })
   }
 
   const followUpBody = () =>
-    form.followUpEnabled && form.followUpDueAt ? { note: form.followUpNote.trim() || 'Follow up', dueAt: fromLocalInput(form.followUpDueAt)!, urgency: form.followUpUrgency } : undefined
+    form.followUpEnabled && form.followUpDueAt ? { note: form.followUpNote.trim() || t('Follow up'), dueAt: fromLocalInput(form.followUpDueAt)!, urgency: form.followUpUrgency } : undefined
 
   const create = async (another: boolean) => {
     const fu = followUpBody()
@@ -324,7 +326,7 @@ export default function TaskFormPage() {
       followUp: fu ? { ...fu, aiGenerated: false } : undefined,
       attachmentIds: newFiles.length ? newFiles.map((f) => f.id) : undefined,
     })
-    toast(res.queued ? { kind: 'warning', title: 'Saved offline', body: 'The task will sync when you’re back online.' } : { kind: 'success', title: 'Task created', body: res.data.number ? `${res.data.number} · ${res.data.title}` : res.data.title })
+    toast(res.queued ? { kind: 'warning', title: t('Saved offline'), body: t('The task will sync when you’re back online.') } : { kind: 'success', title: t('Task created'), body: res.data.number ? `${res.data.number} · ${res.data.title}` : res.data.title })
     if (another) {
       setForm({ ...emptyForm(new URLSearchParams(), user?.id), categoryId: form.categoryId, assigneeIds: form.assigneeIds })
       setErrors({})
@@ -357,14 +359,14 @@ export default function TaskFormPage() {
       else extrasSkipped.push('attachments')
     }
     if (!hasPatch && !followUpChanged && !newFiles.length) {
-      toast({ kind: 'info', title: 'No changes to save' })
+      toast({ kind: 'info', title: t('No changes to save') })
     } else {
       toast(
         queued
-          ? { kind: 'warning', title: 'Saved offline', body: 'Your changes will sync when you’re back online.' }
-          : { kind: 'success', title: 'Task updated' },
+          ? { kind: 'warning', title: t('Saved offline'), body: t('Your changes will sync when you’re back online.') }
+          : { kind: 'success', title: t('Task updated') },
       )
-      if (extrasSkipped.length) toast({ kind: 'warning', title: `Couldn’t update ${extrasSkipped.join(' and ')} offline`, body: 'Edit them again once you’re online.' })
+      if (extrasSkipped.length) toast({ kind: 'warning', title: extrasSkipped.length === 2 ? t('Couldn’t update follow-up and attachments offline') : extrasSkipped[0] === 'follow-up' ? t('Couldn’t update follow-up offline') : t('Couldn’t update attachments offline'), body: t('Edit them again once you’re online.') })
     }
     navigate(current.id.startsWith('local_') ? '/app/tasks' : `/app/tasks/${current.id}`)
   }
@@ -396,18 +398,17 @@ export default function TaskFormPage() {
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader
-        title={editing ? 'Edit task' : 'New task'}
-        subtitle={editing ? (task?.number ? `${task.number} · ${task.title}` : task?.title) : 'Fill in the details, or let the assistant do it for you.'}
+        title={editing ? t('Edit task') : t('New task')}
+        subtitle={editing ? (task?.number ? t('{number} · {title}', { number: task.number, title: task.title }) : task?.title) : t('Fill in the details, or let the assistant do it for you.')}
         breadcrumb={
           <Link to="/app/tasks" className="hover:text-fg">
-            Tasks
-          </Link>
+            {t('Tasks')}</Link>
         }
         actions={
           !editing && (
             <Link to="/app/capture" className="inline-flex h-9 items-center gap-2 rounded-lg border border-border bg-surface-2 px-3 text-sm font-medium text-fg hover:bg-surface-3">
               <Mic className="h-4 w-4" aria-hidden />
-              Faster: speak it
+              {t('Faster: speak it')}
             </Link>
           )
         }
@@ -417,18 +418,17 @@ export default function TaskFormPage() {
         <div role="alert" className="mb-4 flex flex-col gap-3 rounded-lg border border-warning/40 bg-warning-soft p-4 sm:flex-row sm:items-center sm:justify-between">
           <p className="flex items-start gap-2 text-sm text-warning">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-            Someone else changed this task while you were editing. Reload the latest version and re-apply your changes.
+            {t('Someone else changed this task while you were editing. Reload the latest version and re-apply your changes.')}
           </p>
           <Button size="sm" variant="secondary" icon={<RefreshCw className="h-4 w-4" aria-hidden />} onClick={() => void reloadLatest()}>
-            Reload latest
-          </Button>
+            {t('Reload latest')}</Button>
         </div>
       )}
 
       <form onSubmit={(e) => void submit(e)} noValidate>
         <Card className="flex flex-col gap-5 p-4 sm:p-6">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
-            <Input ref={titleRef} label="Title" required value={form.title} error={errors.title} onChange={(e) => set('title', e.target.value)} placeholder="e.g. Send Q3 budget report to finance" maxLength={200} wrapperClassName="flex-1" />
+            <Input ref={titleRef} label={t('Title')} required value={form.title} error={errors.title} onChange={(e) => set('title', e.target.value)} placeholder={t('e.g. Send Q3 budget report to finance')} maxLength={200} wrapperClassName="flex-1" />
             <Button
               type="button"
               variant="secondary"
@@ -437,10 +437,9 @@ export default function TaskFormPage() {
               loading={polishing}
               disabled={!form.title.trim() || !online || polishing}
               onClick={() => void improve()}
-              title={!online ? 'Needs a connection' : !form.title.trim() ? 'Type a title first' : 'Rewrite this as a clear task and suggest details'}
+              title={!online ? t('Needs a connection') : !form.title.trim() ? t('Type a title first') : t('Rewrite this as a clear task and suggest details')}
             >
-              Improve with AI
-            </Button>
+              {t('Improve with AI')}</Button>
           </div>
           {polish && (
             <PolishSuggestion
@@ -453,45 +452,45 @@ export default function TaskFormPage() {
               onUndo={polish.applied.length ? undoPolish : undefined}
             />
           )}
-          <Textarea label="Description" value={form.description} error={errors.description} onChange={(e) => set('description', e.target.value)} rows={3} placeholder="Add context, links or acceptance criteria" />
+          <Textarea label={t('Description')} value={form.description} error={errors.description} onChange={(e) => set('description', e.target.value)} rows={3} placeholder={t('Add context, links or acceptance criteria')} />
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <Select label="Category" value={form.categoryId} error={errors.categoryId} onChange={(e) => set('categoryId', e.target.value)} options={categoryOptions} placeholder="None" />
+            <Select label={t('Category')} value={form.categoryId} error={errors.categoryId} onChange={(e) => set('categoryId', e.target.value)} options={categoryOptions} placeholder={t('None')} />
             <div className="flex flex-col gap-1.5">
-              <span className="text-sm font-medium text-fg">Priority</span>
+              <span className="text-sm font-medium text-fg">{t('Priority')}</span>
               <div>
-                <Segmented label="Priority" value={form.priority} onChange={(v) => set('priority', v)} options={PRIORITY_OPTIONS} />
+                <Segmented label={t('Priority')} value={form.priority} onChange={(v) => set('priority', v)} options={PRIORITY_OPTIONS.map((o) => ({ ...o, label: t(o.label) }))} />
               </div>
             </div>
           </div>
 
           {showAssign && form.categoryId && !editing && (
             <Input
-              label="Task number override"
+              label={t('Task number override')}
               value={form.numberOverride}
               error={errors.numberOverride}
               onChange={(e) => set('numberOverride', e.target.value)}
               placeholder={numberPreview}
-              hint={`Leave blank to use the next number automatically (${numberPreview}).`}
+              hint={t('Leave blank to use the next number automatically ({numberPreview}).', { numberPreview: numberPreview })}
               wrapperClassName="sm:max-w-xs"
             />
           )}
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <Input label="Due date & time" type="datetime-local" value={form.dueAt} error={errors.dueAt} onChange={(e) => set('dueAt', e.target.value)} />
+            <Input label={t('Due date & time')} type="datetime-local" value={form.dueAt} error={errors.dueAt} onChange={(e) => set('dueAt', e.target.value)} />
             <Input
-              label="Reminder"
+              label={t('Reminder')}
               type="datetime-local"
               value={form.reminderAt}
               error={errors.reminderAt}
               onChange={(e) => set('reminderAt', e.target.value)}
-              hint={reminderAfterDue ? undefined : 'Optional'}
+              hint={reminderAfterDue ? undefined : t('Optional')}
               className={reminderAfterDue ? 'border-warning' : undefined}
             />
             {reminderAfterDue && (
               <p className="flex items-center gap-1 text-xs font-medium text-warning sm:col-span-2" role="status">
                 <AlertTriangle className="h-3.5 w-3.5" aria-hidden />
-                The reminder is at or after the due time — you may want it earlier.
+                {t('The reminder is at or after the due time — you may want it earlier.')}
               </p>
             )}
           </div>
@@ -499,27 +498,26 @@ export default function TaskFormPage() {
           {needsReason && (
             <Textarea
               data-field="changeReason"
-              label="Reason for deadline change"
+              label={t('Reason for deadline change')}
               required
               rows={2}
               value={form.changeReason}
               error={errors.changeReason}
               onChange={(e) => set('changeReason', e.target.value)}
-              hint="This task is assigned to other people — they’ll see why the deadline moved."
+              hint={t('This task is assigned to other people — they’ll see why the deadline moved.')}
             />
           )}
 
-          <TagInput label="Tags" value={form.tags} onChange={(v) => set('tags', v)} />
+          <TagInput label={t('Tags')} value={form.tags} onChange={(v) => set('tags', v)} />
 
           {showAssign && (
-            <AssigneePicker label="Assignees" value={form.assigneeIds} onChange={(v) => set('assigneeIds', v)} teams={teams} error={errors.assigneeIds} hint="Add people individually or a whole team at once." />
+            <AssigneePicker label={t('Assignees')} value={form.assigneeIds} onChange={(v) => set('assigneeIds', v)} teams={teams} error={errors.assigneeIds} hint={t('Add people individually or a whole team at once.')} />
           )}
 
           {/* Attachments */}
           <div className="flex flex-col gap-2">
             <span className="text-sm font-medium text-fg" id="attach-label">
-              Attachments
-            </span>
+              {t('Attachments')}</span>
             {form.files.length > 0 && (
               <ul className="divide-y divide-border rounded-lg border border-border" aria-labelledby="attach-label">
                 {form.files.map((f) => (
@@ -532,7 +530,7 @@ export default function TaskFormPage() {
                         type="button"
                         onClick={() => set('files', form.files.filter((x) => x.id !== f.id))}
                         className="rounded p-1 text-subtle hover:bg-surface-2 hover:text-danger focus-visible:outline-2 focus-visible:outline-brand"
-                        aria-label={`Remove ${f.name}`}
+                        aria-label={t('Remove {name}', { name: f.name })}
                       >
                         <Trash2 className="h-4 w-4" aria-hidden />
                       </button>
@@ -544,23 +542,23 @@ export default function TaskFormPage() {
             <div className="flex flex-wrap items-center gap-3">
               <input ref={fileInput} type="file" multiple className="sr-only" id="task-files" onChange={(e) => void onUpload(e.target.files)} disabled={!online} tabIndex={-1} />
               <Button type="button" variant="secondary" size="sm" disabled={!online} loading={uploading > 0} icon={<Upload className="h-4 w-4" aria-hidden />} onClick={() => fileInput.current?.click()} aria-describedby="attach-hint">
-                {uploading > 0 ? 'Uploading…' : 'Add files'}
+                {uploading > 0 ? t('Uploading…') : t('Add files')}
               </Button>
               <span id="attach-hint" className={cn('text-xs', online ? 'text-subtle' : 'text-warning')}>
-                {online ? 'Up to 20 MB per file.' : 'Attachments need a connection — add them once you’re back online.'}
+                {online ? t('Up to 20 MB per file.') : t('Attachments need a connection — add them once you’re back online.')}
               </span>
             </div>
           </div>
 
           {/* Follow-up */}
           <div className="flex flex-col gap-3 rounded-lg border border-border p-4">
-            <Switch checked={form.followUpEnabled} onChange={(v) => set('followUpEnabled', v)} label="Follow-up needed" description="Get nudged to chase someone before the deadline." />
+            <Switch checked={form.followUpEnabled} onChange={(v) => set('followUpEnabled', v)} label={t('Follow-up needed')} description={t('Get nudged to chase someone before the deadline.')} />
             {form.followUpEnabled && (
               <div className="grid gap-3 sm:grid-cols-2">
-                <Input label="Follow-up note" wrapperClassName="sm:col-span-2" value={form.followUpNote} onChange={(e) => set('followUpNote', e.target.value)} placeholder="e.g. Check with legal on approval" />
+                <Input label={t('Follow-up note')} wrapperClassName="sm:col-span-2" value={form.followUpNote} onChange={(e) => set('followUpNote', e.target.value)} placeholder={t('e.g. Check with legal on approval')} />
                 <Input
                   data-field="followUpDueAt"
-                  label="Follow up on"
+                  label={t('Follow up on')}
                   type="datetime-local"
                   required
                   value={form.followUpDueAt}
@@ -569,20 +567,20 @@ export default function TaskFormPage() {
                   className={followUpAfterDue ? 'border-warning' : undefined}
                 />
                 <div className="flex flex-col gap-1.5">
-                  <span className="text-sm font-medium text-fg">Urgency</span>
+                  <span className="text-sm font-medium text-fg">{t('Urgency')}</span>
                   <div>
-                    <Segmented label="Follow-up urgency" value={form.followUpUrgency} onChange={(v) => set('followUpUrgency', v)} options={PRIORITY_OPTIONS} />
+                    <Segmented label={t('Follow-up urgency')} value={form.followUpUrgency} onChange={(v) => set('followUpUrgency', v)} options={PRIORITY_OPTIONS.map((o) => ({ ...o, label: t(o.label) }))} />
                   </div>
                 </div>
                 {followUpAfterDue && (
                   <p className="flex items-center gap-1 text-xs font-medium text-warning sm:col-span-2" role="status">
                     <AlertTriangle className="h-3.5 w-3.5" aria-hidden />
-                    The follow-up is on or after the due date.
+                    {t('The follow-up is on or after the due date.')}
                   </p>
                 )}
               </div>
             )}
-            {editing && !form.followUpEnabled && task?.followUp && task.followUp.status !== 'done' && <p className="text-xs text-subtle">Turning this off marks the existing follow-up as done.</p>}
+            {editing && !form.followUpEnabled && task?.followUp && task.followUp.status !== 'done' && <p className="text-xs text-subtle">{t('Turning this off marks the existing follow-up as done.')}</p>}
           </div>
 
           {formError && (
@@ -594,15 +592,13 @@ export default function TaskFormPage() {
 
           <div className="flex flex-col-reverse gap-2 border-t border-border pt-4 sm:flex-row sm:justify-end">
             <Button type="button" variant="ghost" onClick={() => navigate(-1)} disabled={!!saving}>
-              Cancel
-            </Button>
+              {t('Cancel')}</Button>
             {!editing && (
               <Button type="button" variant="secondary" loading={saving === 'another'} disabled={!!saving || uploading > 0} onClick={() => void submit(null, true)}>
-                Save & add another
-              </Button>
+                {t('Save & add another')}</Button>
             )}
             <Button type="submit" loading={saving === 'save'} disabled={!!saving || uploading > 0}>
-              {editing ? 'Save changes' : 'Create task'}
+              {editing ? t('Save changes') : t('Create task')}
             </Button>
           </div>
         </Card>

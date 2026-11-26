@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts'
+import { useT } from '@/i18n'
 import { fmtNum } from '@/lib/stats'
 import { tooltipStyle } from './ChartCard'
 
@@ -11,8 +12,9 @@ export interface DonutSlice {
 
 /** Donut chart with an optional centre label. Empty data renders a neutral ring. */
 export function StatusDonut({ data, center, centerLabel, valueFormatter }: { data: DonutSlice[]; center?: ReactNode; centerLabel?: string; valueFormatter?: (v: number) => string }) {
+  const { t } = useT()
   const total = data.reduce((a, b) => a + b.value, 0)
-  const slices = total ? data.filter((d) => d.value > 0) : [{ name: 'No data', value: 1, color: 'var(--surface-3)' }]
+  const slices = total ? data.filter((d) => d.value > 0) : [{ name: t('No data'), value: 1, color: 'var(--surface-3)' }]
   return (
     <div className="relative h-full w-full">
       <ResponsiveContainer width="100%" height="100%">

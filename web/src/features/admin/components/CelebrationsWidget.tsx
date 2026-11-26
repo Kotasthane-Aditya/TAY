@@ -5,9 +5,11 @@ import { Card, CardHeader, EmptyState, Skeleton } from '@/components/ui/primitiv
 import { useAsync } from '@/hooks/useAsync'
 import { useAuthStore } from '@/store/authStore'
 import { CelebrationRow } from './celebrations'
+import { useT } from '@/i18n'
 
 /** Admin dashboard card: today's and this week's birthdays & work anniversaries (top 5). */
 export function CelebrationsWidget({ className }: { className?: string }) {
+  const { t } = useT()
   const org = useAuthStore((s) => s.organization)
   const { data, error } = useAsync(() => peopleApi.celebrations(7), [])
   if (error && !data) return null
@@ -21,13 +23,13 @@ export function CelebrationsWidget({ className }: { className?: string }) {
       <CardHeader
         title={
           <span className="flex items-center gap-2">
-            <Cake className="h-4 w-4 text-danger" aria-hidden /> Today & this week
+            <Cake className="h-4 w-4 text-danger" aria-hidden /> {t('Today & this week')}
           </span>
         }
-        subtitle="Birthdays and work anniversaries"
+        subtitle={t('Birthdays and work anniversaries')}
         action={
           <Link to="/admin/celebrations" className="inline-flex items-center gap-1 text-sm font-medium text-brand-strong hover:underline">
-            View all <ArrowRight className="h-4 w-4" aria-hidden />
+            {t('View all')} <ArrowRight className="h-4 w-4" aria-hidden />
           </Link>
         }
       />
@@ -36,7 +38,7 @@ export function CelebrationsWidget({ className }: { className?: string }) {
           <Skeleton className="h-28" />
         </div>
       ) : items.length === 0 ? (
-        <EmptyState title="Nothing to celebrate this week" body="Add dates of birth and joining dates on the Employees page." className="py-8" />
+        <EmptyState title={t('Nothing to celebrate this week')} body={t('Add dates of birth and joining dates on the Employees page.')} className="py-8" />
       ) : (
         <ul className="divide-y divide-border">
           {items.map(({ kind, i }) => (

@@ -5,8 +5,10 @@ import { Button, EmptyState } from '@/components/ui/primitives'
 import { authApi } from '@/api/services'
 import { toast } from '@/store/uiStore'
 import { AuthHeader, FormAlert, PasswordInput, PasswordStrength, passwordValid, splitError } from './shared'
+import { useT } from '@/i18n'
 
 export default function ResetPasswordPage() {
+  const { t } = useT()
   const navigate = useNavigate()
   const resetToken = (useLocation().state as { resetToken?: string } | null)?.resetToken
   const [password, setPassword] = useState('')
@@ -19,11 +21,11 @@ export default function ResetPasswordPage() {
     return (
       <EmptyState
         icon={<KeyRound className="h-6 w-6" />}
-        title="Your reset session has expired"
-        body="For security, password reset links work once and only right after verifying your code. Request a new code to continue."
+        title={t('Your reset session has expired')}
+        body={t('For security, password reset links work once and only right after verifying your code. Request a new code to continue.')}
         action={
           <Link to="/forgot-password">
-            <Button>Request a new code</Button>
+            <Button>{t('Request a new code')}</Button>
           </Link>
         }
       />
@@ -34,14 +36,14 @@ export default function ResetPasswordPage() {
     e.preventDefault()
     setError(undefined)
     const f: Record<string, string> = {}
-    if (!passwordValid(password)) f.newPassword = 'Password does not meet all the requirements below'
-    if (confirm !== password) f.confirm = 'Passwords do not match'
+    if (!passwordValid(password)) f.newPassword = t('Password does not meet all the requirements below')
+    if (confirm !== password) f.confirm = t('Passwords do not match')
     setFields(f)
     if (Object.keys(f).length) return
     setBusy(true)
     try {
       await authApi.resetPassword({ resetToken, newPassword: password })
-      toast({ kind: 'success', title: 'Password updated', body: 'Sign in with your new password.' })
+      toast({ kind: 'success', title: t('Password updated'), body: t('Sign in with your new password.') })
       navigate('/login', { replace: true })
     } catch (err) {
       const { fields: ff, message } = splitError(err)
@@ -53,26 +55,24 @@ export default function ResetPasswordPage() {
 
   return (
     <div>
-      <AuthHeader icon={<LockKeyhole className="h-5 w-5" aria-hidden />} title="Choose a new password" subtitle="Your identity is verified. Pick a strong password you don’t use elsewhere." />
+      <AuthHeader icon={<LockKeyhole className="h-5 w-5" aria-hidden />} title={t('Choose a new password')} subtitle={t('Your identity is verified. Pick a strong password you don’t use elsewhere.')} />
       <form onSubmit={onSubmit} noValidate className="space-y-4">
         <div aria-live="assertive">
           {error && (
             <FormAlert>
               {error}{' '}
               <Link to="/forgot-password" className="font-medium underline">
-                Start again
-              </Link>
+                {t('Start again')}</Link>
             </FormAlert>
           )}
         </div>
         <div className="space-y-2">
-          <PasswordInput label="New password" required autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} error={fields.newPassword} autoFocus />
+          <PasswordInput label={t('New password')} required autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} error={fields.newPassword} autoFocus />
           <PasswordStrength password={password} />
         </div>
-        <PasswordInput label="Confirm new password" required autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} error={fields.confirm} />
+        <PasswordInput label={t('Confirm new password')} required autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} error={fields.confirm} />
         <Button type="submit" size="lg" className="w-full" loading={busy}>
-          Update password
-        </Button>
+          {t('Update password')}</Button>
       </form>
     </div>
   )

@@ -3,6 +3,8 @@ import { Check, Search } from 'lucide-react'
 import { Badge } from '@/components/ui/primitives'
 import { cn } from '@/lib/format'
 import { flattenTree, pathLabel, withGuides, type PostLike } from '@/lib/hierarchy'
+import { useT } from '@/i18n'
+import { rich } from '@/lib/rich'
 
 export interface PickerPost extends PostLike {
   status?: 'active' | 'pending_review'
@@ -61,6 +63,7 @@ interface Props {
  * it shows matches with their reporting path. Arrow keys move the selection, Home/End jump.
  */
 export function DesignationPicker({ posts, value, onChange, label, hint, error, required, noneLabel, extraOption, listClassName = 'max-h-72', className }: Props) {
+  const { t } = useT()
   const id = useId()
   const [q, setQ] = useState('')
   const refs = useRef(new Map<string, HTMLDivElement | null>())
@@ -105,6 +108,11 @@ export function DesignationPicker({ posts, value, onChange, label, hint, error, 
     }
   }
 
+  const rowLabel = (name: string, pathText: string, pending: boolean) => {
+    const base = pathText ? t('{name}, reports to {path}', { name, path: pathText }) : t('{name}, top level', { name })
+    return pending ? t('{label}, pending review', { label: base }) : base
+  }
+
   const describedBy = [error ? `${id}-err` : hint ? `${id}-hint` : undefined, `${id}-sel`].filter(Boolean).join(' ')
 
   return (
@@ -125,8 +133,8 @@ export function DesignationPicker({ posts, value, onChange, label, hint, error, 
               type="search"
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="Search posts"
-              aria-label="Search posts"
+              placeholder={t('Search posts')}
+              aria-label={t('Search posts')}
               aria-controls={`${id}-group`}
               className="h-10 w-full bg-transparent pr-3 pl-9 text-sm text-fg placeholder:text-subtle focus:outline-none"
             />
@@ -141,8 +149,8 @@ export function DesignationPicker({ posts, value, onChange, label, hint, error, 
           aria-invalid={!!error || undefined}
           className={cn('scroll-thin overflow-y-auto py-1', listClassName)}
         >
-          {search && !options.some((o) => o.kind === 'post') && <p className="px-3 py-3 text-sm text-muted">No posts match “{q.trim()}”.</p>}
-          {!search && posts.length === 0 && <p className="px-3 py-3 text-sm text-muted">No posts have been set up yet.</p>}
+          {search && !options.some((o) => o.kind === 'post') && <p className="px-3 py-3 text-sm text-muted">{t('No posts match “{query}”.', { query: q.trim() })}</p>}
+          {!search && posts.length === 0 && <p className="px-3 py-3 text-sm text-muted">{t('No posts have been set up yet.')}</p>}
           {options.map((o, index) => {
             const checked = o.id === selectedKey
             const p = o.post
@@ -156,7 +164,7 @@ export function DesignationPicker({ posts, value, onChange, label, hint, error, 
                 }}
                 role="radio"
                 aria-checked={checked}
-                aria-label={p ? `${p.name}${pathText ? `, reports to ${pathText}` : ', top level'}${p.status === 'pending_review' ? ', pending review' : ''}` : undefined}
+                aria-label={p ? rowLabel(p.name, pathText, p.status === 'pending_review') : undefined}
                 tabIndex={o.id === focusKey ? 0 : -1}
                 onClick={() => pick(o)}
                 onKeyDown={(e) => onKeyDown(e, index)}
@@ -180,7 +188,7 @@ export function DesignationPicker({ posts, value, onChange, label, hint, error, 
                     {search && pathText && <span className="block truncate text-xs text-subtle">{pathText}</span>}
                     {o.kind === 'extra' && extraOption?.description && <span className="block text-xs text-subtle">{extraOption.description}</span>}
                   </span>
-                  {p?.status === 'pending_review' && <Badge tone="warning">Pending review</Badge>}
+                  {p?.status === 'pending_review' && <Badge tone="warning">{t('Pending review')}</Badge>}
                 </span>
               </div>
             )
@@ -188,11 +196,15 @@ export function DesignationPicker({ posts, value, onChange, label, hint, error, 
         </div>
       </div>
       <p id={`${id}-sel`} className="sr-only" aria-live="polite">
-        {selectedPost ? `Selected ${selectedPost.name}${selectedPost.path.length ? `, reports to ${pathLabel(selectedPost.path)}` : ''}` : ''}
+        {selectedPost
+          ? selectedPost.path.length
+            ? t('Selected {name}, reports to {path}', { name: selectedPost.name, path: pathLabel(selectedPost.path) })
+            : t('Selected {name}', { name: selectedPost.name })
+          : ''}
       </p>
       {selectedPost && selectedPost.path.length > 0 && !error && (
         <p className="text-xs text-subtle" aria-hidden>
-          Reports to <span className="text-muted">{pathLabel(selectedPost.path)}</span>
+          {rich(t('Reports to {path}'), { path: <span className="text-muted">{pathLabel(selectedPost.path)}</span> })}
         </p>
       )}
       {error ? (

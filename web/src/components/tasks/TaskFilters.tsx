@@ -10,6 +10,7 @@ import { TASK_KIND_LABEL, TASK_KINDS, legacyScopeFor, type TaskKind } from '@/li
 import { useAuthStore } from '@/store/authStore'
 import { useLookupStore } from '@/store/lookupStore'
 import { useUiStore } from '@/store/uiStore'
+import { useT, tx } from '@/i18n'
 
 // URL search params used by the task list. Kept here so links elsewhere can build them.
 //   q, status (repeat), priority (repeat), category, assignee, from, to (yyyy-MM-dd), sort
@@ -74,9 +75,9 @@ function Chip({ active, onClick, children, tone }: { active: boolean; onClick: (
 }
 
 const SORT_OPTIONS = [
-  { value: 'dueAt', label: 'Sort: Due date' },
-  { value: 'priority', label: 'Sort: Priority' },
-  { value: '-updatedAt', label: 'Sort: Recently updated' },
+  { value: 'dueAt', label: tx('Sort: Due date'), short: tx('Due date') },
+  { value: 'priority', label: tx('Sort: Priority'), short: tx('Priority') },
+  { value: '-updatedAt', label: tx('Sort: Recently updated'), short: tx('Recently updated') },
 ]
 
 const PRIORITY_COLOR: Record<Priority, string> = { high: 'var(--danger)', medium: 'var(--warning)', low: 'var(--info)' }
@@ -98,6 +99,7 @@ export function TaskFilters({
   /** Rendered between the search row and the filter panel (the List / Board / Calendar switch). */
   afterSearch?: React.ReactNode
 }) {
+  const { t } = useT()
   const user = useAuthStore((s) => s.user)
   const kind = useTaskKind(params)
   const setTaskKind = useUiStore((s) => s.setTaskKind)
@@ -125,8 +127,8 @@ export function TaskFilters({
   useEffect(() => setQ(urlQ), [urlQ])
   useEffect(() => {
     if (q === urlQ) return
-    const t = setTimeout(() => set('q', q.trim() || undefined), 300)
-    return () => clearTimeout(t)
+    const timer = setTimeout(() => set('q', q.trim() || undefined), 300)
+    return () => clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q])
 
@@ -150,24 +152,24 @@ export function TaskFilters({
     })
 
   return (
-    <section aria-label="Task filters" className="mb-3 space-y-2">
+    <section aria-label={t('Task filters')} className="mb-3 space-y-2">
       {/* Top row: Individual vs Organizational (business accounts only; individual accounts have no organisation). */}
       {kind && (
         <Segmented<TaskKind>
-          label="Task kind"
+          label={t('Task kind')}
           value={kind}
           onChange={chooseKind}
           fullWidthOnMobile
-          options={TASK_KINDS.map((k) => ({ value: k, label: TASK_KIND_LABEL[k] }))}
+          options={TASK_KINDS.map((k) => ({ value: k, label: t(TASK_KIND_LABEL[k]) }))}
         />
       )}
 
       {/* Search stays on one slim line; sort sits beside it on wider screens (inside the filter panel on phones). */}
       <div className="flex items-center gap-2">
         <Input
-          aria-label="Search tasks"
+          aria-label={t('Search tasks')}
           type="search"
-          placeholder="Search by title, number or tag…"
+          placeholder={t('Search by title, number or tag…')}
           value={q}
           onChange={(e) => setQ(e.target.value)}
           leading={<Search className="h-4 w-4" />}
@@ -175,15 +177,15 @@ export function TaskFilters({
           wrapperClassName="min-w-0 flex-1"
         />
         <Select
-          aria-label="Sort tasks"
+          aria-label={t('Sort tasks')}
           value={params.get('sort') ?? 'dueAt'}
           onChange={(e) => set('sort', e.target.value === 'dueAt' ? undefined : e.target.value)}
-          options={SORT_OPTIONS}
+          options={SORT_OPTIONS.map((o) => ({ value: o.value, label: t(o.label) }))}
           className="h-9!"
           wrapperClassName="hidden w-44 sm:block"
         />
         <Button variant="secondary" size="sm" className="h-9 shrink-0 sm:hidden" aria-expanded={open} aria-controls="task-filter-panel" onClick={() => setOpen((o) => !o)} icon={<SlidersHorizontal className="h-4 w-4" />}>
-          Filters{count ? ` (${count})` : ''}
+          {count ? t('Filters ({count})', { count }) : t('Filters')}
         </Button>
       </div>
 
@@ -191,16 +193,16 @@ export function TaskFilters({
 
       <div id="task-filter-panel" className={cn('flex-col gap-3 rounded-xl border border-border bg-surface p-3 sm:flex', open ? 'flex' : 'hidden')}>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <div role="group" aria-label="Filter by status" className="flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 text-xs font-medium text-subtle">Status</span>
+          <div role="group" aria-label={t('Filter by status')} className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 text-xs font-medium text-subtle">{t('Status')}</span>
             {STATUSES.map((s) => (
               <Chip key={s} active={statuses.includes(s)} onClick={() => toggle('status', s)} tone={STATUS_COLOR[s]}>
                 {STATUS_LABEL[s]}
               </Chip>
             ))}
           </div>
-          <div role="group" aria-label="Filter by priority" className="flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 text-xs font-medium text-subtle">Priority</span>
+          <div role="group" aria-label={t('Filter by priority')} className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 text-xs font-medium text-subtle">{t('Priority')}</span>
             {PRIORITIES.map((p) => (
               <Chip key={p} active={priorities.includes(p)} onClick={() => toggle('priority', p)} tone={PRIORITY_COLOR[p]}>
                 {PRIORITY_LABEL[p]}
@@ -210,32 +212,32 @@ export function TaskFilters({
         </div>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
           <Select
-            label="Sort by"
+            label={t('Sort by')}
             value={params.get('sort') ?? 'dueAt'}
             onChange={(e) => set('sort', e.target.value === 'dueAt' ? undefined : e.target.value)}
-            options={SORT_OPTIONS.map((o) => ({ ...o, label: o.label.replace('Sort: ', '') }))}
+            options={SORT_OPTIONS.map((o) => ({ value: o.value, label: t(o.short) }))}
             wrapperClassName="sm:hidden"
           />
           <Select
-            label="Category"
+            label={t('Category')}
             value={params.get('category') ?? ''}
             onChange={(e) => set('category', e.target.value || undefined)}
-            placeholder="All categories"
+            placeholder={t('All categories')}
             options={categories.filter((c) => c.active || c.id === params.get('category')).map((c) => ({ value: c.id, label: c.name }))}
           />
           {isBusiness && people.length > 1 && (
             <Select
-              label="Assignee"
+              label={t('Assignee')}
               value={params.get('assignee') ?? ''}
               onChange={(e) => set('assignee', e.target.value || undefined)}
-              placeholder="Anyone"
-              options={people.filter((p) => p.active || p.id === params.get('assignee')).map((p) => ({ value: p.id, label: p.id === user?.id ? `${p.name} (me)` : p.name }))}
+              placeholder={t('Anyone')}
+              options={people.filter((p) => p.active || p.id === params.get('assignee')).map((p) => ({ value: p.id, label: p.id === user?.id ? t('{name} (me)', { name: p.name }) : p.name }))}
             />
           )}
           {!hideDueRange && (
             <>
-              <Input type="date" label="Due from" value={params.get('from') ?? ''} onChange={(e) => set('from', e.target.value || undefined)} max={params.get('to') ?? undefined} />
-              <Input type="date" label="Due to" value={params.get('to') ?? ''} onChange={(e) => set('to', e.target.value || undefined)} min={params.get('from') ?? undefined} />
+              <Input type="date" label={t('Due from')} value={params.get('from') ?? ''} onChange={(e) => set('from', e.target.value || undefined)} max={params.get('to') ?? undefined} />
+              <Input type="date" label={t('Due to')} value={params.get('to') ?? ''} onChange={(e) => set('to', e.target.value || undefined)} min={params.get('from') ?? undefined} />
             </>
           )}
         </div>
@@ -243,13 +245,12 @@ export function TaskFilters({
 
       <div className="flex items-center justify-between gap-2 text-sm">
         <p className="text-muted" aria-live="polite">
-          {loading && resultCount === undefined ? 'Loading…' : `${resultCount ?? 0} task${resultCount === 1 ? '' : 's'}`}
-          {count > 0 && <span className="text-subtle"> · {count} filter{count > 1 ? 's' : ''} applied</span>}
+          {loading && resultCount === undefined ? t('Loading…') : t('{count, plural, one {# task} other {# tasks}}', { count: resultCount ?? 0 })}
+          {count > 0 && <span className="text-subtle"> · {t('{count, plural, one {# filter applied} other {# filters applied}}', { count })}</span>}
         </p>
         {count > 0 && (
           <Button variant="ghost" size="sm" onClick={clear} icon={<X className="h-4 w-4" />}>
-            Clear filters
-          </Button>
+            {t('Clear filters')}</Button>
         )}
       </div>
     </section>

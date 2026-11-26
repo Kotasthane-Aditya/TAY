@@ -13,8 +13,14 @@ import { fetchTasks } from '@/store/taskStore'
 import { toast } from '@/store/uiStore'
 import { ENTRY_COPY, entryType } from '@/lib/accounts'
 import type { EntryCategory, EntryType, Expense, Task } from '@/types/models'
+import { tx, useT } from '@/i18n'
 
+// The stored value stays the English name (it is sent to the API); only the label shown is translated.
 const PAYMENT_METHODS = ['Cash', 'UPI', 'Card', 'Bank transfer', 'Other']
+const PAYMENT_LABELS: Record<string, string> = { Cash: tx('Cash'), UPI: tx('UPI'), Card: tx('Card'), 'Bank transfer': tx('Bank transfer'), Other: tx('Other') }
+// Messages of the shared draft validator (components/expenses/expenseDraft.ts is English-only); translated when shown here.
+const DRAFT_ISSUES = [tx('Enter an amount greater than 0'), tx('Add a short description'), tx('Pick a date'), tx('The date can’t be in the future')]
+void DRAFT_ISSUES
 
 interface FormState {
   amount: string
@@ -60,6 +66,7 @@ export function ExpenseFormModal({
   prefill?: Partial<FormState>
   onClose: () => void
 }) {
+  const { t } = useT()
   const type = expense ? entryType(expense) : typeProp
   const income = type === 'income'
   const copy = ENTRY_COPY[type]
@@ -76,7 +83,7 @@ export function ExpenseFormModal({
     if (income) setTasks([])
     else
       fetchTasks({ scope: 'mine', status: ['pending', 'in_progress', 'overdue'], sort: '-updatedAt' })
-        .then((r) => setTasks(r.items.filter((t) => !t.id.startsWith('local_')).slice(0, 100)))
+        .then((r) => setTasks(r.items.filter((task) => !task.id.startsWith('local_')).slice(0, 100)))
         .catch(() => setTasks([]))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, expense?.id, type])
@@ -88,8 +95,8 @@ export function ExpenseFormModal({
 
   async function save() {
     const local = expenseDraftIssues(f)
-    if (income && local.description) local.description = 'Describe the income'
-    setErrors(local as Record<string, string>)
+    if (income && local.description) local.description = t('Describe the income')
+    setErrors(Object.fromEntries(Object.entries(local).map(([k, v]) => [k, t(v)])))
     if (Object.keys(local).length) {
       document.getElementById(`expense-form-${Object.keys(local)[0]}`)?.focus()
       return
@@ -109,8 +116,8 @@ export function ExpenseFormModal({
         if (!income && f.taskId !== (expense.taskId ?? '')) patch.taskId = f.taskId || undefined
         if (Object.keys(patch).length) {
           await expenseCommands.update(expense, patch)
-          toast({ kind: 'success', title: income ? 'Income updated' : 'Expense updated' })
-        } else toast({ kind: 'info', title: 'No changes to save' })
+          toast({ kind: 'success', title: income ? t('Income updated') : t('Expense updated') })
+        } else toast({ kind: 'info', title: t('No changes to save') })
       } else {
         const res = await expenseCommands.create({
           type,
@@ -124,33 +131,32 @@ export function ExpenseFormModal({
           taskId: income ? undefined : f.taskId || undefined,
           source: 'form',
         })
-        toast(res.queued ? { kind: 'warning', title: 'Saved offline', body: `The ${copy.noun} entry will sync when you’re back online.` } : { kind: 'success', title: income ? 'Income added' : 'Expense added' })
+        toast(res.queued ? { kind: 'warning', title: t('Saved offline'), body: income ? t('The income entry will sync when you’re back online.') : t('The expense entry will sync when you’re back online.') } : { kind: 'success', title: income ? t('Income added') : t('Expense added') })
       }
       onClose()
     } catch (e) {
       if (e instanceof ApiError && e.fields) setErrors(e.fields)
-      toast({ kind: 'error', title: income ? (expense ? 'Couldn’t update the income' : 'Couldn’t add the income') : expense ? 'Couldn’t update the expense' : 'Couldn’t add the expense', body: (e as Error).message })
+      toast({ kind: 'error', title: income ? (expense ? t('Couldn’t update the income') : t('Couldn’t add the income')) : expense ? t('Couldn’t update the expense') : t('Couldn’t add the expense'), body: (e as Error).message })
     } finally {
       setBusy(false)
     }
   }
 
-  const taskOptions = tasks.map((t) => ({ value: t.id, label: t.number ? `${t.number} · ${t.title}` : t.title }))
-  if (f.taskId && !taskOptions.some((o) => o.value === f.taskId)) taskOptions.unshift({ value: f.taskId, label: 'Linked task' })
+  const taskOptions = tasks.map((task) => ({ value: task.id, label: task.number ? `${task.number} · ${task.title}` : task.title }))
+  if (f.taskId && !taskOptions.some((o) => o.value === f.taskId)) taskOptions.unshift({ value: f.taskId, label: t('Linked task') })
 
   return (
     <Modal
       open={open}
       onClose={onClose}
-      title={expense ? copy.editTitle : copy.addLabel}
-      description={expense ? undefined : income ? 'Record money you received. Only you can edit your entries.' : 'Log something you spent. Only you can edit your entries.'}
+      title={expense ? t(copy.editTitle) : t(copy.addLabel)}
+      description={expense ? undefined : income ? t('Record money you received. Only you can edit your entries.') : t('Log something you spent. Only you can edit your entries.')}
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
+            {t('Cancel')}</Button>
           <Button loading={busy} onClick={() => void save()}>
-            {expense ? 'Save changes' : copy.addLabel}
+            {expense ? t('Save changes') : t(copy.addLabel)}
           </Button>
         </>
       }
@@ -165,7 +171,7 @@ export function ExpenseFormModal({
       >
         <Input
           id="expense-form-amount"
-          label="Amount"
+          label={t('Amount')}
           required
           inputMode="decimal"
           value={f.amount}
@@ -174,26 +180,26 @@ export function ExpenseFormModal({
           leading={<span className="text-sm font-medium">{currencySymbol(f.currency)}</span>}
           placeholder="0"
         />
-        <Select label="Currency" value={f.currency} onChange={(e) => upd('currency', e.target.value)} error={errors.currency} options={CURRENCIES.map((c) => ({ value: c, label: c }))} />
+        <Select label={t('Currency')} value={f.currency} onChange={(e) => upd('currency', e.target.value)} error={errors.currency} options={CURRENCIES.map((c) => ({ value: c, label: c }))} />
         <div className="flex items-end gap-2 sm:col-span-2">
-          <Select label="Category" wrapperClassName="flex-1" value={f.category} onChange={(e) => upd('category', e.target.value as EntryCategory)} error={errors.category} options={categoryOptions(type)} />
+          <Select label={t('Category')} wrapperClassName="flex-1" value={f.category} onChange={(e) => upd('category', e.target.value as EntryCategory)} error={errors.category} options={categoryOptions(type).map((o) => ({ ...o, label: t(o.label) }))} />
           <CategoryIcon type={type} category={f.category} size={40} />
         </div>
         <Input
           id="expense-form-description"
-          label={income ? 'Income description' : 'Description'}
+          label={income ? t('Income description') : t('Description')}
           required
           maxLength={200}
           wrapperClassName="sm:col-span-2"
           value={f.description}
           onChange={(e) => upd('description', e.target.value)}
           error={errors.description}
-          placeholder={income ? 'e.g. October salary' : 'e.g. Cab to the client office'}
+          placeholder={income ? t('e.g. October salary') : t('e.g. Cab to the client office')}
         />
-        <Input id="expense-form-spentOn" type="date" label={income ? 'Received on' : 'Spent on'} required max={todayYmd()} value={f.spentOn} onChange={(e) => upd('spentOn', e.target.value)} error={errors.spentOn} />
-        <Input label={income ? 'Source' : 'Merchant'} maxLength={120} value={f.merchant} onChange={(e) => upd('merchant', e.target.value)} error={errors.merchant} placeholder={income ? 'e.g. Acme Corp (optional)' : 'Optional'} />
-        <Select label={income ? 'Received via' : 'Paid by'} value={f.paymentMethod} onChange={(e) => upd('paymentMethod', e.target.value)} placeholder="Not specified" options={PAYMENT_METHODS.map((p) => ({ value: p, label: p }))} />
-        {!income && <Select label="Linked task" value={f.taskId} onChange={(e) => upd('taskId', e.target.value)} error={errors.taskId} placeholder="None" options={taskOptions} />}
+        <Input id="expense-form-spentOn" type="date" label={income ? t('Received on') : t('Spent on')} required max={todayYmd()} value={f.spentOn} onChange={(e) => upd('spentOn', e.target.value)} error={errors.spentOn} />
+        <Input label={income ? t('Source') : t('Merchant')} maxLength={120} value={f.merchant} onChange={(e) => upd('merchant', e.target.value)} error={errors.merchant} placeholder={income ? t('e.g. Acme Corp (optional)') : t('Optional')} />
+        <Select label={income ? t('Received via') : t('Paid by')} value={f.paymentMethod} onChange={(e) => upd('paymentMethod', e.target.value)} placeholder={t('Not specified')} options={PAYMENT_METHODS.map((p) => ({ value: p, label: t(PAYMENT_LABELS[p]) }))} />
+        {!income && <Select label={t('Linked task')} value={f.taskId} onChange={(e) => upd('taskId', e.target.value)} error={errors.taskId} placeholder={t('None')} options={taskOptions} />}
       </form>
     </Modal>
   )

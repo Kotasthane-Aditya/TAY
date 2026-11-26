@@ -13,6 +13,7 @@ import { useTaskStore } from '@/store/taskStore'
 import { toast } from '@/store/uiStore'
 import { PeoplePicker } from '../components/PeoplePicker'
 import { errorFields, errorMessage } from '../shared'
+import { useT } from '@/i18n'
 
 const ADMIN_LIKE: Permission[] = ['employee.manage', 'role.manage', 'org.manage']
 
@@ -33,6 +34,7 @@ function afterDecision(onChanged: () => void) {
 }
 
 export function JoinRequestsTab({ requests, designations, roles, invite, onChanged, onOpenLink }: Props) {
+  const { t } = useT()
   const { categories, load } = useLookupStore()
   const [approving, setApproving] = useState<JoinRequestItem>()
   const [rejecting, setRejecting] = useState<JoinRequestItem>()
@@ -48,12 +50,11 @@ export function JoinRequestsTab({ requests, designations, roles, invite, onChang
       <Card>
         <EmptyState
           icon={<Inbox className="h-6 w-6" />}
-          title="No pending requests"
-          body="When someone joins with your company link, their request appears here for you to approve."
+          title={t('No pending requests')}
+          body={t('When someone joins with your company link, their request appears here for you to approve.')}
           action={
             <Button variant="secondary" onClick={onOpenLink}>
-              Share the join link
-            </Button>
+              {t('Share the join link')}</Button>
           }
         />
       </Card>
@@ -63,10 +64,10 @@ export function JoinRequestsTab({ requests, designations, roles, invite, onChang
   return (
     <div className="space-y-3">
       <p className="text-sm text-muted" aria-live="polite">
-        {requests.length} {requests.length === 1 ? 'person is' : 'people are'} waiting to join. They can’t sign in until you approve them.
+        {t('{count, plural, one {# person is waiting to join. They can’t sign in until you approve them.} other {# people are waiting to join. They can’t sign in until you approve them.}}', { count: requests.length })}
       </p>
       <Card className="overflow-hidden">
-        <ul aria-label="Pending join requests" className="divide-y divide-border">
+        <ul aria-label={t('Pending join requests')} className="divide-y divide-border">
           {requests.map((r) => {
             const path = ancestorNames(designations, r.designationId)
             return (
@@ -88,24 +89,22 @@ export function JoinRequestsTab({ requests, designations, roles, invite, onChang
                       )}
                     </p>
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                      <span className="text-xs text-muted">Post:</span>
-                      <Badge tone={r.designationPending ? 'warning' : 'brand'}>{r.designationName ?? 'Not chosen'}</Badge>
-                      {r.designationPending && <Badge tone="warning">New post · pending review</Badge>}
+                      <span className="text-xs text-muted">{t('Post:')}</span>
+                      <Badge tone={r.designationPending ? 'warning' : 'brand'}>{r.designationName ?? t('Not chosen')}</Badge>
+                      {r.designationPending && <Badge tone="warning">{t('New post · pending review')}</Badge>}
                       {deptName(r.departmentId) && <Badge>{deptName(r.departmentId)}</Badge>}
                     </div>
-                    {path.length > 0 && <p className="mt-1 text-xs text-subtle">Reports to {pathLabel(path)}</p>}
+                    {path.length > 0 && <p className="mt-1 text-xs text-subtle">{t('Reports to {path}', { path: pathLabel(path) })}</p>}
                     <p className="mt-1 text-xs text-subtle" title={fmtDate(r.requestedAt, true)}>
-                      Requested {fmtRelative(r.requestedAt)}
+                      {t('Requested {when}', { when: fmtRelative(r.requestedAt) })}
                     </p>
                   </div>
                 </div>
                 <div className="flex gap-2 sm:shrink-0">
-                  <Button className="flex-1 sm:flex-none" variant="success" size="sm" icon={<Check className="h-4 w-4" aria-hidden />} onClick={() => setApproving(r)} aria-label={`Approve ${r.name}`}>
-                    Approve
-                  </Button>
-                  <Button className="flex-1 sm:flex-none" variant="ghost" size="sm" icon={<UserX className="h-4 w-4" aria-hidden />} onClick={() => setRejecting(r)} aria-label={`Reject ${r.name}`}>
-                    Reject
-                  </Button>
+                  <Button className="flex-1 sm:flex-none" variant="success" size="sm" icon={<Check className="h-4 w-4" aria-hidden />} onClick={() => setApproving(r)} aria-label={t('Approve {name}', { name: r.name })}>
+                    {t('Approve')}</Button>
+                  <Button className="flex-1 sm:flex-none" variant="ghost" size="sm" icon={<UserX className="h-4 w-4" aria-hidden />} onClick={() => setRejecting(r)} aria-label={t('Reject {name}', { name: r.name })}>
+                    {t('Reject')}</Button>
                 </div>
               </li>
             )
@@ -158,6 +157,7 @@ function ApproveModal({
   onClose: () => void
   onDone: () => void
 }) {
+  const { t } = useT()
   const roleFor = (postId?: string) => designations.find((d) => d.id === postId)?.accessRoleId ?? invite?.defaultAccessRoleId ?? ''
   // Mounted only while open: state starts from the request (role prefilled from the post mapping, else the link default).
   const [designationId, setDesignationId] = useState<string | undefined>(request.designationId)
@@ -179,15 +179,15 @@ function ApproveModal({
   }
 
   async function approve() {
-    if (!accessRoleId) return setErrors({ accessRoleId: 'Pick an access role' })
+    if (!accessRoleId) return setErrors({ accessRoleId: t('Pick an access role') })
     setBusy(true)
     try {
       await hierarchyApi.decide(request.userId, { decision: 'approve', accessRoleId, designationId, managerId: managerId[0], departmentId: departmentId || undefined })
-      toast({ kind: 'success', title: `${request.name} approved`, body: `They can now sign in${post ? ` as ${post.name}` : ''}.` })
+      toast({ kind: 'success', title: t('{name} approved', { name: request.name }), body: post ? t('They can now sign in as {post}.', { post: post.name }) : t('They can now sign in.') })
       onDone()
     } catch (e) {
       setErrors(errorFields(e))
-      toast({ kind: 'error', title: 'Could not approve request', body: errorMessage(e) })
+      toast({ kind: 'error', title: t('Could not approve request'), body: errorMessage(e) })
     } finally {
       setBusy(false)
     }
@@ -198,34 +198,32 @@ function ApproveModal({
       open
       onClose={onClose}
       size="lg"
-      title={`Approve ${request.name}`}
+      title={t('Approve {name}', { name: request.name })}
       description={request.email}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
+            {t('Cancel')}</Button>
           <Button variant="success" loading={busy} onClick={approve} icon={<Check className="h-4 w-4" aria-hidden />}>
-            Approve and give access
-          </Button>
+            {t('Approve and give access')}</Button>
         </>
       }
     >
       <div className="grid gap-4 sm:grid-cols-2">
         <DesignationPicker
           className="sm:col-span-2"
-          label="Post"
+          label={t('Post')}
           posts={designations}
           value={designationId}
           onChange={choosePost}
-          noneLabel="No post"
+          noneLabel={t('No post')}
           error={errors.designationId}
           listClassName="max-h-56"
-          hint={post?.status === 'pending_review' ? `Approving also approves the new post “${post.name}” and adds it to your hierarchy.` : undefined}
+          hint={post?.status === 'pending_review' ? t('Approving also approves the new post “{name}” and adds it to your hierarchy.', { name: post.name }) : undefined}
         />
         <div className="sm:col-span-2">
           <Select
-            label="Access role"
+            label={t('Access role')}
             required
             value={accessRoleId}
             onChange={(e) => {
@@ -234,30 +232,30 @@ function ApproveModal({
               setErrors((x) => ({ ...x, accessRoleId: '' }))
             }}
             error={errors.accessRoleId}
-            placeholder="Select a role"
-            options={roles.map((r) => ({ value: r.id, label: r.name }))}
+            placeholder={t('Select a role')}
+            options={roles.map((r) => ({ value: r.id, label: r.system ? t(r.name) : r.name }))}
             hint={
               post?.accessRoleId && accessRoleId === post.accessRoleId
-                ? `Mapped from the “${post.name}” post.`
+                ? t('Mapped from the “{name}” post.', { name: post.name })
                 : accessRoleId === invite?.defaultAccessRoleId
-                  ? 'The join link’s default role.'
+                  ? t('The join link’s default role.')
                   : role?.description
             }
           />
-          {adminRole && <p className="mt-1.5 text-xs text-warning">This role includes admin permissions (managing people, roles or the organisation).</p>}
+          {adminRole && <p className="mt-1.5 text-xs text-warning">{t('This role includes admin permissions (managing people, roles or the organisation).')}</p>}
         </div>
         <Select
-          label="Department"
+          label={t('Department')}
           value={departmentId}
           onChange={(e) => setDepartmentId(e.target.value)}
           error={errors.departmentId}
-          placeholder="None"
+          placeholder={t('None')}
           options={departments}
           wrapperClassName="sm:col-span-2"
         />
         <div className="sm:col-span-2">
-          <p className="mb-1.5 text-sm font-medium text-fg">Reporting manager</p>
-          <PeoplePicker single selected={managerId} onChange={setManagerId} label="Reporting manager" />
+          <p className="mb-1.5 text-sm font-medium text-fg">{t('Reporting manager')}</p>
+          <PeoplePicker single selected={managerId} onChange={setManagerId} label={t('Reporting manager')} />
           {errors.managerId && (
             <p className="mt-1 text-xs text-danger" role="alert">
               {errors.managerId}
@@ -270,6 +268,7 @@ function ApproveModal({
 }
 
 function RejectModal({ request, onClose, onDone }: { request: JoinRequestItem; onClose: () => void; onDone: () => void }) {
+  const { t } = useT()
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -277,10 +276,10 @@ function RejectModal({ request, onClose, onDone }: { request: JoinRequestItem; o
     setBusy(true)
     try {
       await hierarchyApi.decide(request.userId, { decision: 'reject', note: note.trim() || undefined })
-      toast({ kind: 'success', title: `Request from ${request.name} rejected` })
+      toast({ kind: 'success', title: t('Request from {name} rejected', { name: request.name }) })
       onDone()
     } catch (e) {
-      toast({ kind: 'error', title: 'Could not reject request', body: errorMessage(e) })
+      toast({ kind: 'error', title: t('Could not reject request'), body: errorMessage(e) })
     } finally {
       setBusy(false)
     }
@@ -291,22 +290,20 @@ function RejectModal({ request, onClose, onDone }: { request: JoinRequestItem; o
       open
       onClose={onClose}
       size="sm"
-      title={`Reject ${request.name}?`}
-      description="They won’t get access to your organisation."
+      title={t('Reject {name}?', { name: request.name })}
+      description={t('They won’t get access to your organisation.')}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
+            {t('Cancel')}</Button>
           <Button variant="danger" loading={busy} onClick={reject}>
-            Reject request
-          </Button>
+            {t('Reject request')}</Button>
         </>
       }
     >
       <div className="space-y-3">
-        {request.designationPending && <p className="text-sm text-muted">The new post “{request.designationName}” they suggested is removed if nobody else holds it.</p>}
-        <Textarea label="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Please use your company email address" className="min-h-20" />
+        {request.designationPending && <p className="text-sm text-muted">{t('The new post “{name}” they suggested is removed if nobody else holds it.', { name: request.designationName })}</p>}
+        <Textarea label={t('Note (optional)')} value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('e.g. Please use your company email address')} className="min-h-20" />
       </div>
     </Modal>
   )

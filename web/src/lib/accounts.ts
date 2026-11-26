@@ -3,6 +3,12 @@
 import type { ExpenseQuery } from '../api/contracts.ts'
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, type EntryType, type Expense } from '../types/models.ts'
 
+/**
+ * Translation marker for the extraction tool. This file is loaded by the plain-Node test runner (no `@/` alias, no React), so it
+ * cannot import the translator: the values stay English keys and the place that renders them calls `t(value)`.
+ */
+const tx = (s: string) => s
+
 // ---------- Entry type ----------
 
 /** Old data and older servers omit `type`: a missing type always means "expense". */
@@ -41,10 +47,10 @@ export type AccountView = 'my-expenses' | 'my-income' | 'team-expenses' | 'team-
 export type AccountScope = 'mine' | 'team'
 
 export const ACCOUNT_VIEWS: readonly { id: AccountView; type: EntryType; scope: AccountScope; label: string }[] = [
-  { id: 'my-expenses', type: 'expense', scope: 'mine', label: 'My expenses' },
-  { id: 'my-income', type: 'income', scope: 'mine', label: 'My income' },
-  { id: 'team-expenses', type: 'expense', scope: 'team', label: 'Team expenses' },
-  { id: 'team-income', type: 'income', scope: 'team', label: 'Team income' },
+  { id: 'my-expenses', type: 'expense', scope: 'mine', label: tx('My expenses') },
+  { id: 'my-income', type: 'income', scope: 'mine', label: tx('My income') },
+  { id: 'team-expenses', type: 'expense', scope: 'team', label: tx('Team expenses') },
+  { id: 'team-income', type: 'income', scope: 'team', label: tx('Team income') },
 ]
 
 export const DEFAULT_VIEW: AccountView = 'my-expenses'
@@ -98,42 +104,42 @@ export const ENTRY_COPY: Record<EntryType, EntryCopy> = {
   expense: {
     noun: 'expense',
     nouns: 'expenses',
-    addLabel: 'Add expense',
-    editTitle: 'Edit expense',
-    deleteTitle: 'Delete this expense?',
-    deleted: 'Expense deleted',
-    totalLabel: 'Total spent',
-    chartTitle: 'Spending',
-    trendSeries: 'Spent',
-    emptyNone: 'No expenses',
-    emptyHint: 'Type something like “Spent 450 on a cab” above, or use the voice assistant.',
-    emptyTeamHint: 'Nobody in the team has logged expenses for these filters.',
-    teamNote: 'Team view is read-only — only the person who logged an expense can change it.',
-    offlineNote: 'You’re offline — showing expenses saved on this device.',
-    noTeamRange: 'No team expenses in this range',
-    subtitle: 'Your rough book — just say or type what you spent.',
+    addLabel: tx('Add expense'),
+    editTitle: tx('Edit expense'),
+    deleteTitle: tx('Delete this expense?'),
+    deleted: tx('Expense deleted'),
+    totalLabel: tx('Total spent'),
+    chartTitle: tx('Spending'),
+    trendSeries: tx('Spent'),
+    emptyNone: tx('No expenses'),
+    emptyHint: tx('Type something like “Spent 450 on a cab” above, or use the voice assistant.'),
+    emptyTeamHint: tx('Nobody in the team has logged expenses for these filters.'),
+    teamNote: tx('Team view is read-only — only the person who logged an expense can change it.'),
+    offlineNote: tx('You’re offline — showing expenses saved on this device.'),
+    noTeamRange: tx('No team expenses in this range'),
+    subtitle: tx('Your rough book — just say or type what you spent.'),
   },
   income: {
     noun: 'income',
     nouns: 'income',
-    addLabel: 'Add income',
-    editTitle: 'Edit income',
-    deleteTitle: 'Delete this income entry?',
-    deleted: 'Income deleted',
-    totalLabel: 'Total income',
-    chartTitle: 'Income',
-    trendSeries: 'Received',
-    emptyNone: 'No income recorded yet',
-    emptyHint: 'Use “Add income” to record money you received, such as salary or a client payment.',
-    emptyTeamHint: 'Nobody in the team has recorded income for these filters.',
-    teamNote: 'Team view is read-only — only the person who recorded an income entry can change it.',
-    offlineNote: 'You’re offline — showing income saved on this device.',
-    noTeamRange: 'No team income in this range',
-    subtitle: 'Money you received — salary, client payments, refunds and more.',
+    addLabel: tx('Add income'),
+    editTitle: tx('Edit income'),
+    deleteTitle: tx('Delete this income entry?'),
+    deleted: tx('Income deleted'),
+    totalLabel: tx('Total income'),
+    chartTitle: tx('Income'),
+    trendSeries: tx('Received'),
+    emptyNone: tx('No income recorded yet'),
+    emptyHint: tx('Use “Add income” to record money you received, such as salary or a client payment.'),
+    emptyTeamHint: tx('Nobody in the team has recorded income for these filters.'),
+    teamNote: tx('Team view is read-only — only the person who recorded an income entry can change it.'),
+    offlineNote: tx('You’re offline — showing income saved on this device.'),
+    noTeamRange: tx('No team income in this range'),
+    subtitle: tx('Money you received — salary, client payments, refunds and more.'),
   },
 }
 
-export const INCOME_UNAVAILABLE_MESSAGE = 'Income isn’t available on this server yet.'
+export const INCOME_UNAVAILABLE_MESSAGE = tx('Income isn’t available on this server yet.')
 
 // ---------- Income availability ----------
 
@@ -204,18 +210,23 @@ export function groupByDay<T extends { spentOn: string }>(items: readonly T[]): 
 
 export type CsvCell = string | number | undefined
 
-export const CSV_HEADER_BASE = ['Type', 'Date', 'Category', 'Description', 'Merchant', 'Payment', 'Amount', 'Currency', 'Source', 'Synced'] as const
+export const CSV_HEADER_BASE = [tx('Type'), tx('Date'), tx('Category'), tx('Description'), tx('Merchant'), tx('Payment'), tx('Amount'), tx('Currency'), tx('Source'), tx('Synced')] as const
 
-export function csvHeader(team: boolean): string[] {
-  const h: string[] = [...CSV_HEADER_BASE]
-  if (team) h.splice(2, 0, 'Member')
+type Translate = (key: string) => string
+const same: Translate = (k) => k
+
+/** `tr` translates the column titles (the active interface language); without it the headers are English. */
+export function csvHeader(team: boolean, tr: Translate = same): string[] {
+  const h: string[] = CSV_HEADER_BASE.map((c) => tr(c))
+  if (team) h.splice(2, 0, tr(tx('Member')))
   return h
 }
 
-export function csvRows(items: readonly Expense[], opts: { team: boolean; categoryLabel: (type: EntryType, category: string) => string; sourceLabel: (source: Expense['source']) => string }): CsvCell[][] {
+export function csvRows(items: readonly Expense[], opts: { team: boolean; categoryLabel: (type: EntryType, category: string) => string; sourceLabel: (source: Expense['source']) => string; tr?: Translate }): CsvCell[][] {
+  const tr = opts.tr ?? same
   return items.map((e) => {
     const type = entryType(e)
-    return [type === 'income' ? 'Income' : 'Expense', e.spentOn, ...(opts.team ? [e.userName ?? ''] : []), opts.categoryLabel(type, e.category), e.description, e.merchant, e.paymentMethod, e.amount, e.currency, opts.sourceLabel(e.source), e.pendingSync ? 'No' : 'Yes']
+    return [tr(type === 'income' ? tx('Income') : tx('Expense')), e.spentOn, ...(opts.team ? [e.userName ?? ''] : []), opts.categoryLabel(type, e.category), e.description, e.merchant, e.paymentMethod, e.amount, e.currency, opts.sourceLabel(e.source), tr(e.pendingSync ? tx('No') : tx('Yes'))]
   })
 }
 

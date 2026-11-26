@@ -5,6 +5,7 @@ import type { AccountType, Permission } from '@/types/models'
 import { hasPermission, homePathFor, useAuthStore } from '@/store/authStore'
 import { Button, EmptyState, PageLoader } from '@/components/ui/primitives'
 import { Link } from 'react-router'
+import { useT } from '@/i18n'
 
 /** Signed-in users only. Preserves the target so login can return to it. */
 export function RequireAuth() {
@@ -50,16 +51,17 @@ export function RequirePermission({ perms, accountType, children }: { perms?: Pe
 }
 
 export function Forbidden() {
+  const { t } = useT()
   const user = useAuthStore((s) => s.user)
   return (
     <EmptyState
       className="py-24"
       icon={<ShieldOff className="h-6 w-6" />}
-      title="You don’t have access to this page"
-      body="Your role doesn’t include the permission needed here. Ask your administrator if you think this is a mistake."
+      title={t('You don’t have access to this page')}
+      body={t('Your role doesn’t include the permission needed here. Ask your administrator if you think this is a mistake.')}
       action={
         <Link to={homePathFor(user)}>
-          <Button variant="secondary">Go to my dashboard</Button>
+          <Button variant="secondary">{t('Go to my dashboard')}</Button>
         </Link>
       }
     />

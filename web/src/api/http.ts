@@ -2,6 +2,7 @@ import type { ApiErrorBody, ErrorCode } from './contracts'
 import { env } from '@/config/env'
 import { tokenStorage } from '@/lib/tokenStorage'
 import { connectivity } from '@/offline/connectivity'
+import { t } from '@/i18n'
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
@@ -10,6 +11,8 @@ export class ApiError extends Error {
   code: ErrorCode | 'NETWORK' | 'OFFLINE'
   fields?: Record<string, string>
   current?: unknown
+  /** The message as the server sent it (English). `message` is shown to people in the interface language; use `original` to match on text. */
+  original?: string
 
   constructor(status: number, code: ApiError['code'], message: string, extra?: { fields?: Record<string, string>; current?: unknown }) {
     super(message)
@@ -62,8 +65,14 @@ function buildQuery(query?: Record<string, unknown>) {
 
 function toError(status: number, body: unknown): ApiError {
   const err = (body as ApiErrorBody | undefined)?.error
-  if (err) return new ApiError(status, err.code, err.message, { fields: err.fields, current: err.current })
-  return new ApiError(status, 'INTERNAL', `Request failed (${status})`)
+  // The API (and the mock server) answer in English: show them in the interface language (unknown / dynamic text stays English).
+  if (err) {
+    const fields = err.fields ? Object.fromEntries(Object.entries(err.fields).map(([k, v]) => [k, typeof v === 'string' ? t(v) : v])) : undefined
+    const e = new ApiError(status, err.code, t(err.message), { fields, current: err.current })
+    e.original = err.message
+    return e
+  }
+  return new ApiError(status, 'INTERNAL', t('Request failed ({status})', { status }))
 }
 
 // Access tokens are short-lived (15 min on the real API). On 401 we exchange the refresh token once —
@@ -94,7 +103,7 @@ async function refreshSession(): Promise<boolean> {
 }
 
 export async function request<T>(method: HttpMethod, path: string, opts: RequestOptions = {}, retried = false): Promise<T> {
-  if (!connectivity.isOnline()) throw new ApiError(0, 'OFFLINE', 'You are offline')
+  if (!connectivity.isOnline()) throw new ApiError(0, 'OFFLINE', t('You are offline'))
   const token = tokenStorage.getAccess()
 
   let status: number
@@ -122,7 +131,7 @@ export async function request<T>(method: HttpMethod, path: string, opts: Request
         body: opts.form ?? (opts.body !== undefined ? JSON.stringify(opts.body) : undefined),
       })
     } catch {
-      throw new ApiError(0, 'NETWORK', 'Network error — check your connection')
+      throw new ApiError(0, 'NETWORK', t('Network error — check your connection'))
     }
     status = res.status
     body = res.status === 204 ? undefined : await res.json().catch(() => undefined)

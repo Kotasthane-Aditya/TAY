@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/format'
+import { tx } from '@/i18n'
 
 export const COMPANY = {
   name: 'Tablabs Technology Pvt. Ltd.',
@@ -11,7 +12,7 @@ export const COMPANY = {
   privacyEmail: 'privacy@tay.co.in',
   legalEmail: 'legal@tay.co.in',
   phone: '+91 241 000 0000',
-  hours: 'Monday – Saturday, 10:00 AM – 7:00 PM IST',
+  hours: tx('Monday – Saturday, 10:00 AM – 7:00 PM IST'),
 }
 
 export type DocKey = 'about' | 'terms' | 'privacy' | 'support' | 'contact'

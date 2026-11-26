@@ -13,9 +13,12 @@ export type LegacyScope = 'mine' | 'assigned' | 'org'
 export const TASK_KINDS: readonly TaskKind[] = ['individual', 'organizational']
 export const DEFAULT_TASK_KIND: TaskKind = 'organizational'
 
+/** Translation marker (this file is loaded by the plain-Node test runner): render with `t(TASK_KIND_LABEL[kind])`. */
+const tx = (s: string) => s
+
 export const TASK_KIND_LABEL: Record<TaskKind, string> = {
-  individual: 'Individual tasks',
-  organizational: 'Organizational tasks',
+  individual: tx('Individual tasks'),
+  organizational: tx('Organizational tasks'),
 }
 
 export function isTaskKind(v: unknown): v is TaskKind {

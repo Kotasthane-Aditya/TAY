@@ -5,6 +5,7 @@ import { create } from 'zustand'
 import type * as C from '@/api/contracts'
 import { ApiError } from '@/api/http'
 import { taskApi } from '@/api/services'
+import { t } from '@/i18n'
 import { uid } from '@/lib/id'
 import { filterByKind } from '@/lib/taskKind'
 import { connectivity } from '@/offline/connectivity'
@@ -118,10 +119,10 @@ export const taskCommands = {
     const user = useAuthStore.getState().user!
     return runOrQueue(() => taskApi.create(body), {
       op: { kind: 'task.create', body },
-      label: `Create “${input.title}”`,
+      label: t('Create “{title}”', { title: input.title }),
       optimistic: async () => {
         const ts = new Date().toISOString()
-        const t: Task = {
+        const local: Task = {
           id: `local_${body.clientId}`,
           title: body.title,
           description: body.description,
@@ -142,8 +143,8 @@ export const taskCommands = {
           version: 0,
           pendingSync: true,
         }
-        await localDb.tasks.put(t)
-        return t
+        await localDb.tasks.put(local)
+        return local
       },
     })
   },
@@ -152,7 +153,7 @@ export const taskCommands = {
     const body = { ...patch, version: task.version }
     return runOrQueue(() => taskApi.update(task.id, body), {
       op: { kind: 'task.update', taskId: task.id, body },
-      label: `Update “${task.title}”`,
+      label: t('Update “{title}”', { title: task.title }),
       optimistic: () => patchCache(task, { ...patch, categoryId: patch.categoryId ?? undefined, dueAt: patch.dueAt ?? undefined, reminderAt: patch.reminderAt ?? undefined } as Partial<Task>),
     })
   },
@@ -165,7 +166,7 @@ export const taskCommands = {
     const b = { ...body, version: task.version }
     return runOrQueue(() => taskApi.complete(task.id, b), {
       op: { kind: 'task.complete', taskId: task.id, body: b },
-      label: `Complete “${task.title}”`,
+      label: t('Complete “{title}”', { title: task.title }),
       optimistic: () => patchCache(task, { status: 'completed', completedAt: new Date().toISOString(), completionNote: body.note }),
     })
   },
@@ -174,7 +175,7 @@ export const taskCommands = {
     const b = { ...body, version: task.version }
     return runOrQueue(() => taskApi.snooze(task.id, b), {
       op: { kind: 'task.snooze', taskId: task.id, body: b },
-      label: `Snooze “${task.title}”`,
+      label: t('Snooze “{title}”', { title: task.title }),
       optimistic: () => patchCache(task, body.target === 'deadline' ? { dueAt: body.until, status: task.status === 'overdue' ? 'pending' : task.status } : { snoozedUntil: body.until, reminderAt: body.until }),
     })
   },
@@ -188,7 +189,7 @@ export const taskCommands = {
       },
       {
         op: { kind: 'task.delete', taskId: task.id },
-        label: `Delete “${task.title}”`,
+        label: t('Delete “{title}”', { title: task.title }),
         optimistic: async () => {
           await localDb.tasks.delete(task.id)
           return true
@@ -201,7 +202,7 @@ export const taskCommands = {
     const { extensionApi } = await import('@/api/services')
     return runOrQueue(() => extensionApi.create({ ...body, taskId: task.id }), {
       op: { kind: 'extension.create', body: { ...body, taskId: task.id } },
-      label: `Extension request for “${task.title}”`,
+      label: t('Extension request for “{title}”', { title: task.title }),
       optimistic: async () => ({ id: 'queued', taskId: task.id, requestedBy: '', requestedDueAt: body.requestedDueAt, reason: body.reason, status: 'pending' as const, createdAt: new Date().toISOString() }),
     })
   },

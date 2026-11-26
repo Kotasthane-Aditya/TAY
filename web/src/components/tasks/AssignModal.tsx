@@ -8,11 +8,13 @@ import { Avatar, Button, Input, Segmented, Select, Textarea } from '@/components
 import { useLookupStore } from '@/store/lookupStore'
 import { useTaskStore } from '@/store/taskStore'
 import { toast } from '@/store/uiStore'
+import { useT } from '@/i18n'
 
 type Mode = 'reassign' | 'escalate'
 
 /** Reassign or escalate a task to other people / a team (requires task.assign). */
-export function AssignModal({ task, open, onClose, onDone, initialMode = 'reassign' }: { task: Task; open: boolean; onClose: () => void; onDone?: (t: Task) => void; initialMode?: Mode }) {
+export function AssignModal({ task, open, onClose, onDone, initialMode = 'reassign' }: { task: Task; open: boolean; onClose: () => void; onDone?: (task: Task) => void; initialMode?: Mode }) {
+  const { t } = useT()
   const people = useLookupStore((s) => s.people)
   const teams = useLookupStore((s) => s.teams)
   const [mode, setMode] = useState<Mode>(initialMode)
@@ -42,20 +44,20 @@ export function AssignModal({ task, open, onClose, onDone, initialMode = 'reassi
 
   function pickTeam(id: string) {
     setTeamId(id)
-    const team = teams.find((t) => t.id === id)
+    const team = teams.find((tm) => tm.id === id)
     if (team) setIds((x) => Array.from(new Set([...x, ...team.memberIds])))
   }
 
   async function submit() {
-    if (!ids.length) return setError('Pick at least one person')
-    if (mode === 'escalate' && note.trim().length < 3) return setError('Add a note explaining the escalation')
+    if (!ids.length) return setError(t('Pick at least one person'))
+    if (mode === 'escalate' && note.trim().length < 3) return setError(t('Add a note explaining the escalation'))
     setBusy(true)
     setError(undefined)
     try {
-      const t = await taskApi.assign(task.id, { assigneeIds: ids, teamId: teamId || undefined, mode, note: note.trim() || undefined })
+      const updated = await taskApi.assign(task.id, { assigneeIds: ids, teamId: teamId || undefined, mode, note: note.trim() || undefined })
       useTaskStore.getState().bump()
-      toast({ kind: 'success', title: mode === 'escalate' ? 'Task escalated' : 'Task reassigned' })
-      onDone?.(t)
+      toast({ kind: 'success', title: mode === 'escalate' ? t('Task escalated') : t('Task reassigned') })
+      onDone?.(updated)
       onClose()
     } catch (e) {
       const err = e as ApiError
@@ -69,36 +71,35 @@ export function AssignModal({ task, open, onClose, onDone, initialMode = 'reassi
     <Modal
       open={open}
       onClose={onClose}
-      title={mode === 'escalate' ? 'Escalate task' : 'Reassign task'}
+      title={mode === 'escalate' ? t('Escalate task') : t('Reassign task')}
       description={task.title}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
+            {t('Cancel')}</Button>
           <Button variant={mode === 'escalate' ? 'danger' : 'primary'} onClick={submit} loading={busy}>
-            {mode === 'escalate' ? 'Escalate' : 'Reassign'}
+            {mode === 'escalate' ? t('Escalate') : t('Reassign')}
           </Button>
         </>
       }
     >
       <div className="space-y-4">
         <Segmented<Mode>
-          label="Action"
+          label={t('Action')}
           value={mode}
           onChange={setMode}
           options={[
-            { value: 'reassign', label: 'Reassign' },
-            { value: 'escalate', label: 'Escalate' },
+            { value: 'reassign', label: t('Reassign') },
+            { value: 'escalate', label: t('Escalate') },
           ]}
         />
-        {mode === 'escalate' && <p className="rounded-lg bg-warning-soft p-3 text-sm text-warning">Escalation flags the task and notifies the people you pick (usually a manager or senior colleague).</p>}
-        {teams.length > 0 && <Select label="Team (optional)" value={teamId} onChange={(e) => pickTeam(e.target.value)} placeholder="No team" options={teams.map((t) => ({ value: t.id, label: `${t.name} (${t.memberIds.length})` }))} hint="Picking a team adds its members." />}
+        {mode === 'escalate' && <p className="rounded-lg bg-warning-soft p-3 text-sm text-warning">{t('Escalation flags the task and notifies the people you pick (usually a manager or senior colleague).')}</p>}
+        {teams.length > 0 && <Select label={t('Team (optional)')} value={teamId} onChange={(e) => pickTeam(e.target.value)} placeholder={t('No team')} options={teams.map((tm) => ({ value: tm.id, label: `${tm.name} (${tm.memberIds.length})` }))} hint={t('Picking a team adds its members.')} />}
         <fieldset>
           <legend className="mb-1.5 text-sm font-medium text-fg">
-            People <span className="font-normal text-subtle">({ids.length} selected)</span>
+            {t('People')} <span className="font-normal text-subtle">{t('({count} selected)', { count: ids.length })}</span>
           </legend>
-          <Input aria-label="Filter people" placeholder="Search people…" value={filter} onChange={(e) => setFilter(e.target.value)} leading={<Search className="h-4 w-4" />} />
+          <Input aria-label={t('Filter people')} placeholder={t('Search people…')} value={filter} onChange={(e) => setFilter(e.target.value)} leading={<Search className="h-4 w-4" />} />
           <ul className="mt-2 max-h-56 divide-y divide-border overflow-y-auto rounded-lg border border-border">
             {visible.map((p) => (
               <li key={p.id}>
@@ -114,10 +115,10 @@ export function AssignModal({ task, open, onClose, onDone, initialMode = 'reassi
                 </label>
               </li>
             ))}
-            {!visible.length && <li className="px-3 py-4 text-center text-sm text-subtle">No one matches.</li>}
+            {!visible.length && <li className="px-3 py-4 text-center text-sm text-subtle">{t('No one matches.')}</li>}
           </ul>
         </fieldset>
-        <Textarea label={mode === 'escalate' ? 'Reason for escalation' : 'Note (optional)'} required={mode === 'escalate'} value={note} onChange={(e) => setNote(e.target.value)} className="min-h-16" />
+        <Textarea label={mode === 'escalate' ? t('Reason for escalation') : t('Note (optional)')} required={mode === 'escalate'} value={note} onChange={(e) => setNote(e.target.value)} className="min-h-16" />
         {error && (
           <p role="alert" className="text-sm text-danger">
             {error}

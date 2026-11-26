@@ -28,6 +28,14 @@ export function onTimeTone(rate: number, completed: number): 'neutral' | 'succes
 // `byCategory` from the server only lists tasks that HAVE a category, so its slices do not add up to the total.
 // The remainder is exact (every task has at most one category), so it is shown as an "Uncategorised" slice.
 
+/**
+ * Display text for the rows built here is produced through `tr` (pass the interface translator `t` from useT). The default
+ * keeps English so this file stays loadable by the plain-Node test runner (no `@/` alias, no React). `tx` marks keys for extraction.
+ */
+export type Translator = (key: string, vars?: Record<string, string | number>) => string
+const english: Translator = (key, vars) => key.replace(/\{(\w+)\}/g, (_, k) => String(vars?.[k] ?? ''))
+const tx = (s: string) => s
+
 export const UNCATEGORISED_ID = '__uncategorised__'
 export const UNCATEGORISED_COLOR = 'var(--subtle)'
 
@@ -40,12 +48,12 @@ export interface AdminCategoryRow {
 }
 
 /** Admin dashboard "Tasks by category": non-empty categories (largest first) plus the Uncategorised remainder last. */
-export function adminCategoryRows(rows: readonly AdminCategoryRow[], totals: { total: number; overdue: number }): AdminCategoryRow[] {
+export function adminCategoryRows(rows: readonly AdminCategoryRow[], totals: { total: number; overdue: number }, tr: Translator = english): AdminCategoryRow[] {
   const known = rows.filter((r) => r.count > 0 || r.overdue > 0).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
   const count = totals.total - rows.reduce((a, r) => a + r.count, 0)
   const overdue = totals.overdue - rows.reduce((a, r) => a + r.overdue, 0)
   if (count <= 0 && overdue <= 0) return known
-  return [...known, { categoryId: UNCATEGORISED_ID, name: 'Uncategorised', color: UNCATEGORISED_COLOR, count: Math.max(0, count), overdue: Math.max(0, overdue) }]
+  return [...known, { categoryId: UNCATEGORISED_ID, name: tr(tx('Uncategorised')), color: UNCATEGORISED_COLOR, count: Math.max(0, count), overdue: Math.max(0, overdue) }]
 }
 
 export interface ReportCategoryRow {
@@ -60,12 +68,12 @@ export interface ReportCategoryRow {
 const pct = (num: number, den: number) => (den ? Math.round((num / den) * 100) : 0)
 
 /** Reports "By category": the server rows plus an Uncategorised row for tasks in the report that have no category. */
-export function reportCategoryRows(summary: { total: number; completed: number; overdue: number }, rows: readonly ReportCategoryRow[]): ReportCategoryRow[] {
+export function reportCategoryRows(summary: { total: number; completed: number; overdue: number }, rows: readonly ReportCategoryRow[], tr: Translator = english): ReportCategoryRow[] {
   const assigned = summary.total - rows.reduce((a, r) => a + r.assigned, 0)
   if (assigned <= 0) return [...rows]
   const completed = Math.max(0, summary.completed - rows.reduce((a, r) => a + r.completed, 0))
   const overdue = Math.max(0, summary.overdue - rows.reduce((a, r) => a + r.overdue, 0))
-  return [...rows, { categoryId: UNCATEGORISED_ID, name: 'Uncategorised', assigned, completed, overdue, completionRate: pct(completed, assigned) }]
+  return [...rows, { categoryId: UNCATEGORISED_ID, name: tr(tx('Uncategorised')), assigned, completed, overdue, completionRate: pct(completed, assigned) }]
 }
 
 export interface CategoryBar {
@@ -79,7 +87,7 @@ export interface CategoryBar {
  * categories are rolled into one "Other categories" bar so the bars still add up to the number of tasks.
  * Tasks without a category (or whose category is not in the lookup list) are counted together as "Uncategorised".
  */
-export function categoryBreakdown(tasks: readonly { categoryId?: string }[], categories: readonly { id: string; name: string; color: string }[], limit = 8): CategoryBar[] {
+export function categoryBreakdown(tasks: readonly { categoryId?: string }[], categories: readonly { id: string; name: string; color: string }[], limit = 8, tr: Translator = english): CategoryBar[] {
   const byId = new Map(categories.map((c) => [c.id, c]))
   const counts = new Map<string, number>()
   let none = 0
@@ -94,9 +102,9 @@ export function categoryBreakdown(tasks: readonly { categoryId?: string }[], cat
   if (known.length > slots) {
     head = known.slice(0, slots - 1)
     const rest = known.slice(slots - 1)
-    extra.push({ name: `Other categories (${rest.length})`, count: rest.reduce((a, r) => a + r.count, 0), color: UNCATEGORISED_COLOR })
+    extra.push({ name: tr(tx('Other categories ({count})'), { count: rest.length }), count: rest.reduce((a, r) => a + r.count, 0), color: UNCATEGORISED_COLOR })
   }
-  return [...head, ...extra, ...(none ? [{ name: 'Uncategorised', count: none, color: UNCATEGORISED_COLOR }] : [])]
+  return [...head, ...extra, ...(none ? [{ name: tr(tx('Uncategorised')), count: none, color: UNCATEGORISED_COLOR }] : [])]
 }
 
 // ---------- Turnaround (own tasks) ----------
@@ -136,7 +144,7 @@ export function computeTurnaround(tasks: readonly Task[], now = new Date()): { s
 export const turnaroundPoints = (rows: readonly { period: string; avgHours: number }[]): TurnaroundPoint[] => rows.map((r) => ({ period: r.period, avgHours: r.avgHours > 0 ? r.avgHours : null }))
 
 /** "142h" / "6d": axis and tooltip text for an hour count. */
-export const fmtHoursShort = (h: number) => (h >= 48 ? `${Math.round(h / 24)}d` : `${h}h`)
+export const fmtHoursShort = (h: number, tr: Translator = english) => (h >= 48 ? tr(tx('{count}d'), { count: Math.round(h / 24) }) : tr(tx('{count}h'), { count: h }))
 
 // ---------- Chart labels ----------
 

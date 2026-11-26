@@ -405,6 +405,17 @@ route('PATCH', '/me', ({ user, body }) => {
   return user
 })
 
+// Interface-language preference (same contract as the real backend: GET/PUT /user/preferences). Kept per user in memory.
+const UI_LANGUAGES = ['en', 'hi', 'mr', 'gu', 'bn', 'ta', 'te', 'kn', 'ml', 'pa', 'or', 'as', 'ur', 'sa', 'ks', 'kok', 'sd', 'mni', 'br', 'doi', 'sat', 'mai']
+const uiLanguageByUser = new Map<string, string>()
+route('GET', '/user/preferences', ({ user }) => ({ language: uiLanguageByUser.get(user.id) ?? null }))
+route('PUT', '/user/preferences', ({ user, body }) => {
+  const code = (body as { language?: unknown } | undefined)?.language
+  if (typeof code !== 'string' || !UI_LANGUAGES.includes(code)) fail(422, 'VALIDATION_FAILED', 'Please fix the highlighted fields', { fields: { language: 'Pick a supported language' } })
+  uiLanguageByUser.set(user.id, code as string)
+  return { language: code }
+})
+
 route('POST', '/me/onboarding', ({ user, body }) => {
   const b = body as C.OnboardingRequest
   if (user.onboarded) fail(409, 'DUPLICATE', 'Onboarding already completed')

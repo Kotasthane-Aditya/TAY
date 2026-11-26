@@ -2,6 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { cn } from '@/lib/format'
+import { useT } from '@/i18n'
 
 interface ModalProps {
   open: boolean
@@ -17,6 +18,7 @@ const widths = { sm: 'max-w-sm', md: 'max-w-lg', lg: 'max-w-2xl', xl: 'max-w-4xl
 
 /** Accessible dialog: focus is trapped, Escape closes, focus returns to the opener. */
 export function Modal({ open, onClose, title, description, children, footer, size = 'md' }: ModalProps) {
+  const { t } = useT()
   const panel = useRef<HTMLDivElement>(null)
   const closeRef = useRef(onClose)
   closeRef.current = onClose
@@ -71,7 +73,7 @@ export function Modal({ open, onClose, title, description, children, footer, siz
             </h2>
             {description && <p className="mt-0.5 text-sm text-muted">{description}</p>}
           </div>
-          <button onClick={onClose} className="rounded-md p-1 text-subtle hover:bg-surface-2 hover:text-fg" aria-label="Close dialog">
+          <button onClick={onClose} className="rounded-md p-1 text-subtle hover:bg-surface-2 hover:text-fg" aria-label={t('Close dialog')}>
             <X className="h-5 w-5" />
           </button>
         </div>
@@ -83,7 +85,8 @@ export function Modal({ open, onClose, title, description, children, footer, siz
   )
 }
 
-export function ConfirmDialog({ open, onClose, onConfirm, title, body, confirmLabel = 'Confirm', danger, loading }: { open: boolean; onClose: () => void; onConfirm: () => void; title: string; body: ReactNode; confirmLabel?: string; danger?: boolean; loading?: boolean }) {
+export function ConfirmDialog({ open, onClose, onConfirm, title, body, confirmLabel, danger, loading }: { open: boolean; onClose: () => void; onConfirm: () => void; title: string; body: ReactNode; confirmLabel?: string; danger?: boolean; loading?: boolean }) {
+  const { t } = useT()
   return (
     <Modal
       open={open}
@@ -93,14 +96,13 @@ export function ConfirmDialog({ open, onClose, onConfirm, title, body, confirmLa
       footer={
         <>
           <button className="h-9 rounded-lg px-3 text-sm text-muted hover:bg-surface-2" onClick={onClose}>
-            Cancel
-          </button>
+            {t('Cancel')}</button>
           <button
             className={cn('h-9 rounded-lg px-4 text-sm font-medium text-white disabled:opacity-50', danger ? 'bg-danger' : 'bg-brand text-brand-fg')}
             onClick={onConfirm}
             disabled={loading}
           >
-            {confirmLabel}
+            {confirmLabel ?? t('Confirm')}
           </button>
         </>
       }

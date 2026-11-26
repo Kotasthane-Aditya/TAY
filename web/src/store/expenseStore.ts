@@ -1,6 +1,7 @@
 // Accounts (expenses + income): offline-first create (queued + optimistic cache like tasks), online-only edit/delete.
 // Income uses the same machinery but its own endpoint (`/income`), outbox kind and a `type` on every cached row.
 import { create } from 'zustand'
+import { t } from '@/i18n'
 import type * as C from '@/api/contracts'
 import { ApiError } from '@/api/http'
 import { entryApi } from '@/api/services'
@@ -103,12 +104,13 @@ export const expenseCommands = {
         return { data, queued: false }
       } catch (e) {
         // A 503 is "retryable" for the outbox, but for income it means "not available here": never queue that.
-        if (type === 'income' && isIncomeUnavailable(e)) throw new ApiError(404, 'NOT_FOUND', INCOME_UNAVAILABLE_MESSAGE)
+        if (type === 'income' && isIncomeUnavailable(e)) throw new ApiError(404, 'NOT_FOUND', t(INCOME_UNAVAILABLE_MESSAGE))
         if (!(e instanceof ApiError) || !e.retryable) throw e
       }
     }
     const user = useAuthStore.getState().user!
-    await syncEngine.enqueue({ kind: type === 'income' ? 'income.create' : 'expense.create', body }, `${type === 'income' ? 'Income' : 'Expense'}: ${fields.description} (${body.currency} ${fields.amount})`)
+    const vars = { description: fields.description, currency: body.currency, amount: fields.amount }
+    await syncEngine.enqueue({ kind: type === 'income' ? 'income.create' : 'expense.create', body }, (type === 'income' ? t('Income: {description} ({currency} {amount})', vars) : t('Expense: {description} ({currency} {amount})', vars)))
     const data: Expense = {
       id: `local_${body.clientId}`,
       type,

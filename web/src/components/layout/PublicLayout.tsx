@@ -3,39 +3,43 @@ import { useAuthStore, homePathFor } from '@/store/authStore'
 import { Button } from '@/components/ui/primitives'
 import { cn } from '@/lib/format'
 import { TayLogo } from '@/components/brand/TayLogo'
+import { useT, tx } from '@/i18n'
+import { COMPANY } from '@/features/static/common'
 
 const LINKS = [
-  ['/about', 'About'],
-  ['/contact', 'Contact'],
-  ['/support', 'Support'],
-  ['/terms', 'Terms'],
-  ['/privacy', 'Privacy'],
+  ['/about', tx('About')],
+  ['/contact', tx('Contact')],
+  ['/support', tx('Support')],
+  ['/terms', tx('Terms')],
+  ['/privacy', tx('Privacy')],
 ]
 
 export function PublicLayout() {
+  const { t } = useT()
+  const copyright = `© ${new Date().getFullYear()} ${COMPANY.name} · tay.co.in`
   const { status, user } = useAuthStore()
   return (
     <div className="flex min-h-screen flex-col">
       <header className="sticky top-0 z-20 border-b border-border bg-surface/90 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-5xl items-center gap-6 px-4">
-          <Link to="/" className="flex shrink-0 items-center" aria-label="tay.co.in home">
+          <Link to="/" className="flex shrink-0 items-center" aria-label={t('tay.co.in home')}>
             <TayLogo size="md" />
           </Link>
           <nav className="hidden gap-1 md:flex">
             {LINKS.map(([to, label]) => (
               <NavLink key={to} to={to} className={({ isActive }) => cn('rounded-md px-3 py-1.5 text-sm', isActive ? 'bg-surface-2 text-fg' : 'text-muted hover:text-fg')}>
-                {label}
+                {t(label)}
               </NavLink>
             ))}
           </nav>
           <div className="ml-auto">
             {status === 'authenticated' ? (
               <Link to={homePathFor(user)}>
-                <Button size="sm">Open app</Button>
+                <Button size="sm">{t('Open app')}</Button>
               </Link>
             ) : (
               <Link to="/login">
-                <Button size="sm">Sign in</Button>
+                <Button size="sm">{t('Sign in')}</Button>
               </Link>
             )}
           </div>
@@ -48,11 +52,11 @@ export function PublicLayout() {
         <nav className="mb-2 flex flex-wrap justify-center gap-4 md:hidden">
           {LINKS.map(([to, label]) => (
             <Link key={to} to={to}>
-              {label}
+              {t(label)}
             </Link>
           ))}
         </nav>
-        © {new Date().getFullYear()} Tablabs Technology Pvt. Ltd. · tay.co.in
+        {copyright}
       </footer>
     </div>
   )

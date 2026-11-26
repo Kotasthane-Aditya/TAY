@@ -9,10 +9,12 @@ import { cn } from '@/lib/format'
 import { useAuthStore, usePermission } from '@/store/authStore'
 import { useLookupStore } from '@/store/lookupStore'
 import { CelebrationRow, KindIcon, occasion, wishesHref, type CelebrationKind } from './components/celebrations'
+import { useT } from '@/i18n'
 
 type Window = '7' | '30' | '90'
 
 export default function CelebrationsPage() {
+  const { t } = useT()
   const org = useAuthStore((s) => s.organization)
   const canManage = usePermission('employee.manage')
   const people = useLookupStore((s) => s.people)
@@ -31,17 +33,17 @@ export default function CelebrationsPage() {
   return (
     <div className="flex flex-col gap-5">
       <PageHeader
-        title="Birthdays & anniversaries"
-        subtitle="Celebrate your people — only the day and month are shown, never the year or age."
+        title={t('Birthdays & anniversaries')}
+        subtitle={t('Celebrate your people — only the day and month are shown, never the year or age.')}
         actions={
           <Segmented
-            label="Show upcoming"
+            label={t('Show upcoming')}
             value={win}
             onChange={setWin}
             options={[
-              { value: '7', label: '7 days' },
-              { value: '30', label: '30 days' },
-              { value: '90', label: '90 days' },
+              { value: '7', label: t('7 days') },
+              { value: '30', label: t('30 days') },
+              { value: '90', label: t('90 days') },
             ]}
           />
         }
@@ -51,11 +53,14 @@ export default function CelebrationsPage() {
         <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-info/30 bg-info-soft px-3 py-2.5 text-sm text-info">
           <span className="flex items-center gap-2">
             <UserCog className="h-4 w-4 shrink-0" aria-hidden />
-            {[data.missing.dateOfBirth > 0 && `${data.missing.dateOfBirth} employee${data.missing.dateOfBirth === 1 ? ' has' : 's have'} no date of birth`, data.missing.joinedOn > 0 && `${data.missing.joinedOn} ${data.missing.joinedOn === 1 ? 'has' : 'have'} no joining date`].filter(Boolean).join(' and ')} — add them so nobody is missed.
+            {data.missing.dateOfBirth > 0 && data.missing.joinedOn > 0
+              ? t('{dob, plural, one {# employee has} other {# employees have}} no date of birth and {joined, plural, one {# has} other {# have}} no joining date — add them so nobody is missed.', { dob: data.missing.dateOfBirth, joined: data.missing.joinedOn })
+              : data.missing.dateOfBirth > 0
+                ? t('{count, plural, one {# employee has no date of birth — add it so nobody is missed.} other {# employees have no date of birth — add them so nobody is missed.}}', { count: data.missing.dateOfBirth })
+                : t('{count, plural, one {# employee has no joining date — add it so nobody is missed.} other {# employees have no joining date — add them so nobody is missed.}}', { count: data.missing.joinedOn })}
           </span>
           <Link to="/admin/employees" className="font-medium underline">
-            Update employees
-          </Link>
+            {t('Update employees')}</Link>
         </div>
       )}
 
@@ -72,11 +77,10 @@ export default function CelebrationsPage() {
           {/* Today */}
           <section aria-labelledby="cel-today">
             <h2 id="cel-today" className="mb-2 text-base font-semibold text-fg">
-              Today
-            </h2>
+              {t('Today')}</h2>
             {todays.length === 0 ? (
               <Card>
-                <EmptyState icon={<Cake className="h-6 w-6" aria-hidden />} title="No celebrations today" body="Upcoming birthdays and work anniversaries are listed below." className="py-8" />
+                <EmptyState icon={<Cake className="h-6 w-6" aria-hidden />} title={t('No celebrations today')} body={t('Upcoming birthdays and work anniversaries are listed below.')} className="py-8" />
               </Card>
             ) : (
               <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -95,8 +99,8 @@ export default function CelebrationsPage() {
               value={tab}
               onChange={setTab}
               tabs={[
-                { value: 'birthday', label: 'Birthdays', count: data.birthdays.length },
-                { value: 'anniversary', label: 'Work anniversaries', count: data.anniversaries.length },
+                { value: 'birthday', label: t('Birthdays'), count: data.birthdays.length },
+                { value: 'anniversary', label: t('Work anniversaries'), count: data.anniversaries.length },
               ]}
             />
           </div>
@@ -115,6 +119,7 @@ export default function CelebrationsPage() {
 }
 
 function TodayCard({ kind, item, orgName, email }: { kind: CelebrationKind; item: CelebrationItem; orgName?: string; email?: string }) {
+  const { t } = useT()
   return (
     <Card className={cn('flex h-full items-center gap-4 p-4', kind === 'birthday' ? 'border-danger/30' : 'border-brand/30')}>
       <Avatar name={item.name} color={item.avatarColor} size={48} />
@@ -129,19 +134,20 @@ function TodayCard({ kind, item, orgName, email }: { kind: CelebrationKind; item
       <a
         href={wishesHref(kind, item, email, orgName)}
         className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-brand px-3 text-sm font-medium text-brand-fg hover:bg-brand-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-        aria-label={`Send wishes to ${item.name}`}
+        aria-label={t('Send wishes to {name}', { name: item.name })}
       >
         <Mail className="h-4 w-4" aria-hidden />
-        <span className="hidden sm:inline">Send wishes</span>
+        <span className="hidden sm:inline">{t('Send wishes')}</span>
       </a>
     </Card>
   )
 }
 
 function KindColumn({ kind, items, days, orgName, emailOf }: { kind: CelebrationKind; items: CelebrationItem[]; days: number; orgName?: string; emailOf: (id: string) => string | undefined }) {
+  const { t } = useT()
   const week = items.filter((i) => i.daysAway >= 1 && i.daysAway < 7)
   const later = items.filter((i) => i.daysAway >= 7)
-  const title = kind === 'birthday' ? 'Birthdays' : 'Work anniversaries'
+  const title = kind === 'birthday' ? t('Birthdays') : t('Work anniversaries')
   const Icon = kind === 'birthday' ? Cake : PartyPopper
   const upcoming = week.length + later.length
   return (
@@ -153,14 +159,14 @@ function KindColumn({ kind, items, days, orgName, emailOf }: { kind: Celebration
             {title}
           </span>
         }
-        subtitle={`Next ${days} days`}
+        subtitle={t('Next {days} days', { days: days })}
       />
       {upcoming === 0 ? (
-        <EmptyState title={`No upcoming ${kind === 'birthday' ? 'birthdays' : 'anniversaries'}`} body={`Nothing in the next ${days} days.`} className="py-8" />
+        <EmptyState title={kind === 'birthday' ? t('No upcoming birthdays') : t('No upcoming anniversaries')} body={t('Nothing in the next {days} days.', { days: days })} className="py-8" />
       ) : (
         <>
-          <Group label="This week" items={week} kind={kind} orgName={orgName} emailOf={emailOf} empty="Nothing else this week." />
-          {days > 7 && <Group label={`Later in the next ${days} days`} items={later} kind={kind} orgName={orgName} emailOf={emailOf} empty="Nothing later in this period." />}
+          <Group label={t('This week')} items={week} kind={kind} orgName={orgName} emailOf={emailOf} empty={t('Nothing else this week.')} />
+          {days > 7 && <Group label={t('Later in the next {days} days', { days: days })} items={later} kind={kind} orgName={orgName} emailOf={emailOf} empty={t('Nothing later in this period.')} />}
         </>
       )}
     </Card>

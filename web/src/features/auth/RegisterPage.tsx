@@ -4,10 +4,13 @@ import { Mail, Phone, User as UserIcon, UserPlus } from 'lucide-react'
 import { Button, Checkbox, Input } from '@/components/ui/primitives'
 import { authApi } from '@/api/services'
 import { AuthHeader, FormAlert, PasswordInput, PasswordStrength, passwordValid, splitError } from './shared'
+import { useT } from '@/i18n'
+import { rich } from '@/lib/rich'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 export default function RegisterPage() {
+  const { t } = useT()
   const navigate = useNavigate()
   const [form, setForm] = useState({ name: '', email: '', phone: '', password: '', confirm: '' })
   const [accepted, setAccepted] = useState(false)
@@ -19,12 +22,12 @@ export default function RegisterPage() {
 
   const validate = () => {
     const f: Record<string, string> = {}
-    if (!form.name.trim()) f.name = 'Name is required'
-    if (!EMAIL_RE.test(form.email.trim())) f.email = 'Enter a valid email'
-    if (form.phone && !/^[+\d][\d\s-]{6,}$/.test(form.phone.trim())) f.phone = 'Enter a valid phone number'
-    if (!passwordValid(form.password)) f.password = 'Password does not meet all the requirements below'
-    if (form.confirm !== form.password) f.confirm = 'Passwords do not match'
-    if (!accepted) f.terms = 'Please accept the Terms of Use and Privacy Policy'
+    if (!form.name.trim()) f.name = t('Name is required')
+    if (!EMAIL_RE.test(form.email.trim())) f.email = t('Enter a valid email')
+    if (form.phone && !/^[+\d][\d\s-]{6,}$/.test(form.phone.trim())) f.phone = t('Enter a valid phone number')
+    if (!passwordValid(form.password)) f.password = t('Password does not meet all the requirements below')
+    if (form.confirm !== form.password) f.confirm = t('Passwords do not match')
+    if (!accepted) f.terms = t('Please accept the Terms of Use and Privacy Policy')
     return f
   }
 
@@ -49,13 +52,13 @@ export default function RegisterPage() {
 
   return (
     <div>
-      <AuthHeader title="Create your account" subtitle="Start capturing tasks by voice or form. It takes less than a minute." />
+      <AuthHeader title={t('Create your account')} subtitle={t('Start capturing tasks by voice or form. It takes less than a minute.')} />
       <form onSubmit={onSubmit} noValidate className="space-y-4">
         <div aria-live="assertive">{error && <FormAlert>{error}</FormAlert>}</div>
-        <Input label="Full name" required autoComplete="name" leading={<UserIcon className="h-4 w-4" />} value={form.name} onChange={set('name')} error={fields.name} autoFocus />
-        <Input label="Email" type="email" required autoComplete="email" inputMode="email" leading={<Mail className="h-4 w-4" />} value={form.email} onChange={set('email')} error={fields.email} />
+        <Input label={t('Full name')} required autoComplete="name" leading={<UserIcon className="h-4 w-4" />} value={form.name} onChange={set('name')} error={fields.name} autoFocus />
+        <Input label={t('Email')} type="email" required autoComplete="email" inputMode="email" leading={<Mail className="h-4 w-4" />} value={form.email} onChange={set('email')} error={fields.email} />
         <Input
-          label="Phone (optional)"
+          label={t('Phone (optional)')}
           type="tel"
           autoComplete="tel"
           inputMode="tel"
@@ -64,13 +67,13 @@ export default function RegisterPage() {
           value={form.phone}
           onChange={set('phone')}
           error={fields.phone}
-          hint="Used for SMS reminders if you enable them."
+          hint={t('Used for SMS reminders if you enable them.')}
         />
         <div className="space-y-2">
-          <PasswordInput label="Password" required autoComplete="new-password" value={form.password} onChange={set('password')} error={fields.password} />
+          <PasswordInput label={t('Password')} required autoComplete="new-password" value={form.password} onChange={set('password')} error={fields.password} />
           <PasswordStrength password={form.password} />
         </div>
-        <PasswordInput label="Confirm password" required autoComplete="new-password" value={form.confirm} onChange={set('confirm')} error={fields.confirm} />
+        <PasswordInput label={t('Confirm password')} required autoComplete="new-password" value={form.confirm} onChange={set('confirm')} error={fields.confirm} />
 
         <div>
           <Checkbox
@@ -78,16 +81,18 @@ export default function RegisterPage() {
             onChange={(e) => setAccepted(e.target.checked)}
             aria-invalid={!!fields.terms || undefined}
             label={
-              <>
-                I agree to the{' '}
-                <a href="/terms" target="_blank" rel="noopener" className="font-medium text-brand-strong underline">
-                  Terms of Use
-                </a>{' '}
-                and{' '}
-                <a href="/privacy" target="_blank" rel="noopener" className="font-medium text-brand-strong underline">
-                  Privacy Policy
-                </a>
-              </>
+              rich(t('I agree to the {terms} and {privacy}'), {
+                terms: (
+                  <a href="/terms" target="_blank" rel="noopener" className="font-medium text-brand-strong underline">
+                    {t('Terms of Use')}
+                  </a>
+                ),
+                privacy: (
+                  <a href="/privacy" target="_blank" rel="noopener" className="font-medium text-brand-strong underline">
+                    {t('Privacy Policy')}
+                  </a>
+                ),
+              })
             }
           />
           {fields.terms && (
@@ -98,14 +103,16 @@ export default function RegisterPage() {
         </div>
 
         <Button type="submit" size="lg" className="w-full" loading={busy} icon={<UserPlus className="h-4 w-4" aria-hidden />}>
-          Create account
-        </Button>
+          {t('Create account')}</Button>
       </form>
       <p className="mt-6 text-center text-sm text-muted">
-        Already have an account?{' '}
-        <Link to="/login" className="font-medium text-brand-strong hover:underline">
-          Sign in
-        </Link>
+        {rich(t('Already have an account? {signin}'), {
+          signin: (
+            <Link to="/login" className="font-medium text-brand-strong hover:underline">
+              {t('Sign in')}
+            </Link>
+          ),
+        })}
       </p>
     </div>
   )
