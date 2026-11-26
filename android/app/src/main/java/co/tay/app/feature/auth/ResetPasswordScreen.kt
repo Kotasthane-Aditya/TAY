@@ -42,6 +42,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import co.tay.app.core.i18n.tr
 
 data class ResetUiState(
     val password: String = "",
@@ -74,8 +75,8 @@ class ResetPasswordViewModel @Inject constructor(
         val s = _state.value
         if (s.busy || !hasToken) return
         val f = buildMap {
-            if (!PasswordRules.isValid(s.password)) put("newPassword", "Password does not meet all the requirements below")
-            if (s.confirm != s.password) put("confirm", "Passwords do not match")
+            if (!PasswordRules.isValid(s.password)) put("newPassword", tr("Password does not meet all the requirements below"))
+            if (s.confirm != s.password) put("confirm", tr("Passwords do not match"))
         }
         _state.update { it.copy(fields = f, error = null) }
         if (f.isNotEmpty()) return
@@ -83,7 +84,7 @@ class ResetPasswordViewModel @Inject constructor(
         viewModelScope.launch {
             when (val r = auth.resetPassword(resetToken, s.password)) {
                 is AppResult.Success -> {
-                    messenger.success("Password updated", "Sign in with your new password.")
+                    messenger.success(tr("Password updated"), tr("Sign in with your new password."))
                     _state.update { it.copy(busy = false) }
                     _effects.send(ResetEffect.Done)
                 }
@@ -105,23 +106,23 @@ fun ResetPasswordScreen(onBack: () -> Unit, onDone: () -> Unit, onStartAgain: ()
     AuthScaffold(onBack = onBack, onOpenLink = onOpenLink) {
         if (!vm.hasToken) {
             AuthHeading(
-                "Your reset session has expired", icon = Lucide.KeyRound,
-                subtitle = "For security, password reset links work once and only right after verifying your code. Request a new code to continue.",
+                tr("Your reset session has expired"), icon = Lucide.KeyRound,
+                subtitle = tr("For security, password reset links work once and only right after verifying your code. Request a new code to continue."),
             )
-            TayButton("Request a new code", onStartAgain, Modifier.fillMaxWidth(), size = ButtonSize.Lg)
+            TayButton(tr("Request a new code"), onStartAgain, Modifier.fillMaxWidth(), size = ButtonSize.Lg)
             return@AuthScaffold
         }
-        AuthHeading("Choose a new password", icon = Lucide.LockKeyhole, subtitle = "Your identity is verified. Pick a strong password you don’t use elsewhere.")
+        AuthHeading(tr("Choose a new password"), icon = Lucide.LockKeyhole, subtitle = tr("Your identity is verified. Pick a strong password you don’t use elsewhere."))
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             state.error?.let { msg ->
-                FormAlert(msg, extra = { TextButton(onClick = onStartAgain) { Text("Start again", style = MaterialTheme.typography.labelMedium, color = c.danger) } })
+                FormAlert(msg, extra = { TextButton(onClick = onStartAgain) { Text(tr("Start again"), style = MaterialTheme.typography.labelMedium, color = c.danger) } })
             }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                PasswordField(state.password, vm::onPassword, label = "New password", error = state.fields["newPassword"], imeAction = ImeAction.Next, onImeAction = next)
+                PasswordField(state.password, vm::onPassword, label = tr("New password"), error = state.fields["newPassword"], imeAction = ImeAction.Next, onImeAction = next)
                 PasswordStrength(state.password)
             }
-            PasswordField(state.confirm, vm::onConfirm, label = "Confirm new password", error = state.fields["confirm"], onImeAction = vm::submit)
-            TayButton("Update password", vm::submit, Modifier.fillMaxWidth(), size = ButtonSize.Lg, loading = state.busy)
+            PasswordField(state.confirm, vm::onConfirm, label = tr("Confirm new password"), error = state.fields["confirm"], onImeAction = vm::submit)
+            TayButton(tr("Update password"), vm::submit, Modifier.fillMaxWidth(), size = ButtonSize.Lg, loading = state.busy)
         }
     }
 }

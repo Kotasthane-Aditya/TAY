@@ -30,6 +30,7 @@ import kotlinx.coroutines.launch
 import java.time.LocalDateTime
 import java.time.ZoneId
 import javax.inject.Inject
+import co.tay.app.core.i18n.tr
 
 enum class AssignMode { Shared, Separate }
 
@@ -59,17 +60,17 @@ object AssignTaskRules {
     /** Same checks, same messages as the web form. Keys match the API field names so server errors land on the same inputs. */
     fun validate(f: AssignTaskForm, now: LocalDateTime): Map<String, String> {
         val e = LinkedHashMap<String, String>()
-        if (f.title.isBlank()) e["title"] = "Title is required"
-        if (f.assignees.isEmpty()) e["assigneeIds"] = "Pick at least one person"
+        if (f.title.isBlank()) e["title"] = tr("Title is required")
+        if (f.assignees.isEmpty()) e["assigneeIds"] = tr("Pick at least one person")
         if (f.mode == AssignMode.Shared && f.numberOverride.isNotEmpty() && !NUMBER_RE.matches(f.numberOverride)) {
-            e["numberOverride"] = "Use the format PREFIX-1234 (2–5 capital letters, a dash, 1–6 digits)"
+            e["numberOverride"] = tr("Use the format PREFIX-1234 (2–5 capital letters, a dash, 1–6 digits)")
         }
-        if (f.due != null && f.due.isBefore(now)) e["dueAt"] = "Deadline is in the past"
-        if (f.reminder != null && f.due != null && f.reminder.isAfter(f.due)) e["reminderAt"] = "Reminder should be before the deadline"
+        if (f.due != null && f.due.isBefore(now)) e["dueAt"] = tr("Deadline is in the past")
+        if (f.reminder != null && f.due != null && f.reminder.isAfter(f.due)) e["reminderAt"] = tr("Reminder should be before the deadline")
         if (f.followUp) {
             val d = f.followUpDays.trim().toIntOrNull()
-            if (f.due == null) e["followUp"] = "Set a deadline to schedule a follow-up"
-            if (d == null || d < 0 || d > 60) e["followUp"] = "Enter 0–60 days"
+            if (f.due == null) e["followUp"] = tr("Set a deadline to schedule a follow-up")
+            if (d == null || d < 0 || d > 60) e["followUp"] = tr("Enter 0–60 days")
         }
         return e
     }
@@ -87,7 +88,7 @@ object AssignTaskRules {
         val followUp = if (f.followUp && f.due != null) {
             val days = f.followUpDays.trim().toLongOrNull() ?: 1
             FollowUpInput(
-                note = f.followUpNote.trim().ifEmpty { "Follow up on \"${f.title.trim()}\"" },
+                note = f.followUpNote.trim().ifEmpty { tr("Follow up on \"{trim}\"", "trim" to f.title.trim()) },
                 dueAt = iso(f.due.minusDays(days))!!, urgency = f.priority, aiGenerated = false,
             )
         } else null
@@ -175,15 +176,15 @@ class AssignTaskViewModel @Inject constructor(
                     is AppResult.Success -> { created++; if (res.value.queued) queued++ else res.value.data.number?.let { numbers += it } }
                     is AppResult.Failure -> {
                         _state.update { it.copy(busy = false, errors = res.error.fields) }
-                        messenger.error(if (numbers.isNotEmpty()) "Created ${numbers.joinToString(", ")} before an error" else "Could not assign task", res.error.message)
+                        messenger.error(if (numbers.isNotEmpty()) tr("Created {numbers} before an error", "numbers" to numbers.joinToString(", ")) else tr("Could not assign task"), res.error.message)
                         return@launch
                     }
                 }
             }
             clientIds.clear()
             messenger.success(
-                "${plural(created, "task")} assigned",
-                listOfNotNull(numbers.takeIf { it.isNotEmpty() }?.joinToString(", "), queued.takeIf { it > 0 }?.let { "$it queued to sync when you are back online" }).joinToString(" · ").ifEmpty { null },
+                tr("{count, plural, one {# task assigned} other {# tasks assigned}}", "count" to created),
+                listOfNotNull(numbers.takeIf { it.isNotEmpty() }?.joinToString(", "), queued.takeIf { it > 0 }?.let { tr("{it} queued to sync when you are back online", "it" to it) }).joinToString(" · ").ifEmpty { null },
             )
             _state.update { it.copy(busy = false) }
             // People who may only assign (no TASK_VIEW_ALL) are sent to their own Tasks list afterwards: make sure it opens on

@@ -6,13 +6,20 @@ import co.tay.app.domain.model.TaskStatus
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import co.tay.app.core.i18n.tr
 
-enum class RangePreset(val label: String, val days: Long?) {
-    Days7("7 days", 7), Days30("30 days", 30), Days90("90 days", 90), Month("This month", null), Custom("Custom", null),
+enum class RangePreset(val days: Long?) {
+    Days7(7), Days30(30), Days90(90), Month(null), Custom(null);
+
+    val label: String get() = when (this) { Days7 -> tr("7 days"); Days30 -> tr("30 days"); Days90 -> tr("90 days"); Month -> tr("This month"); Custom -> tr("Custom") }
 }
 
 /** `day | week | month` (web `groupBy`). */
-enum class GroupBy(val wire: String, val label: String) { Day("day", "Day"), Week("week", "Week"), Month("month", "Month") }
+enum class GroupBy(val wire: String) {
+    Day("day"), Week("week"), Month("month");
+
+    val label: String get() = when (this) { Day -> tr("Day"); Week -> tr("Week"); Month -> tr("Month") }
+}
 
 data class ReportFilters(
     val preset: RangePreset = RangePreset.Days30,
@@ -42,8 +49,8 @@ object ReportRules {
 
     /** Web `run()`: both dates are needed and "from" may not be after "to". */
     fun buildQuery(f: ReportFilters, today: LocalDate): Built {
-        val range = rangeFor(f.preset, f.from, f.to, today) ?: return Built(null, "Pick both dates")
-        if (range.first.isAfter(range.second)) return Built(null, "\"From\" must be before \"To\"")
+        val range = rangeFor(f.preset, f.from, f.to, today) ?: return Built(null, tr("Pick both dates"))
+        if (range.first.isAfter(range.second)) return Built(null, tr("\"From\" must be before \"To\""))
         return Built(
             ReportQuery(
                 from = range.first.toString(), to = range.second.toString(), groupBy = f.groupBy.wire,
@@ -60,11 +67,11 @@ object ReportRules {
     fun filterSummary(q: ReportQuery, categoryName: (String) -> String, personName: (String) -> String): String {
         val parts = ArrayList<String>()
         parts += "${formatDate(q.from)} - ${formatDate(q.to)}"
-        parts += "grouped by ${q.groupBy ?: "week"}"
-        if (q.categoryId.isNotEmpty()) parts += "Categories: ${q.categoryId.joinToString(", ") { categoryName(it) }}"
-        if (q.assigneeId.isNotEmpty()) parts += "Employees: ${q.assigneeId.joinToString(", ") { personName(it) }}"
-        if (q.priority.isNotEmpty()) parts += "Priority: ${q.priority.joinToString(", ") { it.label }}"
-        if (q.status.isNotEmpty()) parts += "Status: ${q.status.joinToString(", ") { it.label }}"
+        parts += when (q.groupBy) { "day" -> tr("grouped by day"); "month" -> tr("grouped by month"); else -> tr("grouped by week") }
+        if (q.categoryId.isNotEmpty()) parts += tr("Categories: {names}", "names" to q.categoryId.joinToString(", ") { categoryName(it) })
+        if (q.assigneeId.isNotEmpty()) parts += tr("Employees: {names}", "names" to q.assigneeId.joinToString(", ") { personName(it) })
+        if (q.priority.isNotEmpty()) parts += tr("Priority: {names}", "names" to q.priority.joinToString(", ") { it.label })
+        if (q.status.isNotEmpty()) parts += tr("Status: {names}", "names" to q.status.joinToString(", ") { it.label })
         return parts.joinToString(" · ")
     }
 }

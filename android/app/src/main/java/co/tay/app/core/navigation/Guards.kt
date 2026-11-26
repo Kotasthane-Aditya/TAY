@@ -11,6 +11,7 @@ import co.tay.app.core.common.ApiError
 import co.tay.app.core.common.ErrorKind
 import co.tay.app.domain.model.AccountType
 import co.tay.app.domain.model.User
+import co.tay.app.core.i18n.tr
 
 /** The signed-in user, provided once at the root so screens and guards read it without plumbing. */
 val LocalCurrentUser = compositionLocalOf<User?> { null }
@@ -29,7 +30,7 @@ fun PermissionGate(
     val user = LocalCurrentUser.current
     val allowed = user != null && (accountType == null || user.accountType == accountType) && (perms.isEmpty() || user.canAny(perms))
     if (allowed) content()
-    else ErrorState(ApiError(ErrorKind.Forbidden, "Your role does not include the permission needed here. Ask your administrator if you think this is a mistake."))
+    else ErrorState(ApiError(ErrorKind.Forbidden, tr("Your role does not include the permission needed here. Ask your administrator if you think this is a mistake.")))
 }
 
 fun NavDestination?.isRoute(vararg classes: kotlin.reflect.KClass<*>): Boolean =

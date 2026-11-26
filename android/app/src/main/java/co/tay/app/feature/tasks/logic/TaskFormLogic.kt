@@ -13,6 +13,7 @@ import co.tay.app.domain.model.TaskSource
 import kotlinx.serialization.json.JsonObject
 import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
+import co.tay.app.core.i18n.tr
 
 /** A file on the form. [existing] = already attached to the task on the server (edit mode). */
 data class FileRef(val id: String, val name: String, val size: Long, val existing: Boolean = false)
@@ -72,14 +73,14 @@ object TaskFormLogic {
 
     /** Client-side validation, same rules as the web form. Keys match `ApiError.fields` so server errors land on the same fields. */
     fun validate(form: TaskFormState, needsReason: Boolean): Map<String, String> = buildMap {
-        if (form.title.isBlank()) put("title", "Give the task a title")
-        if (form.followUpEnabled && form.followUpDueAt == null) put("followUpDueAt", "Pick when to follow up")
-        if (needsReason && form.changeReason.isBlank()) put("changeReason", "Explain why the deadline is changing — assignees will see this")
+        if (form.title.isBlank()) put("title", tr("Give the task a title"))
+        if (form.followUpEnabled && form.followUpDueAt == null) put("followUpDueAt", tr("Pick when to follow up"))
+        if (needsReason && form.changeReason.isBlank()) put("changeReason", tr("Explain why the deadline is changing — assignees will see this"))
     }
 
     fun followUpInput(form: TaskFormState): FollowUpInput? {
         if (!form.followUpEnabled || form.followUpDueAt == null) return null
-        return FollowUpInput(form.followUpNote.trim().ifEmpty { "Follow up" }, Format.toIso(form.followUpDueAt), form.followUpUrgency, aiGenerated = false)
+        return FollowUpInput(form.followUpNote.trim().ifEmpty { tr("Follow up") }, Format.toIso(form.followUpDueAt), form.followUpUrgency, aiGenerated = false)
     }
 
     fun buildCreate(form: TaskFormState, showAssign: Boolean, clientId: String? = null): CreateTaskRequest {
@@ -141,21 +142,21 @@ object TaskFormLogic {
 
     /** Rows of the suggestion card: only fields where the suggestion differs from the form as it was ([base]). */
     fun polishRows(s: PolishTaskResponse, base: TaskFormState, categories: List<Category>): List<PolishRow> {
-        val none = "None"
+        val none = tr("None")
         val rows = mutableListOf<PolishRow>()
-        if (s.title.isNotEmpty() && s.title != base.title.trim()) rows += PolishRow(PolishField.Title, "Title", base.title.ifEmpty { none }, s.title)
-        if (!s.description.isNullOrEmpty() && s.description != base.description.trim()) rows += PolishRow(PolishField.Description, "Description", base.description.ifEmpty { none }, s.description)
+        if (s.title.isNotEmpty() && s.title != base.title.trim()) rows += PolishRow(PolishField.Title, tr("Title"), base.title.ifEmpty { none }, s.title)
+        if (!s.description.isNullOrEmpty() && s.description != base.description.trim()) rows += PolishRow(PolishField.Description, tr("Description"), base.description.ifEmpty { none }, s.description)
         val cat = categories.firstOrNull { it.id == s.categoryId }
-        if (cat != null && cat.id != base.categoryId) rows += PolishRow(PolishField.CategoryId, "Category", categories.firstOrNull { it.id == base.categoryId }?.name ?: none, cat.name)
-        if (s.priority != base.priority) rows += PolishRow(PolishField.Priority, "Priority", base.priority.label, s.priority.label)
-        if (s.tags.any { it !in base.tags }) rows += PolishRow(PolishField.Tags, "Tags", base.tags.joinToString(", ").ifEmpty { none }, (base.tags + s.tags).distinct().joinToString(", "))
+        if (cat != null && cat.id != base.categoryId) rows += PolishRow(PolishField.CategoryId, tr("Category"), categories.firstOrNull { it.id == base.categoryId }?.name ?: none, cat.name)
+        if (s.priority != base.priority) rows += PolishRow(PolishField.Priority, tr("Priority"), base.priority.label, s.priority.label)
+        if (s.tags.any { it !in base.tags }) rows += PolishRow(PolishField.Tags, tr("Tags"), base.tags.joinToString(", ").ifEmpty { none }, (base.tags + s.tags).distinct().joinToString(", "))
         val sDue = Format.toLocalDateTime(s.dueAt).min()
         if (s.dueAt != null && sDue != base.dueAt.min()) {
-            rows += PolishRow(PolishField.DueAt, "Due date", base.dueAt?.let { Format.date(Format.toIso(it), true) } ?: none, Format.date(s.dueAt, true) + (s.dueAtPhrase?.let { " (“$it”)" } ?: ""))
+            rows += PolishRow(PolishField.DueAt, tr("Due date"), base.dueAt?.let { Format.date(Format.toIso(it), true) } ?: none, Format.date(s.dueAt, true) + (s.dueAtPhrase?.let { " (“$it”)" } ?: ""))
         }
         val fu = s.followUp
         if (fu != null && (!base.followUpEnabled || base.followUpNote != fu.note)) {
-            rows += PolishRow(PolishField.FollowUp, "Follow-up", if (base.followUpEnabled) base.followUpNote.ifEmpty { "Follow up" } else none, "${fu.note} · ${Format.date(fu.dueAt, true)}")
+            rows += PolishRow(PolishField.FollowUp, tr("Follow-up"), if (base.followUpEnabled) base.followUpNote.ifEmpty { tr("Follow up") } else none, "${fu.note} · ${Format.date(fu.dueAt, true)}")
         }
         return rows
     }

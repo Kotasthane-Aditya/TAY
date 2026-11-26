@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import co.tay.app.core.i18n.tr
 
 /** One editable rule card: the stored rule plus the unsaved draft. */
 data class RuleCardState(
@@ -79,12 +80,12 @@ class NotificationRulesViewModel @Inject constructor(
         viewModelScope.launch {
             when (val r = org.updateNotificationRule(id, RuleRules.request(card.rule, card.draft))) {
                 is AppResult.Success -> {
-                    messenger.success("${RuleRules.label(card.rule.event)} rule saved")
+                    messenger.success(tr("{label} rule saved", "label" to RuleRules.label(card.rule.event)))
                     edit(id) { RuleCardState(r.value, RuleRules.draftOf(r.value)) }
                 }
                 is AppResult.Failure -> {
                     edit(id, clearError = false) { it.copy(saving = false, errors = r.error.fields) }
-                    messenger.error("Could not save rule", r.error.message)
+                    messenger.error(tr("Could not save rule"), r.error.message)
                 }
             }
         }

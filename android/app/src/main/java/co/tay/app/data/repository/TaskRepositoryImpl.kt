@@ -36,6 +36,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import javax.inject.Inject
 import javax.inject.Singleton
+import co.tay.app.core.i18n.tr
 
 /**
  * Task commands with offline-first behaviour (port of web `taskStore.ts`).
@@ -122,7 +123,7 @@ class TaskRepositoryImpl @Inject constructor(
     override suspend fun detail(id: String): AppResult<TaskDetail> {
         val local = dao.get(id)?.toTask(json)
         if (Ids.isLocal(id)) return local?.let { TaskDetail(it, emptyList(), emptyList(), true).asSuccess() }
-            ?: AppResult.Failure(ApiError(co.tay.app.core.common.ErrorKind.NotFound, "Task not found"))
+            ?: AppResult.Failure(ApiError(co.tay.app.core.common.ErrorKind.NotFound, tr("Task not found")))
         return when (val r = safeApiCall { api.get(id) }) {
             is AppResult.Success -> {
                 val effective = if (local?.pendingSync == true) local else r.value.task.also { dao.upsert(it.toEntity(json)) }
@@ -167,7 +168,7 @@ class TaskRepositoryImpl @Inject constructor(
         return runOrQueue(
             online = { api.create(request).also { dao.upsert(it.toEntity(json)) } },
             op = OutboxOp.TaskCreate(request),
-            label = "Create “${request.title}”",
+            label = tr("Create “{title}”", "title" to request.title),
             optimistic = {
                 val now = clock.now().toString()
                 val task = Task(
@@ -191,7 +192,7 @@ class TaskRepositoryImpl @Inject constructor(
             forceQueue = Ids.isLocal(task.id),
             online = { api.update(task.id, body).also { dao.upsert(it.toEntity(json)) } },
             op = OutboxOp.TaskUpdate(task.id, body),
-            label = "Update “${task.title}”",
+            label = tr("Update “{title}”", "title" to task.title),
             optimistic = { patchCache(task, patch) },
         )
     }
@@ -205,7 +206,7 @@ class TaskRepositoryImpl @Inject constructor(
             forceQueue = Ids.isLocal(task.id),
             online = { api.complete(task.id, body).also { dao.upsert(it.toEntity(json)) } },
             op = OutboxOp.TaskComplete(task.id, body),
-            label = "Complete “${task.title}”",
+            label = tr("Complete “{title}”", "title" to task.title),
             optimistic = {
                 patchCache(task, co.tay.app.core.utilities.patch {
                     set("status", "completed"); set("completedAt", clock.now().toString()); set("completionNote", note)
@@ -220,7 +221,7 @@ class TaskRepositoryImpl @Inject constructor(
             forceQueue = Ids.isLocal(task.id),
             online = { api.snooze(task.id, body).also { dao.upsert(it.toEntity(json)) } },
             op = OutboxOp.TaskSnooze(task.id, body),
-            label = "Snooze “${task.title}”",
+            label = tr("Snooze “{title}”", "title" to task.title),
             optimistic = {
                 patchCache(task, co.tay.app.core.utilities.patch {
                     if (target == "deadline") {
@@ -236,7 +237,7 @@ class TaskRepositoryImpl @Inject constructor(
         forceQueue = Ids.isLocal(task.id),
         online = { api.remove(task.id); dao.delete(task.id); true },
         op = OutboxOp.TaskDelete(task.id),
-        label = "Delete “${task.title}”",
+        label = tr("Delete “{title}”", "title" to task.title),
         optimistic = { dao.delete(task.id); true },
     )
 
@@ -246,7 +247,7 @@ class TaskRepositoryImpl @Inject constructor(
             forceQueue = Ids.isLocal(task.id),
             online = { extensionApi.create(body) },
             op = OutboxOp.ExtensionCreate(body),
-            label = "Extension request for “${task.title}”",
+            label = tr("Extension request for “{title}”", "title" to task.title),
             optimistic = {
                 ExtensionRequest("queued", task.id, "", task.dueAt, requestedDueAtIso, reason, ExtensionStatus.Pending, createdAt = clock.now().toString())
             },

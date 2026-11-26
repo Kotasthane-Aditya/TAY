@@ -43,6 +43,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import javax.inject.Inject
+import co.tay.app.core.i18n.tr
 
 data class ExpenseFilters(
     val view: AccountsView = AccountsView.MyExpenses,
@@ -212,14 +213,14 @@ class ExpensesViewModel @Inject constructor(
             val editing = form.editing
             val failure: ApiError? = if (editing != null) {
                 val patch = form.toPatch()
-                if (patch.isEmpty()) { messenger.info("No changes to save"); _state.update { it.copy(form = null) }; return@launch }
+                if (patch.isEmpty()) { messenger.info(tr("No changes to save")); _state.update { it.copy(form = null) }; return@launch }
                 when (val r = expenses.update(editing.id, patch, editing.type)) {
                     is AppResult.Success -> { messenger.success(AccountsCopy.updated(editing.type)); null }
                     is AppResult.Failure -> r.error
                 }
             } else when (val r = expenses.create(form.toCreateRequest(), form.type)) {
                 is AppResult.Success ->
-                    { if (r.value.queued) messenger.warning("Saved offline", AccountsCopy.savedOfflineBody(form.type)) else messenger.success(AccountsCopy.added(form.type)); null }
+                    { if (r.value.queued) messenger.warning(tr("Saved offline"), AccountsCopy.savedOfflineBody(form.type)) else messenger.success(AccountsCopy.added(form.type)); null }
                 is AppResult.Failure -> r.error
             }
             if (failure == null) _state.update { it.copy(form = null) }
@@ -263,7 +264,7 @@ class ExpensesViewModel @Inject constructor(
                 val csv = ExpenseCsv.build(s.items, s.team)
                 val file = files.saveToCache(ExpenseCsv.fileName(s.team, s.filters.range, s.type)) { out -> out.write(csv.toByteArray(Charsets.UTF_8)) }
                 _events.send(ExpensesEvent.Share(files.shareIntent(file, "text/csv", AccountsCopy.shareTitle(s.type))))
-            }.onFailure { messenger.error("Couldn't export", it.message ?: "Try again") }
+            }.onFailure { messenger.error(tr("Couldn't export"), it.message ?: tr("Try again")) }
             _state.update { it.copy(exporting = false) }
         }
     }

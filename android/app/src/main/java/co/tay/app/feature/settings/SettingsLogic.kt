@@ -10,14 +10,15 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.time.LocalDate
 import java.time.ZoneId
+import co.tay.app.core.i18n.tr
 
 /** Profile form (web `ProfileTab`). Date of birth is `YYYY-MM-DD` or empty. */
 data class ProfileForm(val name: String, val phone: String, val dateOfBirth: LocalDate?) {
     fun dirty(user: User) = name != user.name || phone != user.phone.orEmpty() || dateOfBirth?.toString() != user.dateOfBirth
 
     fun validate(today: LocalDate = LocalDate.now()): Map<String, String> = buildMap {
-        if (name.isBlank()) put("name", "Name is required")
-        if (dateOfBirth != null && dateOfBirth.isAfter(today)) put("dateOfBirth", "Date of birth can't be in the future")
+        if (name.isBlank()) put("name", tr("Name is required"))
+        if (dateOfBirth != null && dateOfBirth.isAfter(today)) put("dateOfBirth", tr("Date of birth can't be in the future"))
     }
 
     /**
@@ -37,11 +38,16 @@ fun NotificationPrefs.toJson(): JsonObject = buildJsonObject {
     put("push", push); put("email", email); put("sms", sms); put("dailyDigest", dailyDigest)
 }
 
-enum class NotificationKey(val label: String, val description: String) {
-    Push("Push notifications", "Assignments, approaching deadlines and follow-ups on this device."),
-    Email("Email", "Important updates and extension decisions by email."),
-    Sms("SMS", "Urgent reminders by text message. Requires a phone number on your profile."),
-    DailyDigest("Daily digest", "A morning summary of today's tasks, overdue items and follow-ups.");
+enum class NotificationKey {
+    Push, Email, Sms, DailyDigest;
+
+    val label: String get() = when (this) { Push -> tr("Push notifications"); Email -> tr("Email"); Sms -> "SMS"; DailyDigest -> tr("Daily digest") }
+    val description: String get() = when (this) {
+        Push -> tr("Assignments, approaching deadlines and follow-ups on this device.")
+        Email -> tr("Important updates and extension decisions by email.")
+        Sms -> tr("Urgent reminders by text message. Requires a phone number on your profile.")
+        DailyDigest -> tr("A morning summary of today's tasks, overdue items and follow-ups.")
+    }
 
     fun get(p: NotificationPrefs) = when (this) { Push -> p.push; Email -> p.email; Sms -> p.sms; DailyDigest -> p.dailyDigest }
     fun set(p: NotificationPrefs, v: Boolean) = when (this) { Push -> p.copy(push = v); Email -> p.copy(email = v); Sms -> p.copy(sms = v); DailyDigest -> p.copy(dailyDigest = v) }
@@ -61,8 +67,8 @@ data class CategoryForm(
     val normalizedPrefix: String get() = prefix.trim().uppercase()
 
     fun validate(): Map<String, String> = buildMap {
-        if (name.isBlank()) put("name", "Name is required")
-        if (!Regex("^[A-Z]{2,5}$").matches(normalizedPrefix)) put("prefix", "Prefix must be 2-5 letters")
+        if (name.isBlank()) put("name", tr("Name is required"))
+        if (!Regex("^[A-Z]{2,5}$").matches(normalizedPrefix)) put("prefix", tr("Prefix must be 2-5 letters"))
     }
 
     val numberPreview: String get() = CategoryRules.numberPreview(normalizedPrefix, editing?.nextSequence ?: 1)
@@ -74,7 +80,7 @@ val CategoryColors = listOf("#4f46e5", "#0891b2", "#059669", "#65a30d", "#d97706
 
 object CategoryRules {
     fun numberPreview(prefix: String, seq: Int) = "${prefix.ifEmpty { "PREFIX" }}-${seq.toString().padStart(4, '0')}"
-    fun typeLabel(t: CategoryType) = when (t) { CategoryType.Project -> "Project"; CategoryType.Department -> "Department"; CategoryType.Client -> "Client" }
+    fun typeLabel(t: CategoryType) = when (t) { CategoryType.Project -> tr("Project"); CategoryType.Department -> tr("Department"); CategoryType.Client -> tr("Client") }
     fun wire(t: CategoryType) = t.name.lowercase()
 }
 
@@ -109,6 +115,7 @@ object VoiceSettingsLogic {
     }
 
     fun statusText(status: Status): String = when (status) {
+        // Voice-input card text: stays English (the AI voice assistant is out of scope for the interface language).
         Status.Unknown -> "Status unavailable"
         Status.Unavailable -> "Not available"
         Status.Granted -> "Allowed"

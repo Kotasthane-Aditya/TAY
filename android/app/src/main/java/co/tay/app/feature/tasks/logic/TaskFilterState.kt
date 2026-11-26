@@ -6,9 +6,12 @@ import co.tay.app.domain.model.TaskKind
 import co.tay.app.domain.model.TaskStatus
 import java.time.LocalDate
 import java.time.ZoneId
+import co.tay.app.core.i18n.tr
 
-enum class TaskSort(val wire: String, val label: String) {
-    DueDate("dueAt", "Due date"), Priority("priority", "Priority"), RecentlyUpdated("-updatedAt", "Recently updated"),
+enum class TaskSort(val wire: String) {
+    DueDate("dueAt"), Priority("priority"), RecentlyUpdated("-updatedAt");
+
+    val label: String get() = when (this) { DueDate -> tr("Due date"); Priority -> tr("Priority"); RecentlyUpdated -> tr("Recently updated") }
 }
 
 /** The filters of the Tasks screen (web `TaskFilters` URL params). */

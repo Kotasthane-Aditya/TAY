@@ -12,6 +12,7 @@ import co.tay.app.domain.model.OrgInvite
 import co.tay.app.domain.model.Perm
 import co.tay.app.domain.model.RoleDef
 import kotlinx.serialization.json.JsonObject
+import co.tay.app.core.i18n.tr
 
 // Pure logic for the Hierarchy page (web lib/hierarchy.ts + HierarchyTab / JoinLinkTab / JoinRequestsTab).
 
@@ -118,7 +119,7 @@ object HierarchyTree {
             Option(p.id, "${INDENT.repeat(p.depth)}${if (p.depth > 0) "└ " else ""}${p.name}${suffix(p.post)}", hint = if (p.path.isNotEmpty()) pathLabel(p.path) else null)
         }
 
-    fun pendingSuffix(p: Designation) = if (p.status == DesignationStatus.PendingReview) " (pending)" else ""
+    fun pendingSuffix(p: Designation) = if (p.status == DesignationStatus.PendingReview) " " + tr("(pending)") else ""
 }
 
 object JoinLink {
@@ -141,12 +142,18 @@ object JoinLink {
     /** Roles that may be the default for joiners (no admin permissions). */
     fun safeRoles(roles: List<RoleDef>) = roles.filterNot { isAdminLike(it) }
 
-    fun shareText(orgName: String?, appName: String?) =
-        "Join ${orgName?.takeIf { it.isNotBlank() } ?: "us"} on ${appName?.takeIf { it.isNotBlank() } ?: "tay.co.in"}:"
+    fun shareText(orgName: String?, appName: String?): String {
+        val app = appName?.takeIf { it.isNotBlank() } ?: "tay.co.in"
+        val org = orgName?.takeIf { it.isNotBlank() }
+        return if (org != null) tr("Join {org} on {app}:", "org" to org, "app" to app) else tr("Join us on {app}:", "app" to app)
+    }
 
-    fun shareSubject(orgName: String?) = "Join ${orgName?.takeIf { it.isNotBlank() } ?: "our workspace"}"
+    fun shareSubject(orgName: String?): String {
+        val org = orgName?.takeIf { it.isNotBlank() }
+        return if (org != null) tr("Join {org}", "org" to org) else tr("Join our workspace")
+    }
 
-    fun usageLine(uses: Int) = "Used $uses time${if (uses == 1) "" else "s"}"
+    fun usageLine(uses: Int) = tr("{count, plural, one {Used # time} other {Used # times}}", "count" to uses)
 }
 
 // ---------------------------------------------------------------- post editor / merge
@@ -170,11 +177,11 @@ object PostRules {
 
     fun validate(d: PostDraft, designations: List<Designation>, editingId: String?): Map<String, String> {
         val e = linkedMapOf<String, String>()
-        if (d.name.isBlank()) { e["name"] = "Name is required"; return e }
+        if (d.name.isBlank()) { e["name"] = tr("Name is required"); return e }
         val n = d.sortOrder.trim().toIntOrNull()
-        if (n == null || n < 0) e["sortOrder"] = "Use 0 or a positive number"
+        if (n == null || n < 0) e["sortOrder"] = tr("Use 0 or a positive number")
         if (editingId != null && !HierarchyTree.canReparent(designations, editingId, d.parentId.ifEmpty { null })) {
-            e["parentId"] = "A post cannot report to itself or one of its own sub-posts"
+            e["parentId"] = tr("A post cannot report to itself or one of its own sub-posts")
         }
         return e
     }
@@ -202,14 +209,14 @@ object PostRules {
         val subPosts = designations.count { it.parentId == source.id && it.id != targetId }
         // Merging into a post inside the same branch moves the sub-posts up instead (avoids a loop).
         val inBranch = targetId.isNotEmpty() && targetId in HierarchyTree.descendantIds(designations, source.id)
-        val newParent = if (inBranch) designations.firstOrNull { it.id == source.parentId }?.name ?: "the top level" else target?.name ?: "the selected post"
+        val newParent = if (inBranch) designations.firstOrNull { it.id == source.parentId }?.name ?: tr("the top level") else target?.name ?: tr("the selected post")
         return MergePlan(source.memberCount, subPosts, newParent)
     }
 
     fun deleteBody(post: Designation, designations: List<Designation>): String =
         if (post.memberCount > 0)
-            "${post.memberCount} ${if (post.memberCount == 1) "person holds" else "people hold"} this post, so it can’t be deleted. Merge it into another post instead."
-        else "Sub-posts will move up to report to ${designations.firstOrNull { it.id == post.parentId }?.name ?: "the top level"}. This can’t be undone."
+            tr("{count, plural, one {# person holds this post, so it can’t be deleted. Merge it into another post instead.} other {# people hold this post, so it can’t be deleted. Merge it into another post instead.}}", "count" to post.memberCount)
+        else tr("Sub-posts will move up to report to {parent}. This can’t be undone.", "parent" to (designations.firstOrNull { it.id == post.parentId }?.name ?: tr("the top level")))
 }
 
 // ---------------------------------------------------------------- join requests
@@ -236,7 +243,7 @@ object JoinRequestRules {
     fun choosePost(d: ApproveDraft, postId: String, designations: List<Designation>, invite: OrgInvite?): ApproveDraft =
         d.copy(designationId = postId, accessRoleId = if (d.roleTouched) d.accessRoleId else roleFor(postId, designations, invite))
 
-    fun validate(d: ApproveDraft): Map<String, String> = if (d.accessRoleId.isEmpty()) mapOf("accessRoleId" to "Pick an access role") else emptyMap()
+    fun validate(d: ApproveDraft): Map<String, String> = if (d.accessRoleId.isEmpty()) mapOf("accessRoleId" to tr("Pick an access role")) else emptyMap()
 
     fun approveRequest(d: ApproveDraft) = DecideJoinRequest(
         decision = "approve",
@@ -251,8 +258,8 @@ object JoinRequestRules {
     fun roleHint(d: ApproveDraft, designations: List<Designation>, invite: OrgInvite?, role: RoleDef?): String? {
         val post = designations.firstOrNull { it.id == d.designationId }
         return when {
-            post != null && !post.accessRoleId.isNullOrEmpty() && d.accessRoleId == post.accessRoleId -> "Mapped from the “${post.name}” post."
-            d.accessRoleId.isNotEmpty() && d.accessRoleId == invite?.defaultAccessRoleId -> "The join link’s default role."
+            post != null && !post.accessRoleId.isNullOrEmpty() && d.accessRoleId == post.accessRoleId -> tr("Mapped from the “{name}” post.", "name" to post.name)
+            d.accessRoleId.isNotEmpty() && d.accessRoleId == invite?.defaultAccessRoleId -> tr("The join link’s default role.")
             else -> role?.description
         }
     }
@@ -269,7 +276,7 @@ object HierarchyTabs {
         )
     }
 
-    fun label(t: HierarchyTabKey) = when (t) { HierarchyTabKey.Hierarchy -> "Hierarchy"; HierarchyTabKey.Link -> "Join link"; HierarchyTabKey.Requests -> "Join requests" }
+    fun label(t: HierarchyTabKey) = when (t) { HierarchyTabKey.Hierarchy -> tr("Hierarchy"); HierarchyTabKey.Link -> tr("Join link"); HierarchyTabKey.Requests -> tr("Join requests") }
 
     /** The requested tab when allowed, else the first allowed one. */
     fun resolve(requested: HierarchyTabKey?, tabs: List<HierarchyTabKey>): HierarchyTabKey? = requested?.takeIf { it in tabs } ?: tabs.firstOrNull()

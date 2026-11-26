@@ -11,6 +11,7 @@ import co.tay.app.feature.tasks.extensions.MyExtensionsScreen
 import co.tay.app.feature.tasks.followups.FollowUpsScreen
 import co.tay.app.feature.tasks.form.TaskFormScreen
 import co.tay.app.feature.tasks.list.TasksScreen
+import co.tay.app.core.i18n.tr
 
 fun NavGraphBuilder.tasksGraph(nav: NavHostController) {
     val openTask: (String) -> Unit = { nav.navigate(TaskDetail(it)) }
@@ -40,7 +41,7 @@ fun NavGraphBuilder.tasksGraph(nav: NavHostController) {
         if (user != null && user.accountType == AccountType.Business && (user.role == SystemRole.Employee || user.role == SystemRole.Manager)) {
             MyExtensionsScreen(onOpenTask = openTask)
         } else co.tay.app.core.designsystem.components.ErrorState(
-            co.tay.app.core.common.ApiError(co.tay.app.core.common.ErrorKind.Forbidden, "Extension requests are available to employees and managers of a business account."),
+            co.tay.app.core.common.ApiError(co.tay.app.core.common.ErrorKind.Forbidden, tr("Extension requests are available to employees and managers of a business account.")),
         )
     }
 }

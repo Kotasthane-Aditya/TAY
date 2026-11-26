@@ -29,6 +29,7 @@ import co.tay.app.core.designsystem.contrastOn
 import co.tay.app.core.designsystem.parseHexColor
 import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.Lucide
+import co.tay.app.core.i18n.tr
 
 /**
  * Colour field: preset swatches plus a `#rrggbb` input (web swatch row + hex input). [value] is the text as typed and may be
@@ -41,7 +42,7 @@ fun ColorPickerField(
     onValueChange: (String) -> Unit,
     swatches: List<String>,
     modifier: Modifier = Modifier,
-    label: String = "Colour",
+    label: String = tr("Colour"),
     error: String? = null,
     hint: String? = null,
 ) {
@@ -52,7 +53,7 @@ fun ColorPickerField(
                 val on = value.equals(s, ignoreCase = true)
                 // 48 dp touch target around a 32 dp swatch.
                 Box(
-                    Modifier.size(48.dp).clickable(role = Role.RadioButton) { onValueChange(s) }.semantics { selected = on; contentDescription = "Colour $s" },
+                    Modifier.size(48.dp).clickable(role = Role.RadioButton) { onValueChange(s) }.semantics { selected = on; contentDescription = tr("Colour {s}", "s" to s) },
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(
@@ -63,7 +64,7 @@ fun ColorPickerField(
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(40.dp).clip(CircleShape).background(parseHexColor(value)).border(BorderStroke(1.dp, c.border), CircleShape).semantics { contentDescription = "Selected colour" })
+            Box(Modifier.size(40.dp).clip(CircleShape).background(parseHexColor(value)).border(BorderStroke(1.dp, c.border), CircleShape).semantics { contentDescription = tr("Selected colour") })
             TayTextField(value, onValueChange, Modifier.weight(1f), placeholder = "#4f46e5", keyboardType = KeyboardType.Ascii, maxLength = 7, error = null)
         }
     }

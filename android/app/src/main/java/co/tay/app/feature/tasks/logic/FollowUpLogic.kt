@@ -5,8 +5,13 @@ import co.tay.app.data.remote.dto.FollowUpWithTask
 import co.tay.app.domain.model.FollowUpStatus
 import java.time.Instant
 import java.time.ZoneId
+import co.tay.app.core.i18n.tr
 
-enum class FollowUpGroup(val title: String) { Overdue("Overdue"), Today("Today"), Upcoming("Upcoming") }
+enum class FollowUpGroup {
+    Overdue, Today, Upcoming;
+
+    val title: String get() = when (this) { Overdue -> tr("Overdue"); Today -> tr("Today"); Upcoming -> tr("Upcoming") }
+}
 
 /** Grouping of open follow-ups, as on the web Follow-ups page. */
 object FollowUpLogic {

@@ -84,6 +84,7 @@ import com.composables.icons.lucide.Mic
 import com.composables.icons.lucide.Plus
 import com.composables.icons.lucide.SlidersHorizontal
 import com.composables.icons.lucide.X
+import co.tay.app.core.i18n.tr
 
 @Composable
 fun TasksScreen(
@@ -113,18 +114,18 @@ fun TasksContent(
     var filterSheet by rememberSaveable { mutableStateOf(false) }
     val list = state.view == TaskViewMode.List
     ScreenScaffold(
-        title = "Tasks",
+        title = tr("Tasks"),
         actions = {
             if (list && state.items.isNotEmpty()) {
-                TayIconButton(if (state.selecting) Lucide.X else Lucide.CheckCheck, if (state.selecting) "Cancel selection" else "Select tasks", { actions.setSelecting(!state.selecting) })
+                TayIconButton(if (state.selecting) Lucide.X else Lucide.CheckCheck, if (state.selecting) tr("Cancel selection") else tr("Select tasks"), { actions.setSelecting(!state.selecting) })
             }
-            TayIconButton(Lucide.Mic, "Capture a task by voice", onVoice)
+            TayIconButton(Lucide.Mic, tr("Capture a task by voice"), onVoice)
         },
         floatingActionButton = {
             if (!state.selecting) {
                 ExtendedFloatingActionButton(onClick = onNewTask, containerColor = c.brand, contentColor = c.brandFg) {
                     Icon(Lucide.Plus, null, Modifier.padding(end = 0.dp))
-                    Text("New task", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelLarge)
+                    Text(tr("New task"), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelLarge)
                 }
             }
         },
@@ -155,9 +156,9 @@ private fun SelectionBar(count: Int, busy: Boolean, onCancel: () -> Unit, onComp
     val c = TayTheme.colors
     Surface(color = c.brandSoftOpaque, tonalElevation = 2.dp) {
         Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("$count selected", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = c.brandStrong)
-            TayButton("Clear", onCancel, variant = ButtonVariant.Ghost, size = ButtonSize.Sm)
-            TayButton("Mark complete", onComplete, variant = ButtonVariant.Success, size = ButtonSize.Sm, enabled = count > 0, loading = busy, leadingIcon = Lucide.CheckCheck)
+            Text(tr("{count} selected", "count" to count), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = c.brandStrong)
+            TayButton(tr("Clear"), onCancel, variant = ButtonVariant.Ghost, size = ButtonSize.Sm)
+            TayButton(tr("Mark complete"), onComplete, variant = ButtonVariant.Success, size = ButtonSize.Sm, enabled = count > 0, loading = busy, leadingIcon = Lucide.CheckCheck)
         }
     }
 }
@@ -167,7 +168,7 @@ private fun SelectionBar(count: Int, busy: Boolean, onCancel: () -> Unit, onComp
 fun TasksHeader(state: TasksUiState, lookups: Lookups, user: User?, actions: TasksActions, onOpenFilters: () -> Unit) {
     val c = TayTheme.colors
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (state.fromCache) InfoBanner("Showing saved tasks (offline)", tone = Tone.Warning, icon = Lucide.CloudOff)
+        if (state.fromCache) InfoBanner(tr("Showing saved tasks (offline)"), tone = Tone.Warning, icon = Lucide.CloudOff)
         // Which tasks: mine alone (individual) or the organisation's (assigned to me, delegated, everyone's for managers).
         // Only organisation accounts have it; individual accounts have a single list.
         if (user?.isBusiness == true) {
@@ -178,24 +179,24 @@ fun TasksHeader(state: TasksUiState, lookups: Lookups, user: User?, actions: Tas
         }
         // Search stays on one slim line; the filters button is as tall as the box.
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CompactSearchField(state.filters.q, actions::setSearch, Modifier.weight(1f), placeholder = "Search tasks")
+            CompactSearchField(state.filters.q, actions::setSearch, Modifier.weight(1f), placeholder = tr("Search tasks"))
             val n = state.filters.sheetCount
-            TayButton(if (n > 0) "Filters ($n)" else "Filters", onOpenFilters, Modifier.height(40.dp), variant = ButtonVariant.Secondary, size = ButtonSize.Sm, leadingIcon = Lucide.SlidersHorizontal)
+            TayButton(if (n > 0) tr("Filters ({n})", "n" to n) else tr("Filters"), onOpenFilters, Modifier.height(40.dp), variant = ButtonVariant.Secondary, size = ButtonSize.Sm, leadingIcon = Lucide.SlidersHorizontal)
         }
         // How to look at the tasks.
         ChoiceChips(
-            options = listOf(Option(TaskViewMode.List, "List"), Option(TaskViewMode.Board, "Board"), Option(TaskViewMode.Calendar, "Calendar")),
+            options = listOf(Option(TaskViewMode.List, tr("List")), Option(TaskViewMode.Board, tr("Board")), Option(TaskViewMode.Calendar, tr("Calendar"))),
             selected = setOf(state.view), onToggle = actions::setView, scrollable = true,
         )
         val active = state.filters.activeCount
         if (state.view == TaskViewMode.List || active > 0) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                val countText = if (state.loading && state.items.isEmpty()) "Loading…" else TasksCountText.of(state.total, state.items.size)
+                val countText = if (state.loading && state.items.isEmpty()) tr("Loading…") else TasksCountText.of(state.total, state.items.size)
                 Text(
-                    countText + if (active > 0) " · $active filter${if (active > 1) "s" else ""} applied" else "",
+                    if (active > 0) tr("{summary} · {n, plural, one {# filter applied} other {# filters applied}}", "summary" to countText, "n" to active) else countText,
                     style = MaterialTheme.typography.bodySmall, color = c.muted,
                 )
-                if (active > 0) TayButton("Clear filters", actions::clearFilters, variant = ButtonVariant.Ghost, size = ButtonSize.Sm)
+                if (active > 0) TayButton(tr("Clear filters"), actions::clearFilters, variant = ButtonVariant.Ghost, size = ButtonSize.Sm)
             }
         }
         if (state.loading && state.items.isNotEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth(), color = c.brand, trackColor = c.surface3)
@@ -225,10 +226,10 @@ private fun TaskListPane(
                 state.items.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) {
                     val filtered = state.filters.activeCount > 0
                     EmptyState(
-                        title = if (filtered) "No tasks match these filters" else "No tasks yet",
-                        body = if (filtered) "Try clearing a filter or searching for something else." else "Capture your first task by voice or with the form.",
+                        title = if (filtered) tr("No tasks match these filters") else tr("No tasks yet"),
+                        body = if (filtered) tr("Try clearing a filter or searching for something else.") else tr("Capture your first task by voice or with the form."),
                         icon = Lucide.ListChecks,
-                        action = { if (filtered) TayButton("Clear filters", actions::clearFilters, variant = ButtonVariant.Secondary) else TayButton("New task", onNewTask, leadingIcon = Lucide.Plus) },
+                        action = { if (filtered) TayButton(tr("Clear filters"), actions::clearFilters, variant = ButtonVariant.Secondary) else TayButton(tr("New task"), onNewTask, leadingIcon = Lucide.Plus) },
                     )
                 }
                 else -> {
@@ -267,38 +268,38 @@ private fun TaskListItem(t: Task, state: TasksUiState, lookups: Lookups, user: U
 @Composable
 private fun FilterSheet(state: TasksUiState, lookups: Lookups, user: User?, actions: TasksActions, onDismiss: () -> Unit) {
     val f = state.filters
-    TayBottomSheet(onDismiss, title = "Filters & sort") {
+    TayBottomSheet(onDismiss, title = tr("Filters & sort")) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            FieldFrame("Status") {
+            FieldFrame(tr("Status")) {
                 ChoiceChips(
                     options = listOf(TaskStatus.Pending, TaskStatus.InProgress, TaskStatus.Overdue, TaskStatus.Completed).map { Option(it, it.label) },
                     selected = f.statuses, onToggle = { s -> actions.updateFilters { it.toggleStatus(s) } },
                 )
             }
-            FieldFrame("Priority") {
+            FieldFrame(tr("Priority")) {
                 ChoiceChips(options = Priority.entries.map { Option(it, it.label) }, selected = f.priorities, onToggle = { p -> actions.updateFilters { it.togglePriority(p) } })
             }
             TayDropdown<String?>(
-                options = buildList<Option<String?>> { add(Option(null, "All categories")); lookups.categories.filter { it.active || it.id == f.categoryId }.forEach { add(Option(it.id, it.name)) } },
-                selected = f.categoryId, onSelected = { id -> actions.updateFilters { it.copy(categoryId = id) } }, label = "Category",
+                options = buildList<Option<String?>> { add(Option(null, tr("All categories"))); lookups.categories.filter { it.active || it.id == f.categoryId }.forEach { add(Option(it.id, it.name)) } },
+                selected = f.categoryId, onSelected = { id -> actions.updateFilters { it.copy(categoryId = id) } }, label = tr("Category"),
             )
             if (user?.isBusiness == true && lookups.people.size > 1) {
                 val people = lookups.people.filter { it.active || it.id == f.assigneeId }
                 TayPickerField(
-                    options = listOf(Option("", "Anyone")) + people.map { Option(it.id, if (it.id == user.id) "${it.name} (me)" else it.name, hint = it.email) },
+                    options = listOf(Option("", tr("Anyone"))) + people.map { Option(it.id, if (it.id == user.id) tr("{name} (me)", "name" to it.name) else it.name, hint = it.email) },
                     selected = setOf(f.assigneeId ?: ""), onChange = { sel -> actions.updateFilters { it.copy(assigneeId = sel.firstOrNull()?.takeIf { s -> s.isNotEmpty() }) } },
-                    multi = false, label = "Assignee", placeholder = "Anyone",
+                    multi = false, label = tr("Assignee"), placeholder = tr("Anyone"),
                 )
             }
             if (state.view != TaskViewMode.Calendar) {
-                DateField(f.dueFrom, { d -> actions.updateFilters { it.copy(dueFrom = d) } }, label = "Due from", placeholder = "Any", maxDate = f.dueTo)
-                DateField(f.dueTo, { d -> actions.updateFilters { it.copy(dueTo = d) } }, label = "Due to", placeholder = "Any", minDate = f.dueFrom)
+                DateField(f.dueFrom, { d -> actions.updateFilters { it.copy(dueFrom = d) } }, label = tr("Due from"), placeholder = tr("Any"), maxDate = f.dueTo)
+                DateField(f.dueTo, { d -> actions.updateFilters { it.copy(dueTo = d) } }, label = tr("Due to"), placeholder = tr("Any"), minDate = f.dueFrom)
             }
-            TayDropdown(options = TaskSort.entries.map { Option(it, it.label) }, selected = f.sort, onSelected = { s -> actions.updateFilters { it.copy(sort = s) } }, label = "Sort by")
+            TayDropdown(options = TaskSort.entries.map { Option(it, it.label) }, selected = f.sort, onSelected = { s -> actions.updateFilters { it.copy(sort = s) } }, label = tr("Sort by"))
         }
         Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TayButton("Clear filters", { actions.updateFilters { it.copy(statuses = emptySet(), priorities = emptySet(), categoryId = null, assigneeId = null, dueFrom = null, dueTo = null) } }, Modifier.weight(1f), variant = ButtonVariant.Outline, enabled = f.sheetCount > 0)
-            TayButton("Done", onDismiss, Modifier.weight(1f))
+            TayButton(tr("Clear filters"), { actions.updateFilters { it.copy(statuses = emptySet(), priorities = emptySet(), categoryId = null, assigneeId = null, dueFrom = null, dueTo = null) } }, Modifier.weight(1f), variant = ButtonVariant.Outline, enabled = f.sheetCount > 0)
+            TayButton(tr("Done"), onDismiss, Modifier.weight(1f))
         }
     }
 }

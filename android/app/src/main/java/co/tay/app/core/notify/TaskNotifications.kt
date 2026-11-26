@@ -13,6 +13,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import co.tay.app.core.i18n.tr
 
 /**
  * System-notification plumbing shared by [NotificationPollWorker] and [ReminderWorker]: the "tasks" channel, the
@@ -26,10 +27,10 @@ object TaskNotifications {
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        if (manager.getNotificationChannel(CHANNEL_ID) != null) return
+        // Re-submitting an existing channel only updates its name/description, so they follow the interface language.
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "Tasks & reminders", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "Task reminders, assignments, deadlines and follow-ups"
+            NotificationChannel(CHANNEL_ID, tr("Tasks & reminders"), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = tr("Task reminders, assignments, deadlines and follow-ups")
             },
         )
     }

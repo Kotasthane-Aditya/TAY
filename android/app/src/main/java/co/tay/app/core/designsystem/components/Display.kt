@@ -57,6 +57,7 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.RefreshCw
 import com.composables.icons.lucide.ShieldOff
 import com.composables.icons.lucide.TriangleAlert
+import co.tay.app.core.i18n.tr
 
 @Composable
 fun TayCard(
@@ -116,7 +117,7 @@ fun TayBadge(text: String, modifier: Modifier = Modifier, tone: Tone = Tone.Neut
 fun Avatar(name: String?, colorHex: String?, modifier: Modifier = Modifier, size: Dp = 34.dp) {
     val color = parseHexColor(colorHex)
     Box(
-        modifier.size(size).clip(CircleShape).background(color).semantics { contentDescription = name ?: "Unassigned" },
+        modifier.size(size).clip(CircleShape).background(color).semantics { contentDescription = name ?: tr("Unassigned") },
         contentAlignment = Alignment.Center,
     ) { Text(Format.initials(name), color = Color.White, fontSize = (size.value * 0.38f).sp, style = MaterialTheme.typography.labelLarge) }
 }
@@ -126,7 +127,7 @@ data class AvatarPerson(val name: String?, val colorHex: String?)
 @Composable
 fun AvatarStack(people: List<AvatarPerson>, modifier: Modifier = Modifier, max: Int = 3, size: Dp = 24.dp) {
     val c = TayTheme.colors
-    Row(modifier.semantics { contentDescription = people.joinToString { it.name ?: "Unknown" } }) {
+    Row(modifier.semantics { contentDescription = people.joinToString { it.name ?: tr("Unknown") } }) {
         people.take(max).forEachIndexed { i, p ->
             Avatar(p.name, p.colorHex, Modifier.offset(x = (-6 * i).dp).border(2.dp, c.surface, CircleShape), size)
         }
@@ -140,7 +141,7 @@ fun AvatarStack(people: List<AvatarPerson>, modifier: Modifier = Modifier, max: 
 }
 
 @Composable
-fun FullScreenLoader(modifier: Modifier = Modifier, label: String = "Loading") {
+fun FullScreenLoader(modifier: Modifier = Modifier, label: String = tr("Loading")) {
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         CircularProgressIndicator(Modifier.semantics { contentDescription = label }, color = TayTheme.colors.brand)
     }
@@ -149,7 +150,7 @@ fun FullScreenLoader(modifier: Modifier = Modifier, label: String = "Loading") {
 @Composable
 fun InlineLoader(modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(Modifier.size(28.dp).semantics { contentDescription = "Loading" }, strokeWidth = 3.dp, color = TayTheme.colors.brand)
+        CircularProgressIndicator(Modifier.size(28.dp).semantics { contentDescription = tr("Loading") }, strokeWidth = 3.dp, color = TayTheme.colors.brand)
     }
 }
 
@@ -163,7 +164,7 @@ fun Skeleton(modifier: Modifier = Modifier, height: Dp = 16.dp) {
 
 @Composable
 fun SkeletonList(count: Int = 5, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxWidth().padding(16.dp).semantics { contentDescription = "Loading" }, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier.fillMaxWidth().padding(16.dp).semantics { contentDescription = tr("Loading") }, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         repeat(count) {
             TayCard {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -197,14 +198,14 @@ fun EmptyState(
 @Composable
 fun ErrorState(error: ApiError, modifier: Modifier = Modifier, onRetry: (() -> Unit)? = null) {
     val (icon, title) = when (error.kind) {
-        ErrorKind.Offline, ErrorKind.Network -> Lucide.CloudOff to "You're offline"
-        ErrorKind.Forbidden -> Lucide.ShieldOff to "You don't have access"
-        ErrorKind.NotFound -> Lucide.CircleAlert to "Not found"
-        else -> Lucide.TriangleAlert to "Something went wrong"
+        ErrorKind.Offline, ErrorKind.Network -> Lucide.CloudOff to tr("You're offline")
+        ErrorKind.Forbidden -> Lucide.ShieldOff to tr("You don't have access")
+        ErrorKind.NotFound -> Lucide.CircleAlert to tr("Not found")
+        else -> Lucide.TriangleAlert to tr("Something went wrong")
     }
     EmptyState(
         title = title, body = error.message, icon = icon, modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite },
-        action = if (onRetry != null && error.kind != ErrorKind.Forbidden) ({ TayButton("Try again", onRetry, variant = ButtonVariant.Secondary, leadingIcon = Lucide.RefreshCw) }) else null,
+        action = if (onRetry != null && error.kind != ErrorKind.Forbidden) ({ TayButton(tr("Try again"), onRetry, variant = ButtonVariant.Secondary, leadingIcon = Lucide.RefreshCw) }) else null,
     )
 }
 

@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import javax.inject.Inject
+import co.tay.app.core.i18n.tr
 
 sealed interface SyncConfirm {
     data class DiscardOutbox(val seq: Long, val label: String) : SyncConfirm
@@ -71,7 +72,7 @@ class SyncViewModel @Inject constructor(
         viewModelScope.launch { combine(monitor.isOnline, monitor.simulatedOffline) { o, s -> o to s }.collect { (o, s) -> _state.update { it.copy(online = o, simulatedOffline = s) } } }
     }
 
-    fun syncNow() { viewModelScope.launch { runCatching { sync.syncNow() }.onFailure { messenger.error("Sync failed", it.message) } } }
+    fun syncNow() { viewModelScope.launch { runCatching { sync.syncNow() }.onFailure { messenger.error(tr("Sync failed"), it.message) } } }
 
     fun setSimulatedOffline(v: Boolean) = monitor.setSimulatedOffline(v)
 
@@ -83,8 +84,8 @@ class SyncViewModel @Inject constructor(
         _state.update { it.copy(busySeq = seq) }
         viewModelScope.launch {
             runCatching { if (keepMine) sync.keepMine(seq) else sync.useServer(seq) }
-                .onSuccess { messenger.success(if (keepMine) "Your change was re-applied" else "Server version kept") }
-                .onFailure { messenger.error("Couldn't resolve conflict", it.message) }
+                .onSuccess { messenger.success(if (keepMine) tr("Your change was re-applied") else tr("Server version kept")) }
+                .onFailure { messenger.error(tr("Couldn't resolve conflict"), it.message) }
             _state.update { it.copy(busySeq = null) }
         }
     }
@@ -107,7 +108,7 @@ class SyncViewModel @Inject constructor(
     fun review(id: String) {
         viewModelScope.launch {
             val d = ai.getDraft(id) ?: return@launch
-            if (session.openDraft(d)) _events.send(SyncEvent.OpenReview) else messenger.warning("That capture isn't ready for review yet")
+            if (session.openDraft(d)) _events.send(SyncEvent.OpenReview) else messenger.warning(tr("That capture isn't ready for review yet"))
         }
     }
 }

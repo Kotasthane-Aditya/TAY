@@ -36,13 +36,14 @@ import com.composables.icons.lucide.Mic
 import com.composables.icons.lucide.Paperclip
 import com.composables.icons.lucide.Repeat2
 import com.composables.icons.lucide.ShieldAlert
+import co.tay.app.core.i18n.tr
 
 // Task-related display pieces shared by Tasks, Dashboards, Follow-ups and the Admin portal (web `TaskBits.tsx`).
 
 @Composable
 fun PriorityBadge(priority: Priority, modifier: Modifier = Modifier) {
     val tone = when (priority) { Priority.High -> Tone.Danger; Priority.Medium -> Tone.Warning; Priority.Low -> Tone.Neutral }
-    TayBadge(priority.label, modifier.semantics { contentDescription = "Priority: ${priority.label}" }, tone)
+    TayBadge(priority.label, modifier.semantics { contentDescription = tr("Priority: {label}", "label" to priority.label) }, tone)
 }
 
 @Composable
@@ -59,7 +60,7 @@ fun CategoryChip(category: Category?, modifier: Modifier = Modifier) {
 @Composable
 fun DueLabel(dueAt: String?, status: TaskStatus, modifier: Modifier = Modifier) {
     val c = TayTheme.colors
-    if (dueAt == null) { Text("No deadline", modifier, style = MaterialTheme.typography.bodySmall, color = c.subtle); return }
+    if (dueAt == null) { Text(tr("No deadline"), modifier, style = MaterialTheme.typography.bodySmall, color = c.subtle); return }
     val color = when (Format.dueTone(dueAt, status)) { Format.DueTone.Danger -> c.danger; Format.DueTone.Warning -> c.warning; Format.DueTone.Muted -> c.muted }
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Icon(Lucide.CalendarClock, null, Modifier.size(14.dp), tint = color)
@@ -71,15 +72,15 @@ fun DueLabel(dueAt: String?, status: TaskStatus, modifier: Modifier = Modifier) 
 fun TaskFlags(task: Task, modifier: Modifier = Modifier) {
     val c = TayTheme.colors
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (task.pendingSync) Icon(Lucide.CloudOff, "Waiting to sync", Modifier.size(14.dp), tint = c.warning)
-        if (task.source == TaskSource.Voice) Icon(Lucide.Mic, "Captured by voice", Modifier.size(14.dp), tint = c.subtle)
-        if (task.followUp != null && task.followUp.status.name != "Done") Icon(Lucide.AlarmClock, "Has follow-up", Modifier.size(14.dp), tint = c.subtle)
+        if (task.pendingSync) Icon(Lucide.CloudOff, tr("Waiting to sync"), Modifier.size(14.dp), tint = c.warning)
+        if (task.source == TaskSource.Voice) Icon(Lucide.Mic, tr("Captured by voice"), Modifier.size(14.dp), tint = c.subtle)
+        if (task.followUp != null && task.followUp.status.name != "Done") Icon(Lucide.AlarmClock, tr("Has follow-up"), Modifier.size(14.dp), tint = c.subtle)
         if (task.carryForwardCount > 0) {
             Icon(Lucide.Repeat2, null, Modifier.size(14.dp), tint = c.subtle)
-            Text("${task.carryForwardCount}", style = MaterialTheme.typography.bodySmall, color = c.subtle, modifier = Modifier.semantics { contentDescription = "Carried forward ${task.carryForwardCount} times" })
+            Text("${task.carryForwardCount}", style = MaterialTheme.typography.bodySmall, color = c.subtle, modifier = Modifier.semantics { contentDescription = tr("Carried forward {carryForwardCount} times", "carryForwardCount" to task.carryForwardCount) })
         }
-        if (task.attachments.isNotEmpty()) Icon(Lucide.Paperclip, "Has attachments", Modifier.size(14.dp), tint = c.subtle)
-        if (task.escalated == true && task.status != TaskStatus.Completed) Icon(Lucide.ShieldAlert, "Escalated", Modifier.size(14.dp), tint = c.danger)
+        if (task.attachments.isNotEmpty()) Icon(Lucide.Paperclip, tr("Has attachments"), Modifier.size(14.dp), tint = c.subtle)
+        if (task.escalated == true && task.status != TaskStatus.Completed) Icon(Lucide.ShieldAlert, tr("Escalated"), Modifier.size(14.dp), tint = c.danger)
     }
 }
 

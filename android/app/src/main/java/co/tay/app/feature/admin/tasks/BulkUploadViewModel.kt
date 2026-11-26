@@ -30,6 +30,7 @@ import java.io.InputStream
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import javax.inject.Inject
+import co.tay.app.core.i18n.tr
 
 /** Opens picked documents. A seam so the view model can be tested without a ContentResolver. */
 interface DocumentSource {
@@ -122,7 +123,7 @@ class BulkUploadViewModel @Inject constructor(
                         showMapping = BulkImport.needsMapping(sheet.headers, mapping), templateDone = true)
                 }
             }.onFailure { e ->
-                _state.update { it.copy(parsing = false, fileError = (e as? BulkFileException)?.message ?: "Could not read this file.") }
+                _state.update { it.copy(parsing = false, fileError = (e as? BulkFileException)?.message ?: tr("Could not read this file.")) }
             }
         }
     }
@@ -141,7 +142,7 @@ class BulkUploadViewModel @Inject constructor(
 
     fun validate() {
         val s = _state.value
-        if (!s.titleMapped) { messenger.warning("Map the Title column first"); return }
+        if (!s.titleMapped) { messenger.warning(tr("Map the Title column first")); return }
         if (s.validating || s.drafts.isEmpty()) return
         viewModelScope.launch {
             _state.update { it.copy(validating = true) }
@@ -150,10 +151,10 @@ class BulkUploadViewModel @Inject constructor(
                     val res = r.value
                     val ok = res.results.count { it.ok }
                     _state.update { it.copy(validating = false, validation = res.results.associateBy { x -> x.rowNumber }, errorsOnly = res.failed > 0) }
-                    val text = "$ok valid, ${res.failed} with errors"
+                    val text = tr("{ok} valid, {failed} with errors", "ok" to ok, "failed" to res.failed)
                     if (res.failed > 0) messenger.warning(text) else messenger.success(text)
                 }
-                is AppResult.Failure -> { _state.update { it.copy(validating = false) }; messenger.error("Validation failed", r.error.message) }
+                is AppResult.Failure -> { _state.update { it.copy(validating = false) }; messenger.error(tr("Validation failed"), r.error.message) }
             }
         }
     }
@@ -170,9 +171,9 @@ class BulkUploadViewModel @Inject constructor(
                 is AppResult.Success -> {
                     _state.update { it.copy(importing = false, imported = r.value) }
                     lookup.load(force = true)
-                    messenger.success("Imported ${plural(r.value.created, "task")}", if (r.value.failed > 0) "${r.value.failed} row(s) failed during import" else null)
+                    messenger.success(tr("{count, plural, one {Imported # task} other {Imported # tasks}}", "count" to r.value.created), if (r.value.failed > 0) tr("{failed} row(s) failed during import", "failed" to r.value.failed) else null)
                 }
-                is AppResult.Failure -> { _state.update { it.copy(importing = false) }; messenger.error("Import failed", r.error.message) }
+                is AppResult.Failure -> { _state.update { it.copy(importing = false) }; messenger.error(tr("Import failed"), r.error.message) }
             }
         }
     }
@@ -198,7 +199,7 @@ class BulkUploadViewModel @Inject constructor(
             }.onSuccess { f ->
                 _state.update { it.copy(templateDone = true) }
                 _effects.send(BulkUploadEffect.Exported(f))
-            }.onFailure { messenger.error("Could not create template", it.message) }
+            }.onFailure { messenger.error(tr("Could not create template"), it.message) }
             _state.update { it.copy(preparing = false) }
         }
     }
@@ -213,10 +214,10 @@ class BulkUploadViewModel @Inject constructor(
                 val name = "bulk-upload-errors-${LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE)}.xlsx"
                 val rows = BulkImport.errorReportRows(s.drafts, failures)
                 val file = files.saveToCache(name) { out ->
-                    XlsxWriter.write(out, listOf(co.tay.app.core.export.XlsxSheet("Errors", rows, columnWidths = listOf(12.0, 40.0, 80.0))))
+                    XlsxWriter.write(out, listOf(co.tay.app.core.export.XlsxSheet(tr("Errors"), rows, columnWidths = listOf(12.0, 40.0, 80.0))))
                 }
                 ExportedFile(file, name, ExportedFile.MIME_XLSX)
-            }.onSuccess { _effects.send(BulkUploadEffect.Exported(it)) }.onFailure { messenger.error("Could not create the error report", it.message) }
+            }.onSuccess { _effects.send(BulkUploadEffect.Exported(it)) }.onFailure { messenger.error(tr("Could not create the error report"), it.message) }
             _state.update { it.copy(preparing = false) }
         }
     }
@@ -227,7 +228,7 @@ class BulkUploadViewModel @Inject constructor(
     fun saveTo(f: ExportedFile, uri: Uri) {
         viewModelScope.launch {
             when (val r = files.copyTo(f.file, uri)) {
-                is AppResult.Success -> messenger.success("Saved to your device")
+                is AppResult.Success -> messenger.success(tr("Saved to your device"))
                 is AppResult.Failure -> messenger.error(r.error)
             }
         }

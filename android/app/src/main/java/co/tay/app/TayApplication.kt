@@ -17,6 +17,8 @@ class TayApplication : Application(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
+        // Loads the saved interface language synchronously so the first frame is already in the right language.
+        co.tay.app.core.i18n.I18n.init(this)
         syncCoordinator.start()
     }
 }

@@ -97,10 +97,15 @@ import com.composables.icons.lucide.Sun
 import com.composables.icons.lucide.Trash2
 import com.composables.icons.lucide.WifiOff
 import com.composables.icons.lucide.FlaskConical
+import co.tay.app.core.i18n.tr
 
-enum class SettingsTab(val label: String) {
-    Profile("Profile"), Preferences("Preferences"), Notifications("Notifications"), Categories("Categories"), Integrations("Integrations"),
-    Account("Account"), About("About"), Developer("Developer tools"),
+enum class SettingsTab {
+    Profile, Preferences, Notifications, Categories, Integrations, Account, About, Developer;
+
+    val label: String get() = when (this) {
+        Profile -> tr("Profile"); Preferences -> tr("Preferences"); Notifications -> tr("Notifications"); Categories -> tr("Categories")
+        Integrations -> tr("Integrations"); Account -> tr("Account"); About -> tr("About"); Developer -> tr("Developer tools")
+    }
 }
 
 /** The developer tab is for non-production builds only (the web shows it only against the mock API). */
@@ -114,12 +119,12 @@ fun SettingsScreen(onOpenHelp: (String) -> Unit, onManageOrgCategories: () -> Un
     val tab = tabs.firstOrNull { it.name == tabName } ?: SettingsTab.Profile
     LaunchedEffect(tab) { if (tab == SettingsTab.Categories) vm.loadCategories() }
 
-    ScreenScaffold("Settings") { padding ->
+    ScreenScaffold(tr("Settings")) { padding ->
         ContentWidth(maxWidth = AppDimensions.FormMaxWidth + 160.dp) {
             Column(Modifier.fillMaxWidth().padding(padding).padding(horizontal = AppDimensions.gutter), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 ChoiceChips(
                     options = tabs.map { Option(it, it.label) }, selected = setOf(tab), onToggle = { tabName = it.name }, scrollable = true,
-                    modifier = Modifier.semantics { contentDescription = "Settings sections" },
+                    modifier = Modifier.semantics { contentDescription = tr("Settings sections") },
                 )
                 Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     val user = state.user
@@ -141,7 +146,7 @@ fun SettingsScreen(onOpenHelp: (String) -> Unit, onManageOrgCategories: () -> Un
 }
 
 @Composable
-private fun SettingsCard(title: String, subtitle: String? = null, footer: (@Composable () -> Unit)? = null, content: @Composable () -> Unit) {
+internal fun SettingsCard(title: String, subtitle: String? = null, footer: (@Composable () -> Unit)? = null, content: @Composable () -> Unit) {
     TayCard(contentPadding = 0.dp) {
         Column {
             CardHeader(title, Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp), subtitle = subtitle)
@@ -151,7 +156,7 @@ private fun SettingsCard(title: String, subtitle: String? = null, footer: (@Comp
     }
 }
 
-private fun roleLabel(r: SystemRole) = when (r) { SystemRole.Admin -> "Administrator"; SystemRole.Manager -> "Manager"; SystemRole.Employee -> "Employee"; SystemRole.Individual -> "Individual" }
+private fun roleLabel(r: SystemRole) = when (r) { SystemRole.Admin -> tr("Administrator"); SystemRole.Manager -> tr("Manager"); SystemRole.Employee -> tr("Employee"); SystemRole.Individual -> tr("Individual") }
 
 // ---------------------------------------------------------------- profile
 
@@ -161,10 +166,10 @@ private fun ProfileTab(state: SettingsUiState, vm: SettingsViewModel) {
     val user = state.user ?: return
     val c = TayTheme.colors
     SettingsCard(
-        "Profile", "How you appear to teammates and in assignments.",
+        tr("Profile"), tr("How you appear to teammates and in assignments."),
         footer = {
             state.profileError?.let { InfoBanner(it, tone = Tone.Danger) }
-            TayButton("Save changes", vm::saveProfile, Modifier.fillMaxWidth(), loading = state.savingProfile, enabled = state.profileDirty, leadingIcon = Lucide.Save)
+            TayButton(tr("Save changes"), vm::saveProfile, Modifier.fillMaxWidth(), loading = state.savingProfile, enabled = state.profileDirty, leadingIcon = Lucide.Save)
         },
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -173,26 +178,27 @@ private fun ProfileTab(state: SettingsUiState, vm: SettingsViewModel) {
                 Text(user.name, style = MaterialTheme.typography.titleSmall, color = c.fg, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     TayBadge(roleLabel(user.role), tone = Tone.Brand)
-                    TayBadge(if (user.isBusiness) "Business account" else "Individual account")
+                    TayBadge(if (user.isBusiness) tr("Business account") else tr("Individual account"))
                     state.org?.let { TayBadge(it.name, tone = Tone.Info) }
                     user.designationName?.let { TayBadge(it) }
                 }
             }
         }
-        TayTextField(state.profile.name, { v -> vm.editProfile { it.copy(name = v) } }, label = "Full name", required = true, error = state.profileErrors["name"], maxLength = 160)
+        TayTextField(state.profile.name, { v -> vm.editProfile { it.copy(name = v) } }, label = tr("Full name"), required = true, error = state.profileErrors["name"], maxLength = 160)
         TayTextField(
-            state.profile.phone, { v -> vm.editProfile { it.copy(phone = v) } }, label = "Phone", keyboardType = KeyboardType.Phone,
-            error = state.profileErrors["phone"], hint = "Used for SMS notifications.", maxLength = 40,
+            state.profile.phone, { v -> vm.editProfile { it.copy(phone = v) } }, label = tr("Phone"), keyboardType = KeyboardType.Phone,
+            error = state.profileErrors["phone"], hint = tr("Used for SMS notifications."), maxLength = 40,
         )
-        TayTextField(user.email, {}, label = "Email", enabled = false, hint = "Contact support to change your sign-in email.")
-        TayTextField(state.org?.name ?: "-", {}, label = "Organisation", enabled = false, hint = if (state.org != null) "Managed by your administrator." else "Individual accounts have no organisation.")
-        if (user.isBusiness) TayTextField(user.designationName ?: "Not assigned", {}, label = "Post", enabled = false, hint = "Your position in the organisation hierarchy. Ask your administrator to change it.")
+        TayTextField(user.email, {}, label = tr("Email"), enabled = false, hint = tr("Contact support to change your sign-in email."))
+        TayTextField(state.org?.name ?: "-", {}, label = tr("Organisation"), enabled = false, hint = if (state.org != null) tr("Managed by your administrator.") else tr("Individual accounts have no organisation."))
+        if (user.isBusiness) TayTextField(user.designationName ?: tr("Not assigned"), {}, label = tr("Post"), enabled = false, hint = tr("Your position in the organisation hierarchy. Ask your administrator to change it."))
         DateField(
-            state.profile.dateOfBirth, { d -> vm.editProfile { it.copy(dateOfBirth = d) } }, label = "Date of birth", maxDate = java.time.LocalDate.now(),
-            error = state.profileErrors["dateOfBirth"], hint = if (user.isBusiness) "Optional. Only the day and month are shown to colleagues." else "Optional.",
+            state.profile.dateOfBirth, { d -> vm.editProfile { it.copy(dateOfBirth = d) } }, label = tr("Date of birth"), maxDate = java.time.LocalDate.now(),
+            error = state.profileErrors["dateOfBirth"], hint = if (user.isBusiness) tr("Optional. Only the day and month are shown to colleagues.") else tr("Optional."),
         )
         Text(
-            "Member since ${Format.date(user.createdAt)}" + (user.joinedOn?.let { j -> state.org?.let { " · Joined ${it.name} on ${Format.date(j)}" } }.orEmpty()),
+            user.joinedOn?.let { j -> state.org?.let { tr("Member since {date} · Joined {name} on {joined}", "date" to Format.date(user.createdAt), "name" to it.name, "joined" to Format.date(j)) } }
+                ?: tr("Member since {date}", "date" to Format.date(user.createdAt)),
             style = MaterialTheme.typography.bodySmall, color = c.subtle,
         )
     }
@@ -205,30 +211,31 @@ private fun PreferencesTab(state: SettingsUiState, vm: SettingsViewModel) {
     val c = TayTheme.colors
     val user = state.user ?: return
     val zones = remember(user.timezone) { TimeZones.options(user.timezone) }
+    LanguagePreferenceCard()
     SettingsCard(
-        "Language & region", "Your preferred language for the account. Relative dates like “tomorrow” resolve in your time zone.",
+        tr("Language & region"), tr("Your preferred language for the account. Relative dates like “tomorrow” resolve in your time zone."),
         footer = {
             state.prefsError?.let { InfoBanner(it, tone = Tone.Danger) }
-            TayButton("Save preferences", vm::savePreferences, Modifier.fillMaxWidth(), loading = state.savingPrefs, enabled = state.prefsDirty, leadingIcon = Lucide.Save)
+            TayButton(tr("Save preferences"), vm::savePreferences, Modifier.fillMaxWidth(), loading = state.savingPrefs, enabled = state.prefsDirty, leadingIcon = Lucide.Save)
         },
     ) {
-        TayDropdown(VoiceLanguages.concrete.map { Option(it.code, it.label) }, state.language.takeIf { l -> VoiceLanguages.concrete.any { it.code == l } }, vm::setLanguage, label = "Preferred language", placeholder = state.language)
+        TayDropdown(VoiceLanguages.concrete.map { Option(it.code, it.label) }, state.language.takeIf { l -> VoiceLanguages.concrete.any { it.code == l } }, vm::setLanguage, label = tr("Preferred language"), placeholder = state.language)
         TayPickerField(
             options = (zones + state.timezone).distinct().map { Option(it, it.replace('_', ' ')) }, selected = setOf(state.timezone),
-            onChange = { s -> s.firstOrNull()?.let(vm::setTimezone) }, label = "Time zone", multi = false, sheetTitle = "Time zone",
+            onChange = { s -> s.firstOrNull()?.let(vm::setTimezone) }, label = tr("Time zone"), multi = false, sheetTitle = tr("Time zone"),
         )
     }
     VoiceInputCard(state, vm)
-    SettingsCard("Appearance", "Applies immediately on this device.") {
-        Text("Theme", style = MaterialTheme.typography.labelLarge, color = c.fg)
+    SettingsCard(tr("Appearance"), tr("Applies immediately on this device.")) {
+        Text(tr("Theme"), style = MaterialTheme.typography.labelLarge, color = c.fg)
         ThemeChoice(state.prefs.theme, vm::setTheme)
-        Text("“System” follows your device's light or dark setting.", style = MaterialTheme.typography.bodySmall, color = c.subtle)
+        Text(tr("“System” follows your device's light or dark setting."), style = MaterialTheme.typography.bodySmall, color = c.subtle)
         val org = state.org
         if (user.isBusiness && org != null) {
             TayDivider()
             TaySwitchRow(
-                state.prefs.useOrgBranding, vm::setUseOrgBranding, "Use organisation branding",
-                description = "Applies ${org.name}'s colour across the app. Turn off to keep the tay colours.",
+                state.prefs.useOrgBranding, vm::setUseOrgBranding, tr("Use organisation branding"),
+                description = tr("Applies {name}'s colour across the app. Turn off to keep the tay colours.", "name" to org.name),
             )
             BrandingPreview(org.branding.appName.ifBlank { org.name }, org.branding.primaryColor, state.prefs.useOrgBranding)
         }
@@ -269,7 +276,7 @@ private fun VoiceInputCard(state: SettingsUiState, vm: SettingsViewModel) {
         }
         v.error?.let { InfoBanner(it, tone = Tone.Danger) }
         v.config?.takeIf { it.enabled }?.let { cfg ->
-            if (cfg.consent.granted) cfg.consent.grantedAt?.let { Text(Format.date(it).let { d -> if (d == "Today" || d == "Yesterday") "Allowed ${d.lowercase()}" else "Allowed on $d" }, style = MaterialTheme.typography.bodySmall, color = c.subtle) }
+            if (cfg.consent.granted) cfg.consent.grantedAt?.let { Text(Format.date(it).let { d -> if (d == tr("Today") || d == tr("Yesterday")) "Allowed ${d.lowercase()}" else "Allowed on $d" }, style = MaterialTheme.typography.bodySmall, color = c.subtle) }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (VoiceSettingsLogic.canAllow(v)) TayButton("Allow", { vm.setSpeechConsent(true) }, loading = v.busy, leadingIcon = Lucide.Check)
                 if (VoiceSettingsLogic.canWithdraw(v)) TayButton("Withdraw", { vm.setSpeechConsent(false) }, variant = ButtonVariant.Outline, loading = v.busy)
@@ -283,7 +290,7 @@ private fun VoiceInputCard(state: SettingsUiState, vm: SettingsViewModel) {
 @Composable
 private fun ThemeChoice(value: ThemePref, onChange: (ThemePref) -> Unit) {
     val c = TayTheme.colors
-    Row(Modifier.fillMaxWidth().semantics { contentDescription = "Theme" }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth().semantics { contentDescription = tr("Theme") }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(ThemePref.Light to Lucide.Sun, ThemePref.Dark to Lucide.Moon, ThemePref.System to Lucide.Monitor).forEach { (t, icon) ->
             val on = t == value
             Column(
@@ -292,7 +299,7 @@ private fun ThemeChoice(value: ThemePref, onChange: (ThemePref) -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
             ) {
                 Icon(icon, null, Modifier.size(20.dp), tint = if (on) c.brandStrong else c.muted)
-                Text(t.name, style = MaterialTheme.typography.labelMedium, color = if (on) c.brandStrong else c.muted)
+                Text(when (t) { ThemePref.Light -> tr("Light"); ThemePref.Dark -> tr("Dark"); ThemePref.System -> tr("System") }, style = MaterialTheme.typography.labelMedium, color = if (on) c.brandStrong else c.muted)
             }
         }
     }
@@ -307,12 +314,12 @@ private fun BrandingPreview(name: String, hex: String, applied: Boolean) {
             Box(Modifier.size(28.dp).clip(CircleShape).background(brand))
             Column(Modifier.weight(1f)) {
                 Text(name, style = MaterialTheme.typography.labelLarge, color = c.fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("Brand colour ${hex.uppercase()}", style = MaterialTheme.typography.bodySmall, color = c.subtle)
+                Text(tr("Brand colour {uppercase}", "uppercase" to hex.uppercase()), style = MaterialTheme.typography.bodySmall, color = c.subtle)
             }
-            TayBadge(if (applied) "In use" else "Not in use", tone = if (applied) Tone.Success else Tone.Neutral)
+            TayBadge(if (applied) tr("In use") else tr("Not in use"), tone = if (applied) Tone.Success else Tone.Neutral)
         }
         Box(Modifier.clip(AppShapes.control).background(brand).padding(horizontal = 16.dp, vertical = 8.dp)) {
-            Text("Preview button", style = MaterialTheme.typography.labelLarge, color = co.tay.app.core.designsystem.contrastOn(brand))
+            Text(tr("Preview button"), style = MaterialTheme.typography.labelLarge, color = co.tay.app.core.designsystem.contrastOn(brand))
         }
     }
 }
@@ -322,12 +329,12 @@ private fun BrandingPreview(name: String, hex: String, applied: Boolean) {
 @Composable
 private fun NotificationsTab(state: SettingsUiState, vm: SettingsViewModel) {
     val user = state.user ?: return
-    SettingsCard("Notifications", "Choose how we reach you. Your organisation may also set rules for escalations.") {
+    SettingsCard(tr("Notifications"), tr("Choose how we reach you. Your organisation may also set rules for escalations.")) {
         NotificationKey.entries.forEachIndexed { i, k ->
             if (i > 0) TayDivider()
             TaySwitchRow(
                 k.get(state.notif), { v -> vm.toggleNotification(k, v) }, k.label,
-                description = if (k == NotificationKey.Sms && user.phone.isNullOrBlank()) "${k.description} Add one under Profile." else k.description,
+                description = if (k == NotificationKey.Sms && user.phone.isNullOrBlank()) tr("Urgent reminders by text message. Requires a phone number on your profile. Add one under Profile.") else k.description,
                 enabled = state.notifSaving == null,
             )
         }
@@ -349,27 +356,27 @@ private fun CategoriesTab(state: SettingsUiState, vm: SettingsViewModel, onManag
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Icon(Lucide.FolderTree, null, Modifier.size(20.dp), tint = c.info)
                     Text(
-                        "Categories for your organisation are shared by everyone and managed by administrators. " +
-                            if (user.can(Perm.CATEGORY_MANAGE)) "Manage prefixes, numbering and colours in the admin portal." else "Ask an administrator if you need a new category.",
+                        if (user.can(Perm.CATEGORY_MANAGE)) tr("Categories for your organisation are shared by everyone and managed by administrators. Manage prefixes, numbering and colours in the admin portal.")
+                        else tr("Categories for your organisation are shared by everyone and managed by administrators. Ask an administrator if you need a new category."),
                         style = MaterialTheme.typography.bodyMedium, color = c.muted,
                     )
                 }
-                if (user.can(Perm.CATEGORY_MANAGE)) TayButton("Manage categories", onManageOrg, variant = ButtonVariant.Secondary)
+                if (user.can(Perm.CATEGORY_MANAGE)) TayButton(tr("Manage categories"), onManageOrg, variant = ButtonVariant.Secondary)
             }
         }
     }
     TayCard(contentPadding = 0.dp) {
         Column {
             CardHeader(
-                if (business) "Organisation categories" else "My categories",
+                if (business) tr("Organisation categories") else tr("My categories"),
                 Modifier.padding(16.dp),
-                subtitle = if (business) "Read-only" else "Each category numbers its tasks with its own prefix, e.g. WORK-0007.",
-                action = if (canManage) ({ TayButton("New category", vm::newCategory, size = ButtonSize.Sm, leadingIcon = Lucide.Plus) }) else null,
+                subtitle = if (business) tr("Read-only") else tr("Each category numbers its tasks with its own prefix, e.g. WORK-0007."),
+                action = if (canManage) ({ TayButton(tr("New category"), vm::newCategory, size = ButtonSize.Sm, leadingIcon = Lucide.Plus) }) else null,
             )
             when {
                 cs.loading -> InlineLoader()
                 cs.error != null -> ErrorState(cs.error, onRetry = vm::loadCategories)
-                cs.items.isEmpty() -> EmptyState("No categories yet", icon = Lucide.FolderTree, body = "Categories group related tasks and give them readable numbers.")
+                cs.items.isEmpty() -> EmptyState(tr("No categories yet"), icon = Lucide.FolderTree, body = tr("Categories group related tasks and give them readable numbers."))
                 else -> cs.items.forEachIndexed { i, cat ->
                     if (i > 0) TayDivider()
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -378,14 +385,14 @@ private fun CategoriesTab(state: SettingsUiState, vm: SettingsViewModel, onManag
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(cat.name, style = MaterialTheme.typography.labelLarge, color = if (cat.active) c.fg else c.subtle, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                                 TayBadge(cat.prefix)
-                                if (!cat.active) TayBadge("Inactive", tone = Tone.Warning)
+                                if (!cat.active) TayBadge(tr("Inactive"), tone = Tone.Warning)
                             }
-                            Text("${CategoryRules.typeLabel(cat.type)} · Next number ${CategoryRules.numberPreview(cat.prefix, cat.nextSequence)}", style = MaterialTheme.typography.bodySmall, color = c.subtle)
+                            Text(tr("{typeLabel} · Next number {numberPreview}", "typeLabel" to CategoryRules.typeLabel(cat.type), "numberPreview" to CategoryRules.numberPreview(cat.prefix, cat.nextSequence)), style = MaterialTheme.typography.bodySmall, color = c.subtle)
                         }
                         if (canManage) Row {
-                            TayButton(if (cat.active) "Deactivate" else "Activate", { vm.toggleCategory(cat) }, variant = ButtonVariant.Ghost, size = ButtonSize.Sm)
-                            TayIconButton(Lucide.Pencil, "Edit ${cat.name}", { vm.editCategory(cat) })
-                            TayIconButton(Lucide.Trash2, "Delete ${cat.name}", { vm.askDeleteCategory(cat) }, tint = c.danger)
+                            TayButton(if (cat.active) tr("Deactivate") else tr("Activate"), { vm.toggleCategory(cat) }, variant = ButtonVariant.Ghost, size = ButtonSize.Sm)
+                            TayIconButton(Lucide.Pencil, tr("Edit {name}", "name" to cat.name), { vm.editCategory(cat) })
+                            TayIconButton(Lucide.Trash2, tr("Delete {name}", "name" to cat.name), { vm.askDeleteCategory(cat) }, tint = c.danger)
                         }
                     }
                 }
@@ -395,8 +402,8 @@ private fun CategoriesTab(state: SettingsUiState, vm: SettingsViewModel, onManag
     cs.form?.let { f -> CategoryDialog(f, vm) }
     cs.deleting?.let { cat ->
         ConfirmDialog(
-            title = "Delete category?", confirmLabel = "Delete", destructive = true, loading = cs.deleteBusy,
-            message = "${cat.name} will be removed. Categories that already have tasks can't be deleted. Deactivate them instead to keep task numbers intact." +
+            title = tr("Delete category?"), confirmLabel = tr("Delete"), destructive = true, loading = cs.deleteBusy,
+            message = tr("{name} will be removed. Categories that already have tasks can't be deleted. Deactivate them instead to keep task numbers intact.", "name" to cat.name) +
                 (cs.deleteError?.let { "\n\n$it" }.orEmpty()),
             onConfirm = vm::confirmDeleteCategory, onDismiss = vm::cancelDeleteCategory,
         )
@@ -408,30 +415,30 @@ private fun CategoriesTab(state: SettingsUiState, vm: SettingsViewModel, onManag
 private fun CategoryDialog(f: CategoryForm, vm: SettingsViewModel) {
     val c = TayTheme.colors
     TayDialog(
-        title = if (f.editing != null) "Edit category" else "New category", onDismiss = vm::closeCategoryForm,
-        confirmLabel = if (f.editing != null) "Save" else "Create", onConfirm = vm::saveCategory, loading = f.busy,
+        title = if (f.editing != null) tr("Edit category") else tr("New category"), onDismiss = vm::closeCategoryForm,
+        confirmLabel = if (f.editing != null) tr("Save") else tr("Create"), onConfirm = vm::saveCategory, loading = f.busy,
         modifier = Modifier.padding(16.dp),
     ) {
         f.error?.let { InfoBanner(it, tone = Tone.Danger) }
-        TayTextField(f.name, { v -> vm.editCategoryForm { it.copy(name = v) } }, label = "Name", required = true, error = f.errors["name"])
-        TayDropdown(CategoryType.entries.map { Option(it, CategoryRules.typeLabel(it)) }, f.type, { v -> vm.editCategoryForm { it.copy(type = v) } }, label = "Type")
+        TayTextField(f.name, { v -> vm.editCategoryForm { it.copy(name = v) } }, label = tr("Name"), required = true, error = f.errors["name"])
+        TayDropdown(CategoryType.entries.map { Option(it, CategoryRules.typeLabel(it)) }, f.type, { v -> vm.editCategoryForm { it.copy(type = v) } }, label = tr("Type"))
         TayTextField(
-            f.prefix, { v -> vm.editCategoryForm { it.copy(prefix = v.filter(Char::isLetter).uppercase().take(5)) } }, label = "Number prefix", required = true,
-            error = f.errors["prefix"], hint = "2-5 letters",
+            f.prefix, { v -> vm.editCategoryForm { it.copy(prefix = v.filter(Char::isLetter).uppercase().take(5)) } }, label = tr("Number prefix"), required = true,
+            error = f.errors["prefix"], hint = tr("2-5 letters"),
         )
-        Text("Colour", style = MaterialTheme.typography.labelLarge, color = c.fg)
+        Text(tr("Colour"), style = MaterialTheme.typography.labelLarge, color = c.fg)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             CategoryColors.forEach { hex ->
                 val on = hex.equals(f.color, ignoreCase = true)
                 Box(
                     Modifier.size(44.dp).clip(CircleShape).background(parseHexColor(hex)).selectable(on, role = Role.RadioButton) { vm.editCategoryForm { it.copy(color = hex) } }
-                        .semantics { contentDescription = "Colour $hex" },
+                        .semantics { contentDescription = tr("Colour {hex}", "hex" to hex) },
                     contentAlignment = Alignment.Center,
                 ) { if (on) Icon(Lucide.Check, null, Modifier.size(20.dp), tint = androidx.compose.ui.graphics.Color.White) }
             }
         }
         Row(Modifier.fillMaxWidth().clip(AppShapes.control).background(c.surface2).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Next task number:", style = MaterialTheme.typography.bodyMedium, color = c.muted)
+            Text(tr("Next task number:"), style = MaterialTheme.typography.bodyMedium, color = c.muted)
             Text(f.numberPreview, style = MaterialTheme.typography.labelLarge, color = c.fg)
         }
     }
@@ -441,9 +448,9 @@ private fun CategoryDialog(f: CategoryForm, vm: SettingsViewModel) {
 
 private data class Provider(val name: String, val vendor: String, val ticket: String, val accent: Long, val scopes: List<String>)
 
-private val providers = listOf(
-    Provider("Google Calendar", "Google", "TM-052", 0xFF1A73E8, listOf("Create events for tasks with deadlines", "Update events when a deadline moves", "Show follow-ups as reminders", "Remove events when a task is deleted")),
-    Provider("Outlook Calendar", "Microsoft", "TM-053", 0xFF0F6CBD, listOf("Create events for tasks with deadlines", "Update events when a deadline moves", "Show follow-ups as reminders", "Works with Microsoft 365 and Outlook.com")),
+private val providers get() = listOf(
+    Provider(tr("Google Calendar"), "Google", "TM-052", 0xFF1A73E8, listOf(tr("Create events for tasks with deadlines"), tr("Update events when a deadline moves"), tr("Show follow-ups as reminders"), tr("Remove events when a task is deleted"))),
+    Provider(tr("Outlook Calendar"), "Microsoft", "TM-053", 0xFF0F6CBD, listOf(tr("Create events for tasks with deadlines"), tr("Update events when a deadline moves"), tr("Show follow-ups as reminders"), tr("Works with Microsoft 365 and Outlook.com"))),
 )
 
 @Composable
@@ -451,7 +458,7 @@ private fun IntegrationsTab() {
     val c = TayTheme.colors
     var connecting by remember { mutableStateOf<Provider?>(null) }
     Text(
-        "Sync task deadlines and follow-ups to your calendar. We only access the calendar you choose, and you can disconnect at any time.",
+        tr("Sync task deadlines and follow-ups to your calendar. We only access the calendar you choose, and you can disconnect at any time."),
         style = MaterialTheme.typography.bodyMedium, color = c.muted,
     )
     providers.forEach { p ->
@@ -463,9 +470,9 @@ private fun IntegrationsTab() {
                     }
                     Column(Modifier.weight(1f)) {
                         Text(p.name, style = MaterialTheme.typography.titleSmall, color = c.fg)
-                        Text("by ${p.vendor}", style = MaterialTheme.typography.bodySmall, color = c.subtle)
+                        Text(tr("by {vendor}", "vendor" to p.vendor), style = MaterialTheme.typography.bodySmall, color = c.subtle)
                     }
-                    TayBadge("Not connected")
+                    TayBadge(tr("Not connected"))
                 }
                 p.scopes.forEach { s ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -473,22 +480,22 @@ private fun IntegrationsTab() {
                         Text(s, style = MaterialTheme.typography.bodyMedium, color = c.muted)
                     }
                 }
-                TayButton("Connect ${p.name}", { connecting = p }, Modifier.fillMaxWidth(), variant = ButtonVariant.Secondary, leadingIcon = Lucide.Link)
+                TayButton(tr("Connect {name}", "name" to p.name), { connecting = p }, Modifier.fillMaxWidth(), variant = ButtonVariant.Secondary, leadingIcon = Lucide.Link)
             }
         }
     }
     connecting?.let { p ->
-        TayDialog("Connect ${p.name}", onDismiss = { connecting = null }, confirmLabel = "Got it", onConfirm = { connecting = null }, dismissLabel = "Close") {
+        TayDialog(tr("Connect {name}", "name" to p.name), onDismiss = { connecting = null }, confirmLabel = tr("Got it"), onConfirm = { connecting = null }, dismissLabel = tr("Close")) {
             Text(
-                "Connecting opens ${p.vendor}'s secure sign-in page. After you approve access, you're redirected back and we start syncing tasks with deadlines to your calendar.",
+                tr("Connecting opens {vendor}'s secure sign-in page. After you approve access, you're redirected back and we start syncing tasks with deadlines to your calendar.", "vendor" to p.vendor),
                 style = MaterialTheme.typography.bodyMedium, color = c.muted,
             )
-            InfoBanner("Not available yet. The calendar connection (${p.ticket}) isn't configured on the server, so there is nothing to sign in to yet.", tone = Tone.Warning)
-            Text("What will be requested", style = MaterialTheme.typography.labelLarge, color = c.fg)
-            Text("• Read your calendar list so you can pick one\n• Create, update and delete events that tay.co.in creates", style = MaterialTheme.typography.bodyMedium, color = c.muted)
+            InfoBanner(tr("Not available yet. The calendar connection ({ticket}) isn't configured on the server, so there is nothing to sign in to yet.", "ticket" to p.ticket), tone = Tone.Warning)
+            Text(tr("What will be requested"), style = MaterialTheme.typography.labelLarge, color = c.fg)
+            Text(tr("• Read your calendar list so you can pick one\n• Create, update and delete events that tay.co.in creates"), style = MaterialTheme.typography.bodyMedium, color = c.muted)
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Lucide.ExternalLink, null, Modifier.size(12.dp), tint = c.subtle)
-                Text("We never read or modify events you created yourself.", style = MaterialTheme.typography.bodySmall, color = c.subtle)
+                Text(tr("We never read or modify events you created yourself."), style = MaterialTheme.typography.bodySmall, color = c.subtle)
             }
         }
     }
@@ -502,28 +509,28 @@ private fun AccountTab(state: SettingsUiState, vm: SettingsViewModel) {
     val c = TayTheme.colors
     var confirm by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
-    SettingsCard("Password", "Passwords are changed with a one-time code sent to your email, so only you can do it.") {
-        Text("To change your password, sign out and choose “Forgot password” on the sign-in screen. We'll send a code to ${user.email}.", style = MaterialTheme.typography.bodyMedium, color = c.muted)
+    SettingsCard(tr("Password"), tr("Passwords are changed with a one-time code sent to your email, so only you can do it.")) {
+        Text(tr("To change your password, sign out and choose “Forgot password” on the sign-in screen. We'll send a code to {email}.", "email" to user.email), style = MaterialTheme.typography.bodyMedium, color = c.muted)
     }
-    SettingsCard("Active session", "Where you're signed in right now.") {
+    SettingsCard(tr("Active session"), tr("Where you're signed in right now.")) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("This device", style = MaterialTheme.typography.labelLarge, color = c.fg)
-            TayBadge("Signed in", tone = Tone.Success)
+            Text(tr("This device"), style = MaterialTheme.typography.labelLarge, color = c.fg)
+            TayBadge(tr("Signed in"), tone = Tone.Success)
         }
-        Text("Signed in as ${user.email}", style = MaterialTheme.typography.bodyMedium, color = c.muted)
-        Text("Time zone ${user.timezone}", style = MaterialTheme.typography.bodySmall, color = c.subtle)
-        TayButton("Sign out", { confirm = true }, Modifier.fillMaxWidth(), variant = ButtonVariant.Outline, leadingIcon = Lucide.LogOut, loading = busy)
+        Text(tr("Signed in as {email}", "email" to user.email), style = MaterialTheme.typography.bodyMedium, color = c.muted)
+        Text(tr("Time zone {timezone}", "timezone" to user.timezone), style = MaterialTheme.typography.bodySmall, color = c.subtle)
+        TayButton(tr("Sign out"), { confirm = true }, Modifier.fillMaxWidth(), variant = ButtonVariant.Outline, leadingIcon = Lucide.LogOut, loading = busy)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon(Lucide.ShieldCheck, null, Modifier.size(14.dp).padding(top = 2.dp), tint = c.subtle)
-            Text("Signing out clears tasks cached for offline use on this device. Unsynced changes are lost.", style = MaterialTheme.typography.bodySmall, color = c.subtle)
+            Text(tr("Signing out clears tasks cached for offline use on this device. Unsynced changes are lost."), style = MaterialTheme.typography.bodySmall, color = c.subtle)
         }
     }
     if (confirm) {
         ConfirmDialog(
-            title = "Sign out?",
-            message = if (state.pendingChanges > 0) "${state.pendingChanges} change${if (state.pendingChanges == 1) "" else "s"} made offline haven't synced yet and will be lost if you sign out. Sync them first from Offline & sync."
-            else "This clears the data cached on this device.",
-            confirmLabel = "Sign out", destructive = true,
+            title = tr("Sign out?"),
+            message = if (state.pendingChanges > 0) tr("{count, plural, one {# change made offline hasn't synced yet and will be lost if you sign out. Sync them first from Offline & sync.} other {# changes made offline haven't synced yet and will be lost if you sign out. Sync them first from Offline & sync.}}", "count" to state.pendingChanges)
+            else tr("This clears the data cached on this device."),
+            confirmLabel = tr("Sign out"), destructive = true,
             onConfirm = { confirm = false; busy = true; vm.signOut { busy = false } }, onDismiss = { confirm = false },
         )
     }
@@ -534,10 +541,10 @@ private fun AccountTab(state: SettingsUiState, vm: SettingsViewModel) {
 @Composable
 private fun AboutTab(onOpenHelp: (String) -> Unit) {
     val c = TayTheme.colors
-    SettingsCard("About this app") {
+    SettingsCard(tr("About this app")) {
         listOf(
-            "App" to "tay.co.in", "App version" to BuildConfig.VERSION_NAME, "Environment" to BuildConfig.ENV_NAME,
-            "Publisher" to "Tablabs Technology Pvt. Ltd., Ahmednagar, Maharashtra, India",
+            tr("App") to "tay.co.in", tr("App version") to BuildConfig.VERSION_NAME, tr("Environment") to BuildConfig.ENV_NAME,
+            tr("Publisher") to tr("Tablabs Technology Pvt. Ltd., Ahmednagar, Maharashtra, India"),
         ).forEachIndexed { i, (k, v) ->
             if (i > 0) TayDivider()
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -546,10 +553,10 @@ private fun AboutTab(onOpenHelp: (String) -> Unit) {
             }
         }
     }
-    SettingsCard("Help & legal") {
+    SettingsCard(tr("Help & legal")) {
         listOf(
-            Triple("about", "About tay.co.in", Lucide.Info), Triple("support", "Support center", Lucide.LifeBuoy),
-            Triple("terms", "Terms of Use", Lucide.FileText), Triple("privacy", "Privacy Policy", Lucide.ShieldCheck),
+            Triple("about", tr("About tay.co.in"), Lucide.Info), Triple("support", tr("Support center"), Lucide.LifeBuoy),
+            Triple("terms", tr("Terms of Use"), Lucide.FileText), Triple("privacy", tr("Privacy Policy"), Lucide.ShieldCheck),
         ).forEach { (doc, label, icon) ->
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { onOpenHelp(doc) },
@@ -565,19 +572,19 @@ private fun AboutTab(onOpenHelp: (String) -> Unit) {
 @Composable
 private fun DeveloperTab(state: SettingsUiState, vm: SettingsViewModel) {
     val c = TayTheme.colors
-    InfoBanner("These tools are shown only in development and staging builds.", icon = Lucide.FlaskConical)
-    SettingsCard("Connectivity", "Exercise the offline queue without disconnecting your network.") {
+    InfoBanner(tr("These tools are shown only in development and staging builds."), icon = Lucide.FlaskConical)
+    SettingsCard(tr("Connectivity"), tr("Exercise the offline queue without disconnecting your network.")) {
         TaySwitchRow(
-            state.simulatedOffline, vm::setSimulatedOffline, "Simulate offline",
-            description = if (state.simulatedOffline) "All API calls fail as offline. Changes are queued and sync when you turn this off." else "Requests go to the server normally.",
+            state.simulatedOffline, vm::setSimulatedOffline, tr("Simulate offline"),
+            description = if (state.simulatedOffline) tr("All API calls fail as offline. Changes are queued and sync when you turn this off.") else tr("Requests go to the server normally."),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Lucide.WifiOff, null, Modifier.size(14.dp), tint = c.subtle)
-            Text("The Offline & sync screen has the same switch.", style = MaterialTheme.typography.bodySmall, color = c.subtle)
+            Text(tr("The Offline & sync screen has the same switch."), style = MaterialTheme.typography.bodySmall, color = c.subtle)
         }
     }
-    SettingsCard("Build") {
-        Text("API: ${BuildConfig.API_BASE_URL}", style = MaterialTheme.typography.bodySmall, color = c.muted)
-        Text("Version ${BuildConfig.VERSION_NAME} (${BuildConfig.ENV_NAME})", style = MaterialTheme.typography.bodySmall, color = c.muted)
+    SettingsCard(tr("Build")) {
+        Text(tr("API: {url}", "url" to BuildConfig.API_BASE_URL), style = MaterialTheme.typography.bodySmall, color = c.muted)
+        Text(tr("Version {version} ({env})", "version" to BuildConfig.VERSION_NAME, "env" to BuildConfig.ENV_NAME), style = MaterialTheme.typography.bodySmall, color = c.muted)
     }
 }

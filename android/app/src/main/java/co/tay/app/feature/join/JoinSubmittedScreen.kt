@@ -34,6 +34,7 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.MailCheck
 import com.composables.icons.lucide.ShieldCheck
 import com.composables.icons.lucide.UserCheck
+import co.tay.app.core.i18n.tr
 
 /** Shown after a join request that needs administrator approval (public: the joiner has no session yet). */
 @Composable
@@ -41,18 +42,18 @@ fun JoinSubmittedScreen(organizationName: String, onSignIn: () -> Unit, onOpenLi
     val c = TayTheme.colors
     val org = organizationName.takeIf { it.isNotBlank() }
     val steps = listOf(
-        Lucide.ShieldCheck to "An administrator${org?.let { " at $it" } ?: ""} reviews your request and confirms your post.",
-        Lucide.UserCheck to "Once approved, your access is set up automatically.",
-        Lucide.LogIn to "Sign in with the email and password you used to join.",
+        Lucide.ShieldCheck to (org?.let { tr("An administrator at {org} reviews your request and confirms your post.", "org" to it) } ?: tr("An administrator reviews your request and confirms your post.")),
+        Lucide.UserCheck to tr("Once approved, your access is set up automatically."),
+        Lucide.LogIn to tr("Sign in with the email and password you used to join."),
     )
     AuthScaffold(onOpenLink = onOpenLink) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.size(56.dp).clip(CircleShape).background(c.brandSoftOpaque), contentAlignment = Alignment.Center) {
                 Icon(Lucide.MailCheck, null, Modifier.size(28.dp), tint = c.brandStrong)
             }
-            Text("Request sent" + (org?.let { " to $it" } ?: ""), style = MaterialTheme.typography.headlineSmall, color = c.fg, textAlign = TextAlign.Center)
+            Text(org?.let { tr("Request sent to {org}", "org" to it) } ?: tr("Request sent"), style = MaterialTheme.typography.headlineSmall, color = c.fg, textAlign = TextAlign.Center)
             Text(
-                "You’ll be able to sign in once an administrator approves it.", style = MaterialTheme.typography.bodyMedium, color = c.muted, textAlign = TextAlign.Center,
+                tr("You’ll be able to sign in once an administrator approves it."), style = MaterialTheme.typography.bodyMedium, color = c.muted, textAlign = TextAlign.Center,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
             Column(Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -69,10 +70,10 @@ fun JoinSubmittedScreen(organizationName: String, onSignIn: () -> Unit, onOpenLi
                     }
                 }
             }
-            TayButton("Go to sign in", onSignIn, Modifier.fillMaxWidth(), size = ButtonSize.Lg, leadingIcon = Lucide.LogIn)
+            TayButton(tr("Go to sign in"), onSignIn, Modifier.fillMaxWidth(), size = ButtonSize.Lg, leadingIcon = Lucide.LogIn)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Top) {
                 Icon(Lucide.Clock, null, Modifier.size(14.dp).padding(top = 2.dp), tint = c.subtle)
-                Text("Approval usually takes a working day. Contact your administrator if it’s urgent.", style = MaterialTheme.typography.bodySmall, color = c.subtle)
+                Text(tr("Approval usually takes a working day. Contact your administrator if it’s urgent."), style = MaterialTheme.typography.bodySmall, color = c.subtle)
             }
         }
     }

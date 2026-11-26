@@ -1,5 +1,7 @@
 package co.tay.app.domain.model
 
+import co.tay.app.core.i18n.tr
+
 /**
  * The Tasks screen mode for organisation accounts (the "Individual tasks" / "Organizational tasks" control).
  *
@@ -10,8 +12,8 @@ package co.tay.app.domain.model
  * The rule lives here (pure Kotlin) so the network query, the offline cache filter and the screen share one definition.
  */
 enum class TaskKind(val wire: String, val label: String) {
-    Individual("individual", "Individual tasks"),
-    Organizational("organizational", "Organizational tasks");
+    Individual("individual", tr("Individual tasks")),
+    Organizational("organizational", tr("Organizational tasks"));
 
     companion object {
         fun fromWire(value: String?): TaskKind? = entries.firstOrNull { it.wire == value }

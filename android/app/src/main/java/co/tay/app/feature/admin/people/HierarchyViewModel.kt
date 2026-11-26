@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import co.tay.app.core.i18n.tr
 
 data class HierarchyData(
     val designations: List<Designation>,
@@ -156,13 +157,13 @@ class HierarchyViewModel @Inject constructor(
             val result = if (editing != null) hierarchy.updateDesignation(editing.id, PostRules.updatePatch(d.draft)) else hierarchy.createDesignation(PostRules.createRequest(d.draft))
             when (result) {
                 is AppResult.Success -> {
-                    if (editing != null) { messenger.success("Post updated"); refreshMe() } else messenger.success("“${d.draft.name.trim()}” added")
+                    if (editing != null) { messenger.success(tr("Post updated")); refreshMe() } else messenger.success(tr("“{trim}” added", "trim" to d.draft.name.trim()))
                     setDialog(null)
                     fetch()
                 }
                 is AppResult.Failure -> {
                     updateDialog<HierarchyDialog.Post> { it.copy(saving = false, errors = result.error.fields) }
-                    messenger.error(if (editing != null) "Could not save post" else "Could not add post", result.error.message)
+                    messenger.error(if (editing != null) tr("Could not save post") else tr("Could not add post"), result.error.message)
                 }
             }
         }
@@ -173,8 +174,8 @@ class HierarchyViewModel @Inject constructor(
         _state.update { it.copy(busyPostId = post.id) }
         viewModelScope.launch {
             when (val r = hierarchy.updateDesignation(post.id, PostRules.approvePatch())) {
-                is AppResult.Success -> { messenger.success("“${post.name}” approved", "It now appears on the join page."); fetch() }
-                is AppResult.Failure -> messenger.error("Could not approve post", r.error.message)
+                is AppResult.Success -> { messenger.success(tr("“{name}” approved", "name" to post.name), tr("It now appears on the join page.")); fetch() }
+                is AppResult.Failure -> messenger.error(tr("Could not approve post"), r.error.message)
             }
             _state.update { it.copy(busyPostId = null) }
         }
@@ -188,15 +189,15 @@ class HierarchyViewModel @Inject constructor(
         updateDialog<HierarchyDialog.Delete> { it.copy(saving = true) }
         viewModelScope.launch {
             when (val r = hierarchy.deleteDesignation(d.post.id)) {
-                is AppResult.Success -> { messenger.success("“${d.post.name}” deleted"); setDialog(null); fetch() }
+                is AppResult.Success -> { messenger.success(tr("“{name}” deleted", "name" to d.post.name)); setDialog(null); fetch() }
                 is AppResult.Failure -> {
                     if (r.error.kind == ErrorKind.Duplicate || r.error.status == 409) {
                         // The post has members: offer to merge it instead (same as the web).
-                        messenger.warning("This post has members", "Merge it into another post so its members keep a post.")
+                        messenger.warning(tr("This post has members"), tr("Merge it into another post so its members keep a post."))
                         setDialog(HierarchyDialog.Merge(d.post))
                     } else {
                         setDialog(null)
-                        messenger.error("Could not delete post", r.error.message)
+                        messenger.error(tr("Could not delete post"), r.error.message)
                     }
                 }
             }
@@ -209,13 +210,13 @@ class HierarchyViewModel @Inject constructor(
     fun confirmMerge() {
         val d = _state.value.dialog as? HierarchyDialog.Merge ?: return
         if (d.saving) return
-        if (d.targetId.isEmpty()) { updateDialog<HierarchyDialog.Merge> { it.copy(error = "Pick the post to merge into") }; return }
+        if (d.targetId.isEmpty()) { updateDialog<HierarchyDialog.Merge> { it.copy(error = tr("Pick the post to merge into")) }; return }
         val target = _state.value.data?.designations?.firstOrNull { it.id == d.targetId }
         updateDialog<HierarchyDialog.Merge> { it.copy(saving = true) }
         viewModelScope.launch {
             when (val r = hierarchy.mergeDesignation(d.source.id, d.targetId)) {
                 is AppResult.Success -> {
-                    messenger.success("Merged “${d.source.name}” into “${target?.name.orEmpty()}”")
+                    messenger.success(tr("Merged “{name}” into “{orEmpty}”", "name" to d.source.name, "orEmpty" to target?.name.orEmpty()))
                     refreshMe()
                     setDialog(null)
                     fetch()
@@ -242,7 +243,7 @@ class HierarchyViewModel @Inject constructor(
         viewModelScope.launch {
             when (val r = hierarchy.updateInvite(request)) {
                 is AppResult.Success -> { setInvite(r.value, null); messenger.success(success) }
-                is AppResult.Failure -> { setInvite(before, null); messenger.error("Could not update the join link", r.error.message) }
+                is AppResult.Failure -> { setInvite(before, null); messenger.error(tr("Could not update the join link"), r.error.message) }
             }
         }
     }
@@ -260,15 +261,15 @@ class HierarchyViewModel @Inject constructor(
         updateDialog<HierarchyDialog.Regenerate> { it.copy(saving = true) }
         viewModelScope.launch {
             when (val r = hierarchy.regenerateInvite()) {
-                is AppResult.Success -> { setInvite(r.value, null); setDialog(null); messenger.success("New join link created", "The old link no longer works.") }
-                is AppResult.Failure -> { setDialog(null); messenger.error("Could not create a new link", r.error.message) }
+                is AppResult.Success -> { setInvite(r.value, null); setDialog(null); messenger.success(tr("New join link created"), tr("The old link no longer works.")) }
+                is AppResult.Failure -> { setDialog(null); messenger.error(tr("Could not create a new link"), r.error.message) }
             }
         }
     }
 
     fun linkCopied(ok: Boolean) {
-        if (ok) messenger.success("Link copied", "Paste it into an email or chat to share it.")
-        else messenger.error("Couldn’t copy automatically", "Select the link and copy it manually.")
+        if (ok) messenger.success(tr("Link copied"), tr("Paste it into an email or chat to share it."))
+        else messenger.error(tr("Couldn’t copy automatically"), tr("Select the link and copy it manually."))
     }
 
     // ------------------------------------------------------------------ join requests
@@ -299,12 +300,12 @@ class HierarchyViewModel @Inject constructor(
             when (val r = hierarchy.decideJoinRequest(d.request.userId, JoinRequestRules.approveRequest(d.draft))) {
                 is AppResult.Success -> {
                     val post = _state.value.data?.designations?.firstOrNull { it.id == d.draft.designationId }
-                    messenger.success("${d.request.name} approved", "They can now sign in${post?.let { " as ${it.name}" } ?: ""}.")
+                    messenger.success(tr("{name} approved", "name" to d.request.name), if (post != null) tr("They can now sign in as {post}.", "post" to post.name) else tr("They can now sign in."))
                     afterDecision()
                 }
                 is AppResult.Failure -> {
                     updateDialog<HierarchyDialog.Approve> { it.copy(saving = false, errors = r.error.fields) }
-                    messenger.error("Could not approve request", r.error.message)
+                    messenger.error(tr("Could not approve request"), r.error.message)
                 }
             }
         }
@@ -319,10 +320,10 @@ class HierarchyViewModel @Inject constructor(
         updateDialog<HierarchyDialog.Reject> { it.copy(saving = true) }
         viewModelScope.launch {
             when (val r = hierarchy.decideJoinRequest(d.request.userId, JoinRequestRules.rejectRequest(d.note))) {
-                is AppResult.Success -> { messenger.success("Request from ${d.request.name} rejected"); afterDecision() }
+                is AppResult.Success -> { messenger.success(tr("Request from {name} rejected", "name" to d.request.name)); afterDecision() }
                 is AppResult.Failure -> {
                     updateDialog<HierarchyDialog.Reject> { it.copy(saving = false) }
-                    messenger.error("Could not reject request", r.error.message)
+                    messenger.error(tr("Could not reject request"), r.error.message)
                 }
             }
         }

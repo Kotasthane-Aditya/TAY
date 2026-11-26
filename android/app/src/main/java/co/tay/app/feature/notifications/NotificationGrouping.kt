@@ -4,8 +4,13 @@ import co.tay.app.core.utilities.Format
 import co.tay.app.domain.model.AppNotification
 import java.time.LocalDate
 import java.time.ZoneId
+import co.tay.app.core.i18n.tr
 
-enum class NotificationGroup(val title: String) { Today("Today"), Yesterday("Yesterday"), Earlier("Earlier") }
+enum class NotificationGroup {
+    Today, Yesterday, Earlier;
+
+    val title: String get() = when (this) { Today -> tr("Today"); Yesterday -> tr("Yesterday"); Earlier -> tr("Earlier") }
+}
 
 /** Today / Yesterday / Earlier buckets of the feed (web `NotificationsPage.groupOf`). */
 object NotificationGrouping {

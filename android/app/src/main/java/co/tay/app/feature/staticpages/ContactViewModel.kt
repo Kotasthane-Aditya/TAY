@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import co.tay.app.core.i18n.tr
 
 data class ContactUiState(
     val name: String = "",
@@ -63,10 +64,10 @@ class ContactViewModel @Inject constructor(
 
     companion object {
         fun validate(s: ContactUiState): Map<String, String> = buildMap {
-            if (s.name.isBlank()) put("name", "Name is required")
-            if (!AuthValidation.isEmail(s.email)) put("email", "Enter a valid email")
-            if (s.subject.isEmpty()) put("subject", "Choose a subject")
-            if (s.message.trim().length < 10) put("message", "Tell us a bit more (10+ characters)")
+            if (s.name.isBlank()) put("name", tr("Name is required"))
+            if (!AuthValidation.isEmail(s.email)) put("email", tr("Enter a valid email"))
+            if (s.subject.isEmpty()) put("subject", tr("Choose a subject"))
+            if (s.message.trim().length < 10) put("message", tr("Tell us a bit more (10+ characters)"))
         }
     }
 
@@ -81,11 +82,11 @@ class ContactViewModel @Inject constructor(
             when (val r = auth.submitSupportTicket(s.name.trim(), s.email.trim(), s.subject, s.message.trim())) {
                 is AppResult.Success -> {
                     _state.update { it.copy(busy = false, reference = r.value.reference, sentTo = s.email.trim()) }
-                    messenger.success("Message sent", "Reference ${r.value.reference}")
+                    messenger.success(tr("Message sent"), tr("Reference {reference}", "reference" to r.value.reference))
                 }
                 is AppResult.Failure -> {
                     val e = r.error
-                    val message = if (e.isConnectivity) "You’re offline. Reconnect and try again, or email us directly." else e.message
+                    val message = if (e.isConnectivity) tr("You’re offline. Reconnect and try again, or email us directly.") else e.message
                     _state.update { it.copy(busy = false, fields = e.fields, error = message) }
                 }
             }

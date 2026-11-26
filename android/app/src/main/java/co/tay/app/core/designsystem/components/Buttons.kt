@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import co.tay.app.core.designsystem.AppDimensions
 import co.tay.app.core.designsystem.AppShapes
 import co.tay.app.core.designsystem.TayTheme
+import co.tay.app.core.i18n.tr
 
 enum class ButtonVariant { Primary, Secondary, Outline, Ghost, Danger, Success }
 enum class ButtonSize { Sm, Md, Lg }
@@ -79,7 +80,7 @@ fun TayButton(
 @Composable
 private fun RowScope.ButtonContent(text: String, loading: Boolean, icon: ImageVector?, iconSize: androidx.compose.ui.unit.Dp) {
     if (loading) {
-        CircularProgressIndicator(Modifier.size(iconSize).semantics { contentDescription = "Loading" }, strokeWidth = 2.dp, color = androidx.compose.material3.LocalContentColor.current)
+        CircularProgressIndicator(Modifier.size(iconSize).semantics { contentDescription = tr("Loading") }, strokeWidth = 2.dp, color = androidx.compose.material3.LocalContentColor.current)
         Spacer(Modifier.width(8.dp))
     } else if (icon != null) {
         Icon(icon, contentDescription = null, modifier = Modifier.size(iconSize))

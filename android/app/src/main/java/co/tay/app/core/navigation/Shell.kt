@@ -73,9 +73,10 @@ import com.composables.icons.lucide.Menu
 import com.composables.icons.lucide.Mic
 import com.composables.icons.lucide.RefreshCw
 import com.composables.icons.lucide.TriangleAlert
+import co.tay.app.core.i18n.tr
 
 private fun roleLabel(role: SystemRole) = when (role) {
-    SystemRole.Individual -> "Individual"; SystemRole.Admin -> "Administrator"; SystemRole.Manager -> "Manager"; SystemRole.Employee -> "Employee"
+    SystemRole.Individual -> tr("Individual"); SystemRole.Admin -> tr("Administrator"); SystemRole.Manager -> tr("Manager"); SystemRole.Employee -> tr("Employee")
 }
 
 /** The tay mark, or the organisation's own logo (`branding.logoDataUrl`, a data: URL) when it has one. */
@@ -108,12 +109,12 @@ fun NavSidebar(
             BrandMark(org)
             Column(Modifier.weight(1f)) {
                 Text(org?.branding?.appName?.ifBlank { null } ?: "tay.co.in", style = MaterialTheme.typography.titleSmall, color = c.fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(org?.name ?: "Personal workspace", style = MaterialTheme.typography.bodySmall, color = c.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(org?.name ?: tr("Personal workspace"), style = MaterialTheme.typography.bodySmall, color = c.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         TayDivider()
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            TayButton("Capture task", { onNavigate(Capture) }, Modifier.fillMaxWidth(), leadingIcon = Lucide.Mic)
+            TayButton(tr("Capture task"), { onNavigate(Capture) }, Modifier.fillMaxWidth(), leadingIcon = Lucide.Mic)
             NavCatalog.sectionsFor(user).forEach { section ->
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     section.title?.let { Text(it.uppercase(), Modifier.padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall, color = c.subtle) }
@@ -125,17 +126,17 @@ fun NavSidebar(
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("HELP", Modifier.padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall, color = c.subtle)
-                listOf("Support center" to "support", "Terms of use" to "terms", "Privacy policy" to "privacy").forEach { (label, doc) ->
+                listOf(tr("Support center") to "support", tr("Terms of use") to "terms", tr("Privacy policy") to "privacy").forEach { (label, doc) ->
                     Text(label, Modifier.fillMaxWidth().clip(AppShapes.control).clickable(role = Role.Button) { onNavigate(HelpDoc(doc)) }.heightIn(min = 44.dp).padding(horizontal = 12.dp, vertical = 12.dp), style = MaterialTheme.typography.bodyMedium, color = c.muted)
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("APPEARANCE", Modifier.padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall, color = c.subtle)
                 ChoiceChips(
-                    options = listOf(Option(ThemePref.Light, "Light"), Option(ThemePref.Dark, "Dark"), Option(ThemePref.System, "System")),
+                    options = listOf(Option(ThemePref.Light, tr("Light")), Option(ThemePref.Dark, tr("Dark")), Option(ThemePref.System, tr("System"))),
                     selected = setOf(themePref), onToggle = onThemeChange,
                 )
-                TayButton("Sign out", onSignOut, Modifier.fillMaxWidth(), variant = ButtonVariant.Ghost, size = ButtonSize.Sm, leadingIcon = Lucide.LogOut)
+                TayButton(tr("Sign out"), onSignOut, Modifier.fillMaxWidth(), variant = ButtonVariant.Ghost, size = ButtonSize.Sm, leadingIcon = Lucide.LogOut)
             }
         }
         TayDivider()
@@ -183,7 +184,7 @@ fun AppBottomBar(user: User, current: NavDestination?, badges: Badges, onNavigat
         }
         NavigationBarItem(
             selected = false, onClick = onMore,
-            icon = { Icon(Lucide.Menu, null) }, label = { Text("More", maxLines = 1, style = MaterialTheme.typography.labelSmall) },
+            icon = { Icon(Lucide.Menu, null) }, label = { Text(tr("More"), maxLines = 1, style = MaterialTheme.typography.labelSmall) },
             colors = NavigationBarItemDefaults.colors(unselectedIconColor = c.muted, unselectedTextColor = c.muted),
         )
     }
@@ -193,7 +194,7 @@ fun AppBottomBar(user: User, current: NavDestination?, badges: Badges, onNavigat
 fun AppRail(user: User, current: NavDestination?, badges: Badges, onNavigate: (Any) -> Unit, onMore: () -> Unit) {
     val c = TayTheme.colors
     NavigationRail(containerColor = c.surface, contentColor = c.muted, header = {
-        androidx.compose.material3.IconButton(onClick = onMore) { Icon(Lucide.Menu, "Open navigation menu", tint = c.fg) }
+        androidx.compose.material3.IconButton(onClick = onMore) { Icon(Lucide.Menu, tr("Open navigation menu"), tint = c.fg) }
     }) {
         Spacer(Modifier.weight(1f))
         NavCatalog.bottomTabs(user).forEach { e ->
@@ -219,10 +220,10 @@ fun SyncStatusBar(banner: SyncBanner, onOpen: () -> Unit, modifier: Modifier = M
     if (!banner.visible) return
     val c = TayTheme.colors
     val (bg, fg, text, icon) = when {
-        !banner.online -> Quad(c.warningSoft, c.warning, "Offline" + if (banner.pending > 0) " · ${banner.pending} queued" else "", Lucide.CloudOff)
+        !banner.online -> Quad(c.warningSoft, c.warning, tr("Offline") + if (banner.pending > 0) tr(" · {pending} queued", "pending" to banner.pending) else "", Lucide.CloudOff)
         banner.conflicts > 0 -> Quad(c.dangerSoft, c.danger, "${banner.conflicts} conflict${if (banner.conflicts > 1) "s" else ""} need review", Lucide.TriangleAlert)
-        banner.flushing -> Quad(c.infoSoft, c.info, "Syncing…", Lucide.RefreshCw)
-        else -> Quad(c.infoSoft, c.info, "${banner.pending} waiting to sync", Lucide.RefreshCw)
+        banner.flushing -> Quad(c.infoSoft, c.info, tr("Syncing…"), Lucide.RefreshCw)
+        else -> Quad(c.infoSoft, c.info, tr("{pending} waiting to sync", "pending" to banner.pending), Lucide.RefreshCw)
     }
     Row(
         modifier.fillMaxWidth().background(bg).clickable(role = Role.Button, onClick = onOpen).heightIn(min = 32.dp).padding(horizontal = 16.dp, vertical = 6.dp)

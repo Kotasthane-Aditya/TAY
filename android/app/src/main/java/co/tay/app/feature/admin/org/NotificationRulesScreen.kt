@@ -53,6 +53,7 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.OctagonAlert
 import com.composables.icons.lucide.PenLine
 import com.composables.icons.lucide.UserPlus
+import co.tay.app.core.i18n.tr
 
 @Composable
 fun NotificationRulesScreen(vm: NotificationRulesViewModel = hiltViewModel()) {
@@ -71,7 +72,7 @@ private fun eventIcon(e: NotificationEvent): ImageVector = when (e) {
 @Composable
 fun NotificationRulesContent(state: NotificationRulesUiState, vm: NotificationRulesViewModel) {
     val c = TayTheme.colors
-    ScreenScaffold(title = "Notification rules") { padding ->
+    ScreenScaffold(title = tr("Notification rules")) { padding ->
         ContentWidth(Modifier.padding(padding)) {
             LoadableBox(state.load, vm::refresh) { cards ->
                 LazyVerticalGrid(
@@ -80,10 +81,10 @@ fun NotificationRulesContent(state: NotificationRulesUiState, vm: NotificationRu
                     horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        Text("Decide who gets notified, how, and when tasks escalate", style = MaterialTheme.typography.bodyMedium, color = c.muted)
+                        Text(tr("Decide who gets notified, how, and when tasks escalate"), style = MaterialTheme.typography.bodyMedium, color = c.muted)
                     }
                     if (cards.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-                        TayCard { EmptyState("No notification rules configured", icon = Lucide.BellRing) }
+                        TayCard { EmptyState(tr("No notification rules configured"), icon = Lucide.BellRing) }
                     }
                     items(cards, key = { it.rule.id }) { card -> RuleCard(card, vm) }
                 }
@@ -110,7 +111,7 @@ private fun RuleCard(card: RuleCardState, vm: NotificationRulesViewModel) {
             }
             TayDivider()
             Column(Modifier.padding(16.dp).alpha(if (d.enabled) 1f else 0.6f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                FieldFrame("Channels", error = card.errors["channels"]) {
+                FieldFrame(tr("Channels"), error = card.errors["channels"]) {
                     ChoiceChips(
                         options = RuleRules.CHANNELS.map { Option(it, it.label, enabled = d.enabled) }, selected = d.channels,
                         onToggle = { vm.toggleChannel(id, it) },
@@ -119,28 +120,28 @@ private fun RuleCard(card: RuleCardState, vm: NotificationRulesViewModel) {
                 if (meta.hasLead) {
                     TayDropdown(
                         options = RuleRules.leadOptions(d.leadMinutes).map { Option(it.first, it.second) }, selected = d.leadMinutes,
-                        onSelected = { vm.setLead(id, it) }, label = "Send", enabled = d.enabled, error = card.errors["leadMinutes"],
+                        onSelected = { vm.setLead(id, it) }, label = tr("Send"), enabled = d.enabled, error = card.errors["leadMinutes"],
                     )
                 }
                 if (meta.hasEscalation) {
                     TayDropdown(
-                        options = RuleRules.ESCALATE_HOURS.map { Option(it, "$it hours overdue") }, selected = RuleRules.escalateHours(d),
-                        onSelected = { vm.setEscalateHours(id, it) }, label = "Escalate after", enabled = d.enabled, error = card.errors["escalateAfterHours"],
+                        options = RuleRules.ESCALATE_HOURS.map { Option(it, tr("{it} hours overdue", "it" to it)) }, selected = RuleRules.escalateHours(d),
+                        onSelected = { vm.setEscalateHours(id, it) }, label = tr("Escalate after"), enabled = d.enabled, error = card.errors["escalateAfterHours"],
                     )
                     TayDropdown(
-                        options = listOf(Option(EscalateTo.Manager, "Assignee’s manager"), Option(EscalateTo.Admin, "Organisation admins")), selected = RuleRules.escalateTo(d),
-                        onSelected = { vm.setEscalateTo(id, it) }, label = "Escalate to", enabled = d.enabled, error = card.errors["escalateTo"],
+                        options = listOf(Option(EscalateTo.Manager, tr("Assignee’s manager")), Option(EscalateTo.Admin, tr("Organisation admins"))), selected = RuleRules.escalateTo(d),
+                        onSelected = { vm.setEscalateTo(id, it) }, label = tr("Escalate to"), enabled = d.enabled, error = card.errors["escalateTo"],
                     )
                 }
             }
             TayDivider()
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f)) {
-                    if (card.dirty) TayBadge("Unsaved changes", tone = Tone.Warning)
-                    else Text(if (rule.enabled) "Active" else "Off", style = MaterialTheme.typography.bodySmall, color = c.subtle)
+                    if (card.dirty) TayBadge(tr("Unsaved changes"), tone = Tone.Warning)
+                    else Text(if (rule.enabled) tr("Active") else tr("Off"), style = MaterialTheme.typography.bodySmall, color = c.subtle)
                 }
-                TayButton("Reset", { vm.reset(id) }, variant = ButtonVariant.Ghost, size = ButtonSize.Sm, enabled = card.dirty && !card.saving)
-                TayButton("Save", { vm.save(id) }, size = ButtonSize.Sm, enabled = card.dirty, loading = card.saving)
+                TayButton(tr("Reset"), { vm.reset(id) }, variant = ButtonVariant.Ghost, size = ButtonSize.Sm, enabled = card.dirty && !card.saving)
+                TayButton(tr("Save"), { vm.save(id) }, size = ButtonSize.Sm, enabled = card.dirty, loading = card.saving)
             }
         }
     }

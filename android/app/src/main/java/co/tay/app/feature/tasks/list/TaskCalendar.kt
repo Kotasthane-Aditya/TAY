@@ -62,6 +62,7 @@ import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
+import co.tay.app.core.i18n.tr
 
 /** Month grid with priority dots + the tasks of the selected day (or the whole month as an agenda). */
 @Composable
@@ -84,10 +85,10 @@ fun TaskCalendarPane(
             item { header() }
             item {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(month.format(DateTimeFormatter.ofPattern("MMMM yyyy")), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = TayTheme.colors.fg)
-                    TayIconButton(Lucide.ChevronLeft, "Previous month", { selected = null; actions.setMonth(month.minusMonths(1)) })
-                    TayButton("Today", { selected = today.takeIf { YearMonth.from(it) == YearMonth.now() }; actions.setMonth(YearMonth.now()) }, variant = ButtonVariant.Secondary, size = ButtonSize.Sm)
-                    TayIconButton(Lucide.ChevronRight, "Next month", { selected = null; actions.setMonth(month.plusMonths(1)) })
+                    Text(month.format(DateTimeFormatter.ofPattern("MMMM yyyy", co.tay.app.core.i18n.I18n.formatLocale())), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = TayTheme.colors.fg)
+                    TayIconButton(Lucide.ChevronLeft, tr("Previous month"), { selected = null; actions.setMonth(month.minusMonths(1)) })
+                    TayButton(tr("Today"), { selected = today.takeIf { YearMonth.from(it) == YearMonth.now() }; actions.setMonth(YearMonth.now()) }, variant = ButtonVariant.Secondary, size = ButtonSize.Sm)
+                    TayIconButton(Lucide.ChevronRight, tr("Next month"), { selected = null; actions.setMonth(month.plusMonths(1)) })
                 }
             }
             item { MonthGrid(month, byDay, selected, today) { d -> selected = if (selected == d) null else d } }
@@ -97,21 +98,21 @@ fun TaskCalendarPane(
                     val day = selected!!
                     item {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text(day.format(DateTimeFormatter.ofPattern("EEEE, d MMM")), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = TayTheme.colors.fg)
-                            TextButton({ selected = null }) { Text("Whole month") }
+                            Text(day.format(DateTimeFormatter.ofPattern("EEEE, d MMM", co.tay.app.core.i18n.I18n.formatLocale())), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = TayTheme.colors.fg)
+                            TextButton({ selected = null }) { Text(tr("Whole month")) }
                         }
                     }
                     val list = byDay[day].orEmpty()
-                    if (list.isEmpty()) item { Text("Nothing due this day.", Modifier.fillMaxWidth().padding(vertical = 16.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium, color = TayTheme.colors.subtle) }
+                    if (list.isEmpty()) item { Text(tr("Nothing due this day."), Modifier.fillMaxWidth().padding(vertical = 16.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium, color = TayTheme.colors.subtle) }
                     else items(list.size, key = { "d-${list[it].id}" }) { i -> CalendarTaskItem(list[i], lookups, user, state, onOpenTask) { rescheduling = it } }
                 }
                 else -> {
                     val days = CalendarLogic.daysWithTasks(month, byDay)
-                    if (days.isEmpty()) item { EmptyState("Nothing due this month", body = "Tasks with a deadline in this month will appear here.", icon = Lucide.CalendarDays) }
+                    if (days.isEmpty()) item { EmptyState(tr("Nothing due this month"), body = tr("Tasks with a deadline in this month will appear here."), icon = Lucide.CalendarDays) }
                     days.forEach { d ->
                         item(key = "h-$d") {
                             Text(
-                                (if (d == today) "Today · " else "") + d.format(DateTimeFormatter.ofPattern("EEEE d MMM")).uppercase(),
+                                d.format(DateTimeFormatter.ofPattern("EEEE d MMM", co.tay.app.core.i18n.I18n.formatLocale())).uppercase(co.tay.app.core.i18n.I18n.formatLocale()).let { day -> if (d == today) tr("Today · {date}", "date" to day) else day },
                                 style = MaterialTheme.typography.labelMedium, color = if (d == today) TayTheme.colors.brand else TayTheme.colors.subtle,
                             )
                         }
@@ -124,7 +125,7 @@ fun TaskCalendarPane(
     }
     rescheduling?.let { t ->
         RescheduleDialog(
-            title = "Reschedule task", subtitle = t.title, current = t.dueAt, busy = false, error = null, requireFuture = false,
+            title = tr("Reschedule task"), subtitle = t.title, current = t.dueAt, busy = false, error = null, requireFuture = false,
             onConfirm = { actions.reschedule(t, it); rescheduling = null }, onDismiss = { rescheduling = null },
         )
     }
@@ -138,7 +139,7 @@ private fun CalendarTaskItem(t: Task, lookups: Lookups, user: User?, state: Task
             Row(
                 Modifier.heightIn(min = 32.dp).clip(AppShapes.chip).clickable(enabled = !busy, role = Role.Button) { onReschedule(t) }.padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-            ) { Text(if (busy) "Updating…" else "Reschedule", style = MaterialTheme.typography.labelMedium, color = TayTheme.colors.muted) }
+            ) { Text(if (busy) tr("Updating…") else tr("Reschedule"), style = MaterialTheme.typography.labelMedium, color = TayTheme.colors.muted) }
         }
     } else null
     TaskCard(t, { onOpen(t.id) }, Modifier.fillMaxWidth(), category = lookups.category(t.categoryId), assignees = avatarPeople(t, lookups, user?.id, user?.name), compact = true, footer = footer)
@@ -151,7 +152,7 @@ private fun MonthGrid(month: YearMonth, byDay: Map<LocalDate, List<Task>>, selec
     Column(Modifier.fillMaxWidth().clip(AppShapes.card).background(c.surface).border(1.dp, c.border, AppShapes.card).padding(4.dp)) {
         Row(Modifier.fillMaxWidth()) {
             (0..6).map { DayOfWeek.MONDAY.plus(it.toLong()) }.forEach { d ->
-                Text(d.getDisplayName(TextStyle.SHORT, androidx.compose.ui.platform.LocalConfiguration.current.locales[0]), Modifier.weight(1f).padding(vertical = 6.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall, color = c.subtle, maxLines = 1)
+                Text(d.getDisplayName(TextStyle.SHORT, co.tay.app.core.i18n.I18n.formatLocale()), Modifier.weight(1f).padding(vertical = 6.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall, color = c.subtle, maxLines = 1)
             }
         }
         days.chunked(7).forEach { week ->
@@ -164,7 +165,7 @@ private fun MonthGrid(month: YearMonth, byDay: Map<LocalDate, List<Task>>, selec
                         Modifier.weight(1f).heightIn(min = 48.dp).padding(1.dp).clip(AppShapes.control)
                             .background(if (isSel) c.brandSoftOpaque else c.surface)
                             .clickable(role = Role.Button) { onSelect(d) }
-                            .semantics { contentDescription = "${d.format(DateTimeFormatter.ofPattern("EEEE d MMMM"))}, ${list.size} task${if (list.size == 1) "" else "s"}"; this.selected = isSel },
+                            .semantics { contentDescription = tr("{date}, {count, plural, one {# task} other {# tasks}}", "date" to d.format(DateTimeFormatter.ofPattern("EEEE d MMMM", co.tay.app.core.i18n.I18n.formatLocale())), "count" to list.size); this.selected = isSel },
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                     ) {
                         Box(Modifier.size(26.dp).clip(CircleShape).background(if (d == today) c.brand else androidx.compose.ui.graphics.Color.Transparent), contentAlignment = Alignment.Center) {
@@ -187,5 +188,5 @@ private fun MonthGrid(month: YearMonth, byDay: Map<LocalDate, List<Task>>, selec
 
 /** "1 task" / "5 tasks": the shown count is the larger of the server total and what is already loaded, and the plural follows that same number. */
 object TasksCountText {
-    fun of(total: Int, loaded: Int): String = total.coerceAtLeast(loaded).let { "$it task${if (it == 1) "" else "s"}" }
+    fun of(total: Int, loaded: Int): String = total.coerceAtLeast(loaded).let { tr("{count, plural, one {# task} other {# tasks}}", "count" to it) }
 }

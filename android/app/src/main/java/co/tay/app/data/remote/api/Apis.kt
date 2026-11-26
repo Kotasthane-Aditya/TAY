@@ -211,6 +211,11 @@ interface HierarchyApi {
     @POST("join-requests/{userId}/decision") suspend fun decideJoinRequest(@Path("userId") userId: String, @Body body: DecideJoinRequest): OkResponse
 }
 
+interface PreferencesApi {
+    @GET("user/preferences") suspend fun get(): UserPreferencesResponse
+    @PUT("user/preferences") suspend fun put(@Body body: UpdateUserPreferencesRequest): UserPreferencesResponse
+}
+
 interface NotificationApi {
     @GET("notifications") suspend fun list(): List<AppNotification>
     @POST("notifications/{id}/read") suspend fun read(@Path("id") id: String): OkResponse

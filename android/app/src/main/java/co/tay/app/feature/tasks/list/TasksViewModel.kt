@@ -39,6 +39,7 @@ import kotlinx.coroutines.launch
 import java.time.LocalDateTime
 import java.time.YearMonth
 import javax.inject.Inject
+import co.tay.app.core.i18n.tr
 
 data class TasksUiState(
     val view: TaskViewMode = TaskViewMode.List,
@@ -238,7 +239,7 @@ class TasksViewModel @Inject constructor(
     override fun completeSelected() {
         val s = _state.value
         val todo = s.items.filter { it.id in s.selected && it.status != TaskStatus.Completed }
-        if (todo.isEmpty()) { messenger.info("Selected tasks are already complete"); return }
+        if (todo.isEmpty()) { messenger.info(tr("Selected tasks are already complete")); return }
         viewModelScope.launch {
             _state.update { it.copy(bulkBusy = true) }
             actions.completeMany(todo)
@@ -248,12 +249,12 @@ class TasksViewModel @Inject constructor(
 
     override fun reschedule(task: Task, to: LocalDateTime) {
         if (!TaskPermissions.canManage(session.currentUser, task)) {
-            messenger.warning("Ask your manager — request an extension", "Only the task owner can move this deadline. Open the task to request more time.")
+            messenger.warning(tr("Ask your manager — request an extension"), tr("Only the task owner can move this deadline. Open the task to request more time."))
             return
         }
         viewModelScope.launch {
             _state.update { it.copy(busyIds = it.busyIds + task.id) }
-            actions.reschedule(task, Format.toIso(to), "Rescheduled from calendar").onFailure { messenger.error("Could not reschedule", it.message) }
+            actions.reschedule(task, Format.toIso(to), tr("Rescheduled from calendar")).onFailure { messenger.error(tr("Could not reschedule"), it.message) }
             _state.update { it.copy(busyIds = it.busyIds - task.id) }
         }
     }

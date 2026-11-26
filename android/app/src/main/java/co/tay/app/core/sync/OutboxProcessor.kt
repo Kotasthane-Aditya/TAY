@@ -30,6 +30,7 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonPrimitive
 import javax.inject.Inject
 import javax.inject.Singleton
+import co.tay.app.core.i18n.tr
 
 data class FlushResult(val synced: Int = 0, val failed: Int = 0, val conflicts: Int = 0, val retryLater: Boolean = false)
 
@@ -219,7 +220,7 @@ class OutboxProcessor @Inject constructor(
     private suspend fun resolveId(id: String): String {
         if (!Ids.isLocal(id)) return id
         return kv.getMapping(ID_MAP, id)
-            ?: throw OpFailure(ApiError(ErrorKind.Network, "Waiting for the task to be created"))
+            ?: throw OpFailure(ApiError(ErrorKind.Network, tr("Waiting for the task to be created")))
     }
 
     /**

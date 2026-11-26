@@ -39,6 +39,7 @@ import com.composables.icons.lucide.Camera
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Upload
 import java.time.LocalDateTime
+import co.tay.app.core.i18n.tr
 
 // Stateless-from-the-outside dialogs: each keeps its own field state, validates with DialogLogic, and reports the result
 // through one callback. The caller owns busy / server error state.
@@ -58,7 +59,7 @@ fun SnoozeDialog(
     var localError by rememberSaveable { mutableStateOf<String?>(null) }
     val presets = remember { DialogLogic.snoozePresets() }
     TayDialog(
-        title = "Snooze or reschedule", onDismiss = onDismiss, confirmLabel = if (target == "deadline") "Reschedule" else "Snooze", loading = busy,
+        title = tr("Snooze or reschedule"), onDismiss = onDismiss, confirmLabel = if (target == "deadline") tr("Reschedule") else tr("Snooze"), loading = busy,
         onConfirm = {
             localError = DialogLogic.validateFuture(until)
             if (localError == null) onConfirm(target, until!!, reason)
@@ -67,18 +68,18 @@ fun SnoozeDialog(
         Text(task.title, style = MaterialTheme.typography.bodyMedium, color = TayTheme.colors.muted, maxLines = 2)
         if (canMoveDeadline) {
             ChoiceChips(
-                options = listOf(Option("reminder", "Reminder"), Option("deadline", "Deadline")),
+                options = listOf(Option("reminder", tr("Reminder")), Option("deadline", tr("Deadline"))),
                 selected = setOf(target), onToggle = { target = it },
             )
         } else {
-            InfoBanner("The deadline is set by your manager. You can snooze the reminder here, or request an extension to move the deadline.")
+            InfoBanner(tr("The deadline is set by your manager. You can snooze the reminder here, or request an extension to move the deadline."))
         }
         ChoiceChips(options = presets.mapIndexed { i, p -> Option(i, p.label) }, selected = emptySet(), onToggle = { until = presets[it].at; localError = null })
-        DateTimeField(until, { until = it; localError = null }, label = "Until", error = localError ?: error, clearable = false)
+        DateTimeField(until, { until = it; localError = null }, label = tr("Until"), error = localError ?: error, clearable = false)
         if (target == "deadline" && task.dueAt != null) {
-            Text("Current deadline: ${Format.date(task.dueAt, true)}. The change is recorded in the deadline history.", style = MaterialTheme.typography.bodySmall, color = TayTheme.colors.subtle)
+            Text(tr("Current deadline: {date}. The change is recorded in the deadline history.", "date" to Format.date(task.dueAt, true)), style = MaterialTheme.typography.bodySmall, color = TayTheme.colors.subtle)
         }
-        TayTextField(reason, { reason = it }, label = "Reason (optional)", placeholder = "e.g. Waiting on inputs from finance", singleLine = false, minLines = 2)
+        TayTextField(reason, { reason = it }, label = tr("Reason (optional)"), placeholder = tr("e.g. Waiting on inputs from finance"), singleLine = false, minLines = 2)
     }
 }
 
@@ -95,16 +96,16 @@ fun ExtensionDialog(
     var local by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     val shown = local + errors
     TayDialog(
-        title = "Request more time", onDismiss = onDismiss, confirmLabel = "Send request", loading = busy,
+        title = tr("Request more time"), onDismiss = onDismiss, confirmLabel = tr("Send request"), loading = busy,
         onConfirm = {
             local = DialogLogic.validateExtension(task.dueAt, date, reason)
             if (local.isEmpty()) onConfirm(date!!, reason)
         },
     ) {
-        Text("Your request is routed to your manager or admin for approval.", style = MaterialTheme.typography.bodyMedium, color = TayTheme.colors.muted)
-        Text("Current deadline: ${Format.date(task.dueAt, true)}", style = MaterialTheme.typography.bodyMedium, color = TayTheme.colors.fg)
-        DateTimeField(date, { date = it }, label = "New deadline requested", required = true, error = shown["requestedDueAt"], clearable = false)
-        TayTextField(reason, { reason = it }, label = "Reason", required = true, error = shown["reason"], singleLine = false, minLines = 3, placeholder = "Explain what is blocking you and what the extra time is for")
+        Text(tr("Your request is routed to your manager or admin for approval."), style = MaterialTheme.typography.bodyMedium, color = TayTheme.colors.muted)
+        Text(tr("Current deadline: {date}", "date" to Format.date(task.dueAt, true)), style = MaterialTheme.typography.bodyMedium, color = TayTheme.colors.fg)
+        DateTimeField(date, { date = it }, label = tr("New deadline requested"), required = true, error = shown["requestedDueAt"], clearable = false)
+        TayTextField(reason, { reason = it }, label = tr("Reason"), required = true, error = shown["reason"], singleLine = false, minLines = 3, placeholder = tr("Explain what is blocking you and what the extra time is for"))
     }
 }
 
@@ -121,13 +122,13 @@ fun CompleteDialog(
 ) {
     var note by rememberSaveable { mutableStateOf("") }
     val uploading = uploads.any { it.status == UploadStatus.Uploading }
-    TayDialog(title = "Mark as complete", onDismiss = onDismiss, confirmLabel = "Complete task", loading = busy, confirmEnabled = !uploading, onConfirm = { onConfirm(note) }) {
+    TayDialog(title = tr("Mark as complete"), onDismiss = onDismiss, confirmLabel = tr("Complete task"), loading = busy, confirmEnabled = !uploading, onConfirm = { onConfirm(note) }) {
         Text(task.title, style = MaterialTheme.typography.bodyMedium, color = TayTheme.colors.muted, maxLines = 2)
-        TayTextField(note, { note = it }, label = "Completion notes (optional)", placeholder = "What was done, links, references…", singleLine = false, minLines = 3)
-        FieldFrame("Proof / attachments (optional)", hint = if (online) "Images, PDFs or documents up to 20 MB." else "File uploads need a connection.") {
+        TayTextField(note, { note = it }, label = tr("Completion notes (optional)"), placeholder = tr("What was done, links, references…"), singleLine = false, minLines = 3)
+        FieldFrame(tr("Proof / attachments (optional)"), hint = if (online) tr("Images, PDFs or documents up to 20 MB.") else tr("File uploads need a connection.")) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TayButton("Choose file", pickers.pickFiles, variant = ButtonVariant.Secondary, size = ButtonSize.Sm, enabled = online, leadingIcon = Lucide.Upload)
-                TayButton("Take photo", pickers.takePhoto, variant = ButtonVariant.Secondary, size = ButtonSize.Sm, enabled = online, leadingIcon = Lucide.Camera)
+                TayButton(tr("Choose file"), pickers.pickFiles, variant = ButtonVariant.Secondary, size = ButtonSize.Sm, enabled = online, leadingIcon = Lucide.Upload)
+                TayButton(tr("Take photo"), pickers.takePhoto, variant = ButtonVariant.Secondary, size = ButtonSize.Sm, enabled = online, leadingIcon = Lucide.Camera)
             }
         }
         UploadRows(uploads, onRemoveUpload, showDone = true)
@@ -151,24 +152,24 @@ fun AssignDialog(
     var localError by rememberSaveable { mutableStateOf<String?>(null) }
     val options = remember(people, ids) { people.filter { it.active || it.id in ids }.map { Option(it.id, it.name, hint = it.email) } }
     TayDialog(
-        title = if (escalate) "Escalate task" else "Reassign task", onDismiss = onDismiss, confirmLabel = if (escalate) "Escalate" else "Reassign", loading = busy,
+        title = if (escalate) tr("Escalate task") else tr("Reassign task"), onDismiss = onDismiss, confirmLabel = if (escalate) tr("Escalate") else tr("Reassign"), loading = busy,
         onConfirm = {
             localError = DialogLogic.validateAssign(ids, escalate, note)
             if (localError == null) onConfirm(AssignTaskRequest(ids, teamId, if (escalate) "escalate" else "reassign", note.trim().ifEmpty { null }))
         },
     ) {
         Text(task.title, style = MaterialTheme.typography.bodyMedium, color = TayTheme.colors.muted, maxLines = 2)
-        ChoiceChips(options = listOf(Option(false, "Reassign"), Option(true, "Escalate")), selected = setOf(escalate), onToggle = { escalate = it })
-        if (escalate) InfoBanner("Escalation flags the task and notifies the people you pick (usually a manager or senior colleague).", tone = Tone.Warning)
+        ChoiceChips(options = listOf(Option(false, tr("Reassign")), Option(true, tr("Escalate"))), selected = setOf(escalate), onToggle = { escalate = it })
+        if (escalate) InfoBanner(tr("Escalation flags the task and notifies the people you pick (usually a manager or senior colleague)."), tone = Tone.Warning)
         if (teams.isNotEmpty()) {
             TayDropdown(
                 options = teams.map { Option(it.id, "${it.name} (${it.memberIds.size})") }, selected = teamId,
                 onSelected = { id -> teamId = id; teams.firstOrNull { it.id == id }?.let { t -> ids = (ids + t.memberIds).distinct() } },
-                label = "Team (optional)", placeholder = "No team", hint = "Picking a team adds its members.",
+                label = tr("Team (optional)"), placeholder = tr("No team"), hint = tr("Picking a team adds its members."),
             )
         }
-        TayPickerField(options, ids.toSet(), { ids = it.toList(); localError = null }, label = "People", placeholder = "Choose people", sheetTitle = "People", error = localError ?: error)
-        TayTextField(note, { note = it }, label = if (escalate) "Reason for escalation" else "Note (optional)", required = escalate, singleLine = false, minLines = 2)
+        TayPickerField(options, ids.toSet(), { ids = it.toList(); localError = null }, label = tr("People"), placeholder = tr("Choose people"), sheetTitle = tr("People"), error = localError ?: error)
+        TayTextField(note, { note = it }, label = if (escalate) tr("Reason for escalation") else tr("Note (optional)"), required = escalate, singleLine = false, minLines = 2)
     }
 }
 
@@ -190,15 +191,15 @@ fun FollowUpDialog(
     var local by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     val shown = local + errors
     TayDialog(
-        title = if (isEdit) "Edit follow-up" else "Add follow-up", onDismiss = onDismiss, confirmLabel = "Save", loading = busy,
+        title = if (isEdit) tr("Edit follow-up") else tr("Add follow-up"), onDismiss = onDismiss, confirmLabel = tr("Save"), loading = busy,
         onConfirm = {
             local = DialogLogic.validateFollowUp(note, due)
             if (local.isEmpty()) onConfirm(note, due!!, urgency)
         },
     ) {
-        TayTextField(note, { note = it }, label = "What to follow up on", required = true, error = shown["note"], singleLine = false, minLines = 2, placeholder = "e.g. Check whether finance approved the budget")
-        DateTimeField(due, { due = it }, label = "When", required = true, error = shown["dueAt"], clearable = false)
-        FieldFrame("Urgency") { ChoiceChips(options = Priority.entries.map { Option(it, it.label) }, selected = setOf(urgency), onToggle = { urgency = it }) }
+        TayTextField(note, { note = it }, label = tr("What to follow up on"), required = true, error = shown["note"], singleLine = false, minLines = 2, placeholder = tr("e.g. Check whether finance approved the budget"))
+        DateTimeField(due, { due = it }, label = tr("When"), required = true, error = shown["dueAt"], clearable = false)
+        FieldFrame(tr("Urgency")) { ChoiceChips(options = Priority.entries.map { Option(it, it.label) }, selected = setOf(urgency), onToggle = { urgency = it }) }
     }
 }
 
@@ -210,7 +211,7 @@ fun RescheduleDialog(
     current: String?,
     busy: Boolean,
     error: String?,
-    confirmLabel: String = "Reschedule",
+    confirmLabel: String = tr("Reschedule"),
     requireFuture: Boolean = true,
     onConfirm: (LocalDateTime) -> Unit,
     onDismiss: () -> Unit,
@@ -221,12 +222,12 @@ fun RescheduleDialog(
     TayDialog(
         title = title, onDismiss = onDismiss, confirmLabel = confirmLabel, loading = busy,
         onConfirm = {
-            localError = if (requireFuture) DialogLogic.validateFuture(value) else if (value == null) "Pick a date and time" else null
+            localError = if (requireFuture) DialogLogic.validateFuture(value) else if (value == null) tr("Pick a date and time") else null
             if (localError == null) onConfirm(value!!)
         },
     ) {
         subtitle?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = TayTheme.colors.muted, maxLines = 3) }
-        DateTimeField(value, { value = it; localError = null }, label = "New time", error = localError ?: error, clearable = false)
-        if (current != null) Text("Currently ${Format.date(current, true)}", style = MaterialTheme.typography.bodySmall, color = TayTheme.colors.subtle)
+        DateTimeField(value, { value = it; localError = null }, label = tr("New time"), error = localError ?: error, clearable = false)
+        if (current != null) Text(tr("Currently {date}", "date" to Format.date(current, true)), style = MaterialTheme.typography.bodySmall, color = TayTheme.colors.subtle)
     }
 }

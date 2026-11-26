@@ -55,6 +55,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import co.tay.app.core.i18n.tr
 
 data class RegisterUiState(
     val name: String = "",
@@ -89,12 +90,12 @@ class RegisterViewModel @Inject constructor(private val auth: AuthRepository) : 
 
     companion object {
         fun validate(s: RegisterUiState): Map<String, String> = buildMap {
-            if (s.name.isBlank()) put("name", "Name is required")
-            if (!AuthValidation.isEmail(s.email)) put("email", "Enter a valid email")
-            if (!AuthValidation.isPhoneOrBlank(s.phone)) put("phone", "Enter a valid phone number")
-            if (!PasswordRules.isValid(s.password)) put("password", "Password does not meet all the requirements below")
-            if (s.confirm != s.password) put("confirm", "Passwords do not match")
-            if (!s.accepted) put("terms", "Please accept the Terms of Use and Privacy Policy")
+            if (s.name.isBlank()) put("name", tr("Name is required"))
+            if (!AuthValidation.isEmail(s.email)) put("email", tr("Enter a valid email"))
+            if (!AuthValidation.isPhoneOrBlank(s.phone)) put("phone", tr("Enter a valid phone number"))
+            if (!PasswordRules.isValid(s.password)) put("password", tr("Password does not meet all the requirements below"))
+            if (s.confirm != s.password) put("confirm", tr("Passwords do not match"))
+            if (!s.accepted) put("terms", tr("Please accept the Terms of Use and Privacy Policy"))
         }
     }
 
@@ -143,31 +144,31 @@ private fun RegisterContent(state: RegisterUiState, vm: RegisterViewModel, onBac
     var pasteOpen by rememberSaveable { mutableStateOf(false) }
     val next = rememberMoveFocusDown()
     AuthScaffold(onBack = onBack, onOpenLink = onOpenLink) {
-        AuthHeading("Create your account", subtitle = "Start capturing tasks by voice or form. It takes less than a minute.")
+        AuthHeading(tr("Create your account"), subtitle = tr("Start capturing tasks by voice or form. It takes less than a minute."))
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             state.error?.let { FormAlert(it) }
-            TayTextField(state.name, vm::onName, label = "Full name", leadingIcon = Lucide.User, required = true, error = state.fields["name"], onImeAction = next, enabled = !state.busy)
-            TayTextField(state.email, vm::onEmail, label = "Email", leadingIcon = Lucide.Mail, required = true, error = state.fields["email"], keyboardType = KeyboardType.Email, onImeAction = next, enabled = !state.busy)
+            TayTextField(state.name, vm::onName, label = tr("Full name"), leadingIcon = Lucide.User, required = true, error = state.fields["name"], onImeAction = next, enabled = !state.busy)
+            TayTextField(state.email, vm::onEmail, label = tr("Email"), leadingIcon = Lucide.Mail, required = true, error = state.fields["email"], keyboardType = KeyboardType.Email, onImeAction = next, enabled = !state.busy)
             TayTextField(
-                state.phone, vm::onPhone, label = "Phone (optional)", placeholder = "+91 98765 43210", leadingIcon = Lucide.Phone, error = state.fields["phone"],
-                hint = "Used for SMS reminders if you enable them.", keyboardType = KeyboardType.Phone, onImeAction = next, enabled = !state.busy,
+                state.phone, vm::onPhone, label = tr("Phone (optional)"), placeholder = "+91 98765 43210", leadingIcon = Lucide.Phone, error = state.fields["phone"],
+                hint = tr("Used for SMS reminders if you enable them."), keyboardType = KeyboardType.Phone, onImeAction = next, enabled = !state.busy,
             )
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 PasswordField(state.password, vm::onPassword, error = state.fields["password"], imeAction = ImeAction.Next, onImeAction = next)
                 PasswordStrength(state.password)
             }
-            PasswordField(state.confirm, vm::onConfirm, label = "Confirm password", error = state.fields["confirm"], onImeAction = vm::submit)
+            PasswordField(state.confirm, vm::onConfirm, label = tr("Confirm password"), error = state.fields["confirm"], onImeAction = vm::submit)
             TermsCheckbox(state.accepted, vm::onAccepted, onOpenLink, error = state.fields["terms"])
-            TayButton("Create account", vm::submit, Modifier.fillMaxWidth(), size = ButtonSize.Lg, loading = state.busy)
+            TayButton(tr("Create account"), vm::submit, Modifier.fillMaxWidth(), size = ButtonSize.Lg, loading = state.busy)
         }
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-            Text("Already have an account?", style = MaterialTheme.typography.bodyMedium, color = c.muted)
-            TextButton(onClick = onSignIn) { Text("Sign in", style = MaterialTheme.typography.labelLarge, color = c.brandStrong) }
+            Text(tr("Already have an account?"), style = MaterialTheme.typography.bodyMedium, color = c.muted)
+            TextButton(onClick = onSignIn) { Text(tr("Sign in"), style = MaterialTheme.typography.labelLarge, color = c.brandStrong) }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
             TextButton(onClick = { pasteOpen = true }) {
                 Icon(Lucide.Link, null, Modifier.size(16.dp), tint = c.brandStrong)
-                Text("  Joining a company? Paste join link", style = MaterialTheme.typography.labelLarge, color = c.brandStrong)
+                Text(tr("  Joining a company? Paste join link"), style = MaterialTheme.typography.labelLarge, color = c.brandStrong)
             }
         }
     }

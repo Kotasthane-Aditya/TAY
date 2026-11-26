@@ -82,6 +82,7 @@ import com.composables.icons.lucide.Trash2
 import com.composables.icons.lucide.UserPlus
 import com.composables.icons.lucide.Users
 import com.composables.icons.lucide.X
+import co.tay.app.core.i18n.tr
 
 @Composable
 fun AdminTasksScreen(
@@ -128,16 +129,16 @@ fun AdminTasksContent(
     val c = TayTheme.colors
     val selecting = state.selected.isNotEmpty()
     ScreenScaffold(
-        title = "Task manager",
+        title = tr("Task manager"),
         actions = {
-            TayIconButton(Lucide.Download, "Export tasks as CSV", vm::exportCsv, enabled = state.items.isNotEmpty() && !state.exporting)
-            if (canBulk) TayIconButton(Lucide.FileSpreadsheet, "Bulk upload", onBulk)
+            TayIconButton(Lucide.Download, tr("Export tasks as CSV"), vm::exportCsv, enabled = state.items.isNotEmpty() && !state.exporting)
+            if (canBulk) TayIconButton(Lucide.FileSpreadsheet, tr("Bulk upload"), onBulk)
         },
         floatingActionButton = {
             if (canAssign && !selecting) {
                 ExtendedFloatingActionButton(
                     onClick = onAssign, containerColor = c.brand, contentColor = c.brandFg,
-                    icon = { Icon(Lucide.UserPlus, null) }, text = { Text("Assign task") },
+                    icon = { Icon(Lucide.UserPlus, null) }, text = { Text(tr("Assign task")) },
                 )
             }
         },
@@ -161,12 +162,12 @@ fun AdminTasksContent(
     when (val d = state.dialog) {
         is AdminTasksDialog.Assign -> AssignActionSheet(d.action, people, teams, state.busy, vm::dismissDialog) { ids, note -> vm.assign(ids, note) }
         AdminTasksDialog.ConfirmComplete -> ConfirmDialog(
-            title = "Mark ${plural(state.selected.size, "task")} complete?", message = "Completed tasks are closed for all assignees. They will see \"Marked complete by admin\" as the note.",
-            confirmLabel = "Mark complete", onConfirm = vm::completeSelected, onDismiss = vm::dismissDialog, loading = state.busy,
+            title = tr("{count, plural, one {Mark # task complete?} other {Mark # tasks complete?}}", "count" to state.selected.size), message = tr("Completed tasks are closed for all assignees. They will see \"Marked complete by admin\" as the note."),
+            confirmLabel = tr("Mark complete"), onConfirm = vm::completeSelected, onDismiss = vm::dismissDialog, loading = state.busy,
         )
         AdminTasksDialog.ConfirmDelete -> ConfirmDialog(
-            title = "Delete ${plural(state.selected.size, "task")}?", message = "Deleted tasks are removed for everyone, including assignees. This cannot be undone.",
-            confirmLabel = "Delete", destructive = true, onConfirm = vm::deleteSelected, onDismiss = vm::dismissDialog, loading = state.busy,
+            title = tr("{count, plural, one {Delete # task?} other {Delete # tasks?}}", "count" to state.selected.size), message = tr("Deleted tasks are removed for everyone, including assignees. This cannot be undone."),
+            confirmLabel = tr("Delete"), destructive = true, onConfirm = vm::deleteSelected, onDismiss = vm::dismissDialog, loading = state.busy,
         )
         null -> Unit
     }
@@ -195,25 +196,25 @@ private fun TaskGrid(
         item(span = { GridItemSpan(maxLineSpan) }) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(
-                    if (state.loading) "Loading…" else "Showing ${state.items.size} of ${plural(state.total, "task")}",
+                    if (state.loading) tr("Loading…") else tr("Showing {shown} of {total, plural, one {# task} other {# tasks}}", "shown" to state.items.size, "total" to state.total),
                     style = MaterialTheme.typography.bodySmall, color = c.muted, modifier = Modifier.weight(1f),
                 )
-                if (state.filters.activeCount > 0) TayButton("Clear filters", vm::clearFilters, variant = ButtonVariant.Ghost, size = ButtonSize.Sm, leadingIcon = Lucide.X)
+                if (state.filters.activeCount > 0) TayButton(tr("Clear filters"), vm::clearFilters, variant = ButtonVariant.Ghost, size = ButtonSize.Sm, leadingIcon = Lucide.X)
             }
         }
-        if (state.fromCache) item(span = { GridItemSpan(maxLineSpan) }) { InfoBanner("Showing cached tasks — you appear to be offline.", tone = Tone.Warning) }
+        if (state.fromCache) item(span = { GridItemSpan(maxLineSpan) }) { InfoBanner(tr("Showing cached tasks — you appear to be offline."), tone = Tone.Warning) }
         if (state.items.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
             val all = TaskSelection.allSelected(state.items.map { it.id }, state.selected)
             Row(
-                Modifier.fillMaxWidth().semantics { contentDescription = if (all) "Deselect all tasks" else "Select all loaded tasks" },
+                Modifier.fillMaxWidth().semantics { contentDescription = if (all) tr("Deselect all tasks") else tr("Select all loaded tasks") },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Checkbox(all, { vm.toggleAll() }, colors = CheckboxDefaults.colors(checkedColor = c.brand, checkmarkColor = c.brandFg))
-                Text("Select all loaded", style = MaterialTheme.typography.bodyMedium, color = c.fg)
+                Text(tr("Select all loaded"), style = MaterialTheme.typography.bodyMedium, color = c.fg)
             }
         }
         if (state.items.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-            TayCard { EmptyState("No tasks found", body = if (state.filters.activeCount > 0) "Try clearing some filters." else "Assign a task to get started.") }
+            TayCard { EmptyState(tr("No tasks found"), body = if (state.filters.activeCount > 0) tr("Try clearing some filters.") else tr("Assign a task to get started.")) }
         }
         items(state.items, key = { it.id }) { task ->
             SelectableTaskRow(
@@ -238,7 +239,7 @@ private fun SelectableTaskRow(task: Task, selected: Boolean, category: Category?
     ) {
         Checkbox(
             selected, { onToggle() },
-            modifier = Modifier.semantics { contentDescription = "Select ${task.number ?: task.title}" },
+            modifier = Modifier.semantics { contentDescription = tr("Select {name}", "name" to (task.number ?: task.title)) },
             colors = CheckboxDefaults.colors(checkedColor = c.brand, checkmarkColor = c.brandFg),
         )
         TaskCard(task, onOpen, Modifier.weight(1f).padding(end = 4.dp), category = category, assignees = assignees)
@@ -251,26 +252,26 @@ private fun FiltersCard(f: AdminTaskFilters, categories: List<Category>, people:
     var expanded by rememberSaveable { mutableStateOf(false) }
     TayCard {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SearchField(f.search, vm::setSearch, placeholder = "Search number, title, tag…")
+            SearchField(f.search, vm::setSearch, placeholder = tr("Search number, title, tag…"))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 TayButton(
-                    "Filters" + if (f.activeCount - (if (f.search.isNotBlank()) 1 else 0) > 0) " (${f.activeCount - (if (f.search.isNotBlank()) 1 else 0)})" else "",
+                    tr("Filters") + if (f.activeCount - (if (f.search.isNotBlank()) 1 else 0) > 0) " (${f.activeCount - (if (f.search.isNotBlank()) 1 else 0)})" else "",
                     { expanded = !expanded }, variant = ButtonVariant.Secondary, size = ButtonSize.Sm, leadingIcon = Lucide.SlidersHorizontal,
                 )
                 TayDropdown(
-                    options = SORTS, selected = f.sort, onSelected = vm::setSort, modifier = Modifier.weight(1f), placeholder = "Sort by",
+                    options = SORTS, selected = f.sort, onSelected = vm::setSort, modifier = Modifier.weight(1f), placeholder = tr("Sort by"),
                 )
             }
             if (expanded) {
-                Text("Status", style = MaterialTheme.typography.labelLarge, color = TayTheme.colors.fg)
+                Text(tr("Status"), style = MaterialTheme.typography.labelLarge, color = TayTheme.colors.fg)
                 ChoiceChips(STATUSES, setOfNotNull(f.status), { s -> vm.setStatus(if (f.status == s) null else s) })
-                Text("Priority", style = MaterialTheme.typography.labelLarge, color = TayTheme.colors.fg)
+                Text(tr("Priority"), style = MaterialTheme.typography.labelLarge, color = TayTheme.colors.fg)
                 ChoiceChips(PRIORITIES, setOfNotNull(f.priority), { p -> vm.setPriority(if (f.priority == p) null else p) })
-                val catOptions = remember(categories) { listOf(Option("", "All categories")) + categories.map { Option(it.id, "${it.name} (${it.prefix})") } }
-                TayPickerField(catOptions, setOf(f.categoryId.orEmpty()), { vm.setCategory(it.firstOrNull()?.ifEmpty { null }) }, label = "Category", multi = false, placeholder = "All categories")
+                val catOptions = remember(categories) { listOf(Option("", tr("All categories"))) + categories.map { Option(it.id, "${it.name} (${it.prefix})") } }
+                TayPickerField(catOptions, setOf(f.categoryId.orEmpty()), { vm.setCategory(it.firstOrNull()?.ifEmpty { null }) }, label = tr("Category"), multi = false, placeholder = tr("All categories"))
                 val assignable = remember(people, tasks) { people.filter { p -> p.active || tasks.any { p.id in it.assigneeIds } } }
-                val personOptions = remember(assignable) { listOf(Option("", "All assignees")) + assignable.map { Option(it.id, it.name) } }
-                TayPickerField(personOptions, setOf(f.assigneeId.orEmpty()), { vm.setAssignee(it.firstOrNull()?.ifEmpty { null }) }, label = "Assignee", multi = false, placeholder = "All assignees")
+                val personOptions = remember(assignable) { listOf(Option("", tr("All assignees"))) + assignable.map { Option(it.id, it.name) } }
+                TayPickerField(personOptions, setOf(f.assigneeId.orEmpty()), { vm.setAssignee(it.firstOrNull()?.ifEmpty { null }) }, label = tr("Assignee"), multi = false, placeholder = tr("All assignees"))
             }
         }
     }
@@ -283,24 +284,24 @@ private fun BulkActionBar(state: AdminTasksState, canAssign: Boolean, canDelete:
     Surface(color = c.surface, shadowElevation = 8.dp, tonalElevation = 0.dp) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("${state.selected.size} selected", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = c.fg)
-                TayIconButton(Lucide.X, "Clear selection", vm::clearSelection)
+                Text(tr("{count} selected", "count" to state.selected.size), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = c.fg)
+                TayIconButton(Lucide.X, tr("Clear selection"), vm::clearSelection)
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (canAssign) {
-                    TayButton("Reassign", { vm.openAssign(false) }, variant = ButtonVariant.Secondary, size = ButtonSize.Sm, leadingIcon = Lucide.Users, enabled = !state.busy)
-                    TayButton("Escalate", { vm.openAssign(true) }, variant = ButtonVariant.Secondary, size = ButtonSize.Sm, leadingIcon = Lucide.ShieldAlert, enabled = !state.busy)
+                    TayButton(tr("Reassign"), { vm.openAssign(false) }, variant = ButtonVariant.Secondary, size = ButtonSize.Sm, leadingIcon = Lucide.Users, enabled = !state.busy)
+                    TayButton(tr("Escalate"), { vm.openAssign(true) }, variant = ButtonVariant.Secondary, size = ButtonSize.Sm, leadingIcon = Lucide.ShieldAlert, enabled = !state.busy)
                 }
-                TayButton("Mark complete", vm::confirmComplete, variant = ButtonVariant.Secondary, size = ButtonSize.Sm, leadingIcon = Lucide.CircleCheck, enabled = !state.busy)
-                if (canDelete) TayButton("Delete", vm::confirmDelete, variant = ButtonVariant.Danger, size = ButtonSize.Sm, leadingIcon = Lucide.Trash2, enabled = !state.busy)
+                TayButton(tr("Mark complete"), vm::confirmComplete, variant = ButtonVariant.Secondary, size = ButtonSize.Sm, leadingIcon = Lucide.CircleCheck, enabled = !state.busy)
+                if (canDelete) TayButton(tr("Delete"), vm::confirmDelete, variant = ButtonVariant.Danger, size = ButtonSize.Sm, leadingIcon = Lucide.Trash2, enabled = !state.busy)
             }
         }
     }
 }
 
-private val STATUSES = listOf(TaskStatus.Pending, TaskStatus.InProgress, TaskStatus.Overdue, TaskStatus.Completed).map { Option(it, it.label) }
-private val PRIORITIES = listOf(Priority.High, Priority.Medium, Priority.Low).map { Option(it, it.label) }
-private val SORTS = listOf(
-    Option("dueAt", "Due date (soonest)"), Option("-dueAt", "Due date (latest)"), Option("priority", "Priority"),
-    Option("-updatedAt", "Recently updated"), Option("createdAt", "Created (oldest)"),
+private val STATUSES get() = listOf(TaskStatus.Pending, TaskStatus.InProgress, TaskStatus.Overdue, TaskStatus.Completed).map { Option(it, it.label) }
+private val PRIORITIES get() = listOf(Priority.High, Priority.Medium, Priority.Low).map { Option(it, it.label) }
+private val SORTS get() = listOf(
+    Option("dueAt", tr("Due date (soonest)")), Option("-dueAt", tr("Due date (latest)")), Option("priority", tr("Priority")),
+    Option("-updatedAt", tr("Recently updated")), Option("createdAt", tr("Created (oldest)")),
 )

@@ -51,6 +51,7 @@ import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.Hourglass
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.X
+import co.tay.app.core.i18n.tr
 
 @Composable
 fun ExtensionApprovalsScreen(onOpenTask: (String) -> Unit, vm: ExtensionApprovalsViewModel = hiltViewModel()) {
@@ -63,7 +64,7 @@ fun ExtensionApprovalsScreen(onOpenTask: (String) -> Unit, vm: ExtensionApproval
 @Composable
 fun ExtensionApprovalsContent(state: ExtensionsState, people: List<DirectoryEntry>, vm: ExtensionApprovalsViewModel, onOpenTask: (String) -> Unit) {
     val c = TayTheme.colors
-    ScreenScaffold(title = "Extension approvals") { padding ->
+    ScreenScaffold(title = tr("Extension approvals")) { padding ->
         PullRefreshBox(state.refreshing, { vm.load(true) }, Modifier.fillMaxSize().padding(padding)) {
             ContentWidth {
                 when {
@@ -74,12 +75,12 @@ fun ExtensionApprovalsContent(state: ExtensionsState, people: List<DirectoryEntr
                         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
-                            Text("Review requests from employees for more time on their tasks", style = MaterialTheme.typography.bodyMedium, color = c.muted)
+                            Text(tr("Review requests from employees for more time on their tasks"), style = MaterialTheme.typography.bodyMedium, color = c.muted)
                         }
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 co.tay.app.core.designsystem.components.ChoiceChips(
-                                    listOf(ExtensionStatus.Pending to "Pending", ExtensionStatus.Approved to "Approved", ExtensionStatus.Rejected to "Rejected")
+                                    listOf(ExtensionStatus.Pending to tr("Pending"), ExtensionStatus.Approved to tr("Approved"), ExtensionStatus.Rejected to tr("Rejected"))
                                         .map { (s, l) -> co.tay.app.core.designsystem.components.Option(s, "$l (${state.count(s)})") },
                                     setOf(state.tab), { vm.setTab(it) },
                                 )
@@ -88,8 +89,8 @@ fun ExtensionApprovalsContent(state: ExtensionsState, people: List<DirectoryEntr
                         if (state.visible.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                             TayCard {
                                 EmptyState(
-                                    if (state.tab == ExtensionStatus.Pending) "No pending requests" else "No ${state.tab.name.lowercase()} requests",
-                                    body = if (state.tab == ExtensionStatus.Pending) "You are all caught up." else null, icon = Lucide.Hourglass,
+                                    if (state.tab == ExtensionStatus.Pending) tr("No pending requests") else if (state.tab == ExtensionStatus.Approved) tr("No approved requests") else tr("No rejected requests"),
+                                    body = if (state.tab == ExtensionStatus.Pending) tr("You are all caught up.") else null, icon = Lucide.Hourglass,
                                 )
                             }
                         }
@@ -125,28 +126,28 @@ private fun RequestCard(e: ExtensionWithTask, requesterColor: String?, deciderNa
                 Avatar(e.requesterName, requesterColor, size = 28.dp)
                 Column {
                     Text(e.requesterName, style = MaterialTheme.typography.labelLarge, color = c.fg)
-                    Text("requested ${Format.relative(e.createdAt)}", style = MaterialTheme.typography.bodySmall, color = c.subtle)
+                    Text(tr("requested {time}", "time" to Format.relative(e.createdAt)), style = MaterialTheme.typography.bodySmall, color = c.subtle)
                 }
             }
             FlowRow(
                 Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Text(if (e.currentDueAt != null) Format.date(e.currentDueAt, true) else "No deadline", style = MaterialTheme.typography.bodyMedium, color = c.muted)
-                androidx.compose.material3.Icon(Lucide.ArrowRight, "to", Modifier.padding(0.dp), tint = c.subtle)
+                Text(if (e.currentDueAt != null) Format.date(e.currentDueAt, true) else tr("No deadline"), style = MaterialTheme.typography.bodyMedium, color = c.muted)
+                androidx.compose.material3.Icon(Lucide.ArrowRight, tr("to"), Modifier.padding(0.dp), tint = c.subtle)
                 Text(Format.date(e.requestedDueAt, true), style = MaterialTheme.typography.titleSmall, color = c.fg)
-                if (days != null && days > 0) TayBadge("+$days day${if (days == 1L) "" else "s"}", tone = Tone.Warning)
+                if (days != null && days > 0) TayBadge(tr("{count, plural, one {+# day} other {+# days}}", "count" to days), tone = Tone.Warning)
             }
             Text("“${e.reason}”", style = MaterialTheme.typography.bodyMedium, fontStyle = FontStyle.Italic, color = c.muted)
             if (e.status != ExtensionStatus.Pending) {
                 val ok = e.status == ExtensionStatus.Approved
                 Column(Modifier.fillMaxWidth().padding(top = 2.dp)) {
-                    TayBadge("${if (ok) "Approved" else "Rejected"} by ${deciderName ?: "an approver"} · ${Format.date(e.decidedAt, true)}", tone = if (ok) Tone.Success else Tone.Danger)
+                    TayBadge(if (ok) tr("Approved by {name} · {date}", "name" to (deciderName ?: tr("an approver")), "date" to Format.date(e.decidedAt, true)) else tr("Rejected by {name} · {date}", "name" to (deciderName ?: tr("an approver")), "date" to Format.date(e.decidedAt, true)), tone = if (ok) Tone.Success else Tone.Danger)
                     e.decisionNote?.takeIf { it.isNotBlank() }?.let { Text(it, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = c.fg) }
                 }
             } else {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                    TayButton("Reject", onReject, variant = ButtonVariant.Outline, size = ButtonSize.Sm, leadingIcon = Lucide.X)
-                    TayButton("Approve", onApprove, variant = ButtonVariant.Success, size = ButtonSize.Sm, leadingIcon = Lucide.Check)
+                    TayButton(tr("Reject"), onReject, variant = ButtonVariant.Outline, size = ButtonSize.Sm, leadingIcon = Lucide.X)
+                    TayButton(tr("Approve"), onApprove, variant = ButtonVariant.Success, size = ButtonSize.Sm, leadingIcon = Lucide.Check)
                 }
             }
         }
@@ -157,18 +158,18 @@ private fun RequestCard(e: ExtensionWithTask, requesterColor: String?, deciderNa
 private fun DecisionDialog(d: ExtensionDecision, vm: ExtensionApprovalsViewModel) {
     val c = TayTheme.colors
     TayDialog(
-        title = if (d.approve) "Approve extension" else "Reject extension", onDismiss = vm::dismissDecision,
-        confirmLabel = if (d.approve) "Approve" else "Reject", onConfirm = vm::submitDecision, loading = d.busy,
+        title = if (d.approve) tr("Approve extension") else tr("Reject extension"), onDismiss = vm::dismissDecision,
+        confirmLabel = if (d.approve) tr("Approve") else tr("Reject"), onConfirm = vm::submitDecision, loading = d.busy,
     ) {
         Text("${d.ext.task?.number?.let { "$it · " }.orEmpty()}${d.ext.task?.title.orEmpty()}", style = MaterialTheme.typography.bodyMedium, color = c.muted)
         if (d.approve) {
             DateTimeField(
-                d.date, { v -> vm.editDecision { it.copy(date = v) } }, label = "New deadline", error = d.errors["approvedDueAt"], clearable = false,
-                hint = "Requested: ${Format.date(d.ext.requestedDueAt, true)}. You can approve a different date.",
+                d.date, { v -> vm.editDecision { it.copy(date = v) } }, label = tr("New deadline"), error = d.errors["approvedDueAt"], clearable = false,
+                hint = tr("Requested: {date}. You can approve a different date.", "date" to Format.date(d.ext.requestedDueAt, true)),
             )
-        } else Text("The current deadline stays in place. The requester sees your note.", style = MaterialTheme.typography.bodyMedium, color = c.muted)
+        } else Text(tr("The current deadline stays in place. The requester sees your note."), style = MaterialTheme.typography.bodyMedium, color = c.muted)
         TayTextField(
-            d.note, { v -> vm.editDecision { it.copy(note = v) } }, label = if (d.approve) "Note (optional)" else "Reason for rejection", required = !d.approve,
+            d.note, { v -> vm.editDecision { it.copy(note = v) } }, label = if (d.approve) tr("Note (optional)") else tr("Reason for rejection"), required = !d.approve,
             error = d.errors["note"], singleLine = false, minLines = 2, maxLines = 5,
         )
     }

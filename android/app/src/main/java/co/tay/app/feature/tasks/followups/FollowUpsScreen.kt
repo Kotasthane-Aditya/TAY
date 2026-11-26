@@ -56,6 +56,7 @@ import com.composables.icons.lucide.CircleCheck
 import com.composables.icons.lucide.CloudOff
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Sparkles
+import co.tay.app.core.i18n.tr
 
 @Composable
 fun FollowUpsScreen(onOpenTask: (String) -> Unit, onOpenTasks: () -> Unit, vm: FollowUpsViewModel = hiltViewModel()) {
@@ -67,19 +68,19 @@ fun FollowUpsScreen(onOpenTask: (String) -> Unit, onOpenTasks: () -> Unit, vm: F
 @Composable
 fun FollowUpsContent(state: FollowUpsUiState, canViewAll: Boolean, actions: FollowUpsActions, onOpenTask: (String) -> Unit, onOpenTasks: () -> Unit) {
     val c = TayTheme.colors
-    ScreenScaffold("Follow-ups") { padding ->
+    ScreenScaffold(tr("Follow-ups")) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             ContentWidth {
                 Column(Modifier.padding(horizontal = AppDimensions.gutter, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Things you promised to check back on.", style = MaterialTheme.typography.bodyMedium, color = c.muted)
+                    Text(tr("Things you promised to check back on."), style = MaterialTheme.typography.bodyMedium, color = c.muted)
                     if (canViewAll) {
-                        ChoiceChips(options = listOf(Option(false, "Mine"), Option(true, "Organisation")), selected = setOf(state.orgScope), onToggle = actions::setOrgScope)
+                        ChoiceChips(options = listOf(Option(false, tr("Mine")), Option(true, tr("Organisation"))), selected = setOf(state.orgScope), onToggle = actions::setOrgScope)
                     }
                     val counts = FollowUpLogic.counts(state.all)
                     val loaded = state.content is Loadable.Content
                     ChoiceChips(
-                        options = listOf(FollowUpStatus.Pending to "Pending", FollowUpStatus.Rescheduled to "Rescheduled", FollowUpStatus.Done to "Done")
-                            .map { (s, l) -> Option(s, if (loaded) "$l (${counts[s] ?: 0})" else l) },
+                        options = listOf(FollowUpStatus.Pending to tr("Pending"), FollowUpStatus.Rescheduled to tr("Rescheduled"), FollowUpStatus.Done to tr("Done"))
+                            .map { (s, l) -> Option(s, if (loaded) tr("{label} ({count})", "label" to l, "count" to (counts[s] ?: 0)) else l) },
                         selected = setOf(state.status), onToggle = actions::setStatus, scrollable = true,
                     )
                 }
@@ -92,8 +93,8 @@ fun FollowUpsContent(state: FollowUpsUiState, canViewAll: Boolean, actions: Foll
                     is Loadable.Content -> ContentWidth {
                         if (list.isEmpty()) {
                             EmptyState(
-                                title = if (state.status == FollowUpStatus.Done) "No completed follow-ups yet" else "No ${state.status.name.lowercase()} follow-ups",
-                                body = "Follow-ups are created from tasks — the assistant suggests them when you say things like “check back with Priya on Monday”.",
+                                title = if (state.status == FollowUpStatus.Done) tr("No completed follow-ups yet") else if (state.status == FollowUpStatus.Pending) tr("No pending follow-ups") else tr("No rescheduled follow-ups"),
+                                body = tr("Follow-ups are created from tasks — the assistant suggests them when you say things like “check back with Priya on Monday”."),
                                 icon = Lucide.AlarmClock,
                             )
                         } else {
@@ -120,7 +121,7 @@ fun FollowUpsContent(state: FollowUpsUiState, canViewAll: Boolean, actions: Foll
     }
     state.rescheduling?.let { f ->
         RescheduleDialog(
-            title = "Reschedule follow-up", subtitle = f.note, current = f.dueAt, busy = state.rescheduleBusy, error = state.rescheduleError,
+            title = tr("Reschedule follow-up"), subtitle = f.note, current = f.dueAt, busy = state.rescheduleBusy, error = state.rescheduleError,
             onConfirm = actions::reschedule, onDismiss = { actions.startReschedule(null) },
         )
     }
@@ -128,8 +129,8 @@ fun FollowUpsContent(state: FollowUpsUiState, canViewAll: Boolean, actions: Foll
 
 @Composable
 private fun OfflineState(onOpenTasks: () -> Unit) = EmptyState(
-    title = "Follow-ups need a connection", body = "Reconnect to see and update your follow-ups. Your tasks are still available offline.", icon = Lucide.CloudOff,
-    action = { TayButton("Go to tasks", onOpenTasks, variant = ButtonVariant.Secondary) },
+    title = tr("Follow-ups need a connection"), body = tr("Reconnect to see and update your follow-ups. Your tasks are still available offline."), icon = Lucide.CloudOff,
+    action = { TayButton(tr("Go to tasks"), onOpenTasks, variant = ButtonVariant.Secondary) },
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -146,14 +147,14 @@ private fun FollowUpCard(f: FollowUpWithTask, state: FollowUpsUiState, actions: 
                     Text(Format.date(f.dueAt, true) + if (overdue) " (${Format.relative(f.dueAt)})" else "", style = MaterialTheme.typography.bodySmall, color = if (overdue) c.danger else c.muted)
                 }
                 TayBadge(f.urgency.label, tone = when (f.urgency) { Priority.High -> Tone.Danger; Priority.Medium -> Tone.Warning; Priority.Low -> Tone.Neutral })
-                if (f.aiGenerated) TayBadge("AI suggested", tone = Tone.Brand, icon = Lucide.Sparkles)
+                if (f.aiGenerated) TayBadge(tr("AI suggested"), tone = Tone.Brand, icon = Lucide.Sparkles)
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (f.status != FollowUpStatus.Done) {
-                    TayButton("Done", { actions.markDone(f) }, variant = ButtonVariant.Success, size = ButtonSize.Sm, loading = state.busyId == f.id, enabled = state.online, leadingIcon = Lucide.CircleCheck)
-                    TayButton("Reschedule", { actions.startReschedule(f) }, variant = ButtonVariant.Secondary, size = ButtonSize.Sm, enabled = state.online)
+                    TayButton(tr("Done"), { actions.markDone(f) }, variant = ButtonVariant.Success, size = ButtonSize.Sm, loading = state.busyId == f.id, enabled = state.online, leadingIcon = Lucide.CircleCheck)
+                    TayButton(tr("Reschedule"), { actions.startReschedule(f) }, variant = ButtonVariant.Secondary, size = ButtonSize.Sm, enabled = state.online)
                 }
-                TayButton("Open", { onOpenTask(f.taskId) }, variant = ButtonVariant.Ghost, size = ButtonSize.Sm, leadingIcon = Lucide.ArrowUpRight)
+                TayButton(tr("Open"), { onOpenTask(f.taskId) }, variant = ButtonVariant.Ghost, size = ButtonSize.Sm, leadingIcon = Lucide.ArrowUpRight)
             }
         }
     }

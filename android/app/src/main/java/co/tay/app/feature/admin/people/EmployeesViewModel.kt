@@ -23,6 +23,7 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
+import co.tay.app.core.i18n.tr
 
 enum class HierarchyTabKey { Hierarchy, Link, Requests }
 
@@ -144,15 +145,15 @@ class EmployeesViewModel @Inject constructor(
             val result = if (e.target == null) org.inviteEmployee(EmployeeRules.inviteRequest(e.form)) else org.updateEmployee(e.target.id, EmployeeRules.updatePatch(e.form))
             when (result) {
                 is AppResult.Success -> {
-                    if (e.isNew) messenger.success("Invitation sent", "${e.form.name.trim()} will receive an email to set up their account.")
-                    else messenger.success("Employee updated")
+                    if (e.isNew) messenger.success(tr("Invitation sent"), tr("{trim} will receive an email to set up their account.", "trim" to e.form.name.trim()))
+                    else messenger.success(tr("Employee updated"))
                     _state.update { it.copy(editor = null) }
                     refresh()
                     lookup.load(true)
                 }
                 is AppResult.Failure -> {
                     _state.update { s -> s.copy(editor = s.editor?.copy(saving = false, errors = result.error.fields)) }
-                    messenger.error(if (e.isNew) "Could not send invitation" else "Could not save changes", result.error.message)
+                    messenger.error(if (e.isNew) tr("Could not send invitation") else tr("Could not save changes"), result.error.message)
                 }
             }
         }
@@ -169,13 +170,13 @@ class EmployeesViewModel @Inject constructor(
         viewModelScope.launch {
             when (val r = org.updateEmployee(u.id, EmployeeRules.activePatch(!u.active))) {
                 is AppResult.Success -> {
-                    messenger.success(if (u.active) "${u.name} deactivated" else "${u.name} reactivated")
+                    messenger.success(if (u.active) tr("{name} deactivated", "name" to u.name) else tr("{name} reactivated", "name" to u.name))
                     _state.update { it.copy(toggling = null, toggleBusy = false) }
                     refresh()
                     lookup.load(true)
                 }
                 is AppResult.Failure -> {
-                    messenger.error("Could not update employee", r.error.message)
+                    messenger.error(tr("Could not update employee"), r.error.message)
                     _state.update { it.copy(toggleBusy = false) }
                 }
             }

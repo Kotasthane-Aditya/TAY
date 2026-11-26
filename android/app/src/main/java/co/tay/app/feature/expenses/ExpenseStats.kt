@@ -10,8 +10,13 @@ import co.tay.app.domain.model.ExpenseCategory
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.TemporalAdjusters
+import co.tay.app.core.i18n.tr
 
-enum class DatePreset(val label: String) { Week("This week"), Month("This month"), Last30("Last 30 days"), Custom("Custom") }
+enum class DatePreset {
+    Week, Month, Last30, Custom;
+
+    val label: String get() = when (this) { Week -> tr("This week"); Month -> tr("This month"); Last30 -> tr("Last 30 days"); Custom -> tr("Custom") }
+}
 
 data class DateRange(val from: LocalDate, val to: LocalDate)
 
@@ -28,7 +33,7 @@ object ExpenseStats {
         val a = Math.abs(amount)
         fun f(v: Double, unit: String) = (if (amount < 0) "-" else "") + symbol + String.format(java.util.Locale.US, "%.1f", v).removeSuffix(".0") + unit
         return if (currency == "INR") when {
-            a >= 1e7 -> f(a / 1e7, "Cr")
+            a >= 1e7 -> f(a / 1e7, tr("Cr"))
             a >= 1e5 -> f(a / 1e5, "L")
             a >= 1e3 -> f(a / 1e3, "K")
             else -> f(a, "")
@@ -60,7 +65,12 @@ object ExpenseStats {
     /** "Not included: US$50.00 (1 entry)" when entries in other currencies were left out of the totals, else null. */
     fun otherCurrencyNote(others: List<ExpenseOtherCurrency>): String? =
         if (others.isEmpty()) null
-        else "Not included in totals: " + others.joinToString(" · ") { "${co.tay.app.core.utilities.Format.money(it.total, it.currency)} (${it.count} entr${if (it.count == 1) "y" else "ies"}, ${it.currency})" }
+        else tr(
+            "Not included in totals: {list}",
+            "list" to others.joinToString(" · ") {
+                tr("{amount} ({count, plural, one {# entry} other {# entries}}, {currency})", "amount" to co.tay.app.core.utilities.Format.money(it.total, it.currency), "count" to it.count, "currency" to it.currency)
+            },
+        )
 
     /** The range for a preset; a missing custom bound falls back to the 30-day window like the web. */
     fun rangeFor(preset: DatePreset, customFrom: LocalDate?, customTo: LocalDate?, today: LocalDate = LocalDate.now()): DateRange = when (preset) {
@@ -121,9 +131,9 @@ object ExpenseStats {
     fun dayLabel(ymd: String, today: LocalDate = LocalDate.now()): String {
         val d = runCatching { LocalDate.parse(ymd) }.getOrNull() ?: return ymd
         return when (d) {
-            today -> "Today"
-            today.minusDays(1) -> "Yesterday"
-            else -> d.format(java.time.format.DateTimeFormatter.ofPattern("EEE, d MMM yyyy", java.util.Locale.getDefault()))
+            today -> tr("Today")
+            today.minusDays(1) -> tr("Yesterday")
+            else -> d.format(java.time.format.DateTimeFormatter.ofPattern("EEE, d MMM yyyy", co.tay.app.core.i18n.I18n.formatLocale()))
         }
     }
 }
@@ -137,16 +147,16 @@ object ExpenseCsv {
 
     /** Same columns for both kinds; [Type] says "Expense" or "Income" per row (each view only contains one kind). */
     fun build(items: List<Expense>, team: Boolean): String {
-        val header = listOf("Type", "Date") + (if (team) listOf("Member") else emptyList()) +
-            listOf("Category", "Description", "Merchant", "Payment", "Amount", "Currency", "Source", "Synced")
+        val header = listOf(tr("Type"), tr("Date")) + (if (team) listOf(tr("Member")) else emptyList()) +
+            listOf(tr("Category"), tr("Description"), tr("Merchant"), tr("Payment"), tr("Amount"), tr("Currency"), tr("Source"), tr("Synced"))
         val rows = items.map { e ->
             listOf<Any?>(typeLabel(e.type), e.spentOn) + (if (team) listOf(e.userName.orEmpty()) else emptyList()) +
-                listOf(e.category.fullLabel(), e.description, e.merchant, e.paymentMethod, e.amount, e.currency, e.source.label(), if (e.pendingSync) "No" else "Yes")
+                listOf(e.category.fullLabel(), e.description, e.merchant, e.paymentMethod, e.amount, e.currency, e.source.label(), if (e.pendingSync) tr("No") else tr("Yes"))
         }
         return "\uFEFF" + (listOf(header) + rows).joinToString("\r\n") { r -> r.joinToString(",") { esc(it) } }
     }
 
-    fun typeLabel(type: EntryType) = if (type == EntryType.Income) "Income" else "Expense"
+    fun typeLabel(type: EntryType) = if (type == EntryType.Income) tr("Income") else tr("Expense")
 
     fun fileName(team: Boolean, range: DateRange, type: EntryType = EntryType.Expense) =
         "${if (type == EntryType.Income) "income" else "expenses"}-${if (team) "team-" else ""}${range.from}-to-${range.to}.csv"

@@ -69,6 +69,7 @@ import com.composables.icons.lucide.Sparkles
 import com.composables.icons.lucide.Trash2
 import com.composables.icons.lucide.TriangleAlert
 import com.composables.icons.lucide.Upload
+import co.tay.app.core.i18n.tr
 
 @Composable
 fun TaskFormScreen(
@@ -116,8 +117,8 @@ fun TaskFormContent(
     val category = lookups.categories.firstOrNull { it.id == form.categoryId }
     val needsReason = state.needsReason
 
-    ScreenScaffold(title = if (editing) "Edit task" else "New task", onBack = onBack, actions = {
-        if (!editing) TayIconButton(Lucide.Sparkles, "Faster: speak it", onVoice)
+    ScreenScaffold(title = if (editing) tr("Edit task") else tr("New task"), onBack = onBack, actions = {
+        if (!editing) TayIconButton(Lucide.Sparkles, tr("Faster: speak it"), onVoice)
     }) { padding ->
         when {
             editing && state.loading && task == null -> FullScreenLoader(Modifier.padding(padding))
@@ -130,8 +131,8 @@ fun TaskFormContent(
                     if (editing && task != null) Text(listOfNotNull(task.number, task.title).joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = c.muted, maxLines = 2)
                     if (state.conflict) {
                         InfoBanner(
-                            "Someone else changed this task while you were editing. Reload the latest version and re-apply your changes.", tone = Tone.Warning, icon = Lucide.TriangleAlert,
-                            action = { TayButton("Reload latest", actions::reloadLatest, variant = ButtonVariant.Secondary, size = ButtonSize.Sm, leadingIcon = Lucide.RefreshCw) },
+                            tr("Someone else changed this task while you were editing. Reload the latest version and re-apply your changes."), tone = Tone.Warning, icon = Lucide.TriangleAlert,
+                            action = { TayButton(tr("Reload latest"), actions::reloadLatest, variant = ButtonVariant.Secondary, size = ButtonSize.Sm, leadingIcon = Lucide.RefreshCw) },
                         )
                     }
 
@@ -139,13 +140,13 @@ fun TaskFormContent(
                         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                             TayTextField(
                                 form.title, { v -> actions.edit { it.copy(title = v) } }, Modifier.bringIntoViewRequester(requesters.getValue("title")).focusRequesterIf(titleFocus),
-                                label = "Title", required = true, error = state.errors["title"], placeholder = "e.g. Send Q3 budget report to finance", maxLength = TaskFormLogic.TITLE_MAX,
+                                label = tr("Title"), required = true, error = state.errors["title"], placeholder = tr("e.g. Send Q3 budget report to finance"), maxLength = TaskFormLogic.TITLE_MAX,
                             )
                             TayButton(
-                                "Improve with AI", actions::improve, Modifier.fillMaxWidth(), variant = ButtonVariant.Secondary, loading = state.polishing,
+                                tr("Improve with AI"), actions::improve, Modifier.fillMaxWidth(), variant = ButtonVariant.Secondary, loading = state.polishing,
                                 enabled = form.title.isNotBlank() && state.online && !state.polishing, leadingIcon = Lucide.Sparkles,
                             )
-                            if (!state.online) Text("Improve with AI needs a connection.", style = MaterialTheme.typography.bodySmall, color = c.subtle)
+                            if (!state.online) Text(tr("Improve with AI needs a connection."), style = MaterialTheme.typography.bodySmall, color = c.subtle)
                             state.polish?.let { p ->
                                 PolishCard(
                                     provider = p.suggestion.provider, rows = polishRows, applied = p.applied,
@@ -154,38 +155,38 @@ fun TaskFormContent(
                                 )
                             }
                             TayTextField(
-                                form.description, { v -> actions.edit { it.copy(description = v) } }, label = "Description", error = state.errors["description"],
-                                singleLine = false, minLines = 3, placeholder = "Add context, links or acceptance criteria",
+                                form.description, { v -> actions.edit { it.copy(description = v) } }, label = tr("Description"), error = state.errors["description"],
+                                singleLine = false, minLines = 3, placeholder = tr("Add context, links or acceptance criteria"),
                             )
 
                             TayDropdown<String?>(
-                                options = buildList<Option<String?>> { add(Option(null, "None")); lookups.categories.filter { it.active || it.id == form.categoryId }.forEach { add(Option(it.id, "${it.name} (${it.prefix})")) } },
-                                selected = form.categoryId, onSelected = { id -> actions.edit { it.copy(categoryId = id) } }, label = "Category", placeholder = "None", error = state.errors["categoryId"],
+                                options = buildList<Option<String?>> { add(Option(null, tr("None"))); lookups.categories.filter { it.active || it.id == form.categoryId }.forEach { add(Option(it.id, "${it.name} (${it.prefix})")) } },
+                                selected = form.categoryId, onSelected = { id -> actions.edit { it.copy(categoryId = id) } }, label = tr("Category"), placeholder = tr("None"), error = state.errors["categoryId"],
                             )
-                            FieldFrame("Priority") {
+                            FieldFrame(tr("Priority")) {
                                 ChoiceChips(options = Priority.entries.map { Option(it, it.label) }, selected = setOf(form.priority), onToggle = { p -> actions.edit { it.copy(priority = p) } })
                             }
                             if (state.showAssign && form.categoryId != null && !editing) {
                                 val preview = TaskFormLogic.numberPreview(category)
                                 TayTextField(
-                                    form.numberOverride, { v -> actions.edit { it.copy(numberOverride = v) } }, label = "Task number override", error = state.errors["numberOverride"],
-                                    placeholder = preview, hint = "Leave blank to use the next number automatically ($preview).", maxLength = 40,
+                                    form.numberOverride, { v -> actions.edit { it.copy(numberOverride = v) } }, label = tr("Task number override"), error = state.errors["numberOverride"],
+                                    placeholder = preview, hint = tr("Leave blank to use the next number automatically ({preview}).", "preview" to preview), maxLength = 40,
                                 )
                             }
 
-                            DateTimeField(form.dueAt, { v -> actions.edit { it.copy(dueAt = v) } }, label = "Due date & time", error = state.errors["dueAt"])
+                            DateTimeField(form.dueAt, { v -> actions.edit { it.copy(dueAt = v) } }, label = tr("Due date & time"), error = state.errors["dueAt"])
                             val reminderAfterDue = TaskFormLogic.reminderAfterDue(form)
                             DateTimeField(
                                 form.reminderAt, { v -> if (v != null && form.reminderAt == null) requestNotifications(); actions.edit { it.copy(reminderAt = v) } },
-                                label = "Reminder", error = state.errors["reminderAt"], hint = if (reminderAfterDue) null else "Optional — you’ll get a notification at this time.",
+                                label = tr("Reminder"), error = state.errors["reminderAt"], hint = if (reminderAfterDue) null else tr("Optional — you’ll get a notification at this time."),
                             )
-                            if (reminderAfterDue) WarningLine("The reminder is at or after the due time — you may want it earlier.")
+                            if (reminderAfterDue) WarningLine(tr("The reminder is at or after the due time — you may want it earlier."))
 
                             if (needsReason) {
                                 TayTextField(
                                     form.changeReason, { v -> actions.edit { it.copy(changeReason = v) } }, Modifier.bringIntoViewRequester(requesters.getValue("changeReason")),
-                                    label = "Reason for deadline change", required = true, singleLine = false, minLines = 2, error = state.errors["changeReason"],
-                                    hint = "This task is assigned to other people — they’ll see why the deadline moved.",
+                                    label = tr("Reason for deadline change"), required = true, singleLine = false, minLines = 2, error = state.errors["changeReason"],
+                                    hint = tr("This task is assigned to other people — they’ll see why the deadline moved."),
                                 )
                             }
 
@@ -204,13 +205,13 @@ fun TaskFormContent(
                     // Actions
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         TayButton(
-                            if (editing) "Save changes" else "Create task", { actions.save(false) }, Modifier.fillMaxWidth(), size = ButtonSize.Lg,
+                            if (editing) tr("Save changes") else tr("Create task"), { actions.save(false) }, Modifier.fillMaxWidth(), size = ButtonSize.Lg,
                             loading = state.saving == Saving.Save, enabled = !saving && !uploading,
                         )
                         if (!editing) {
-                            TayButton("Save & add another", { actions.save(true) }, Modifier.fillMaxWidth(), variant = ButtonVariant.Secondary, loading = state.saving == Saving.Another, enabled = !saving && !uploading)
+                            TayButton(tr("Save & add another"), { actions.save(true) }, Modifier.fillMaxWidth(), variant = ButtonVariant.Secondary, loading = state.saving == Saving.Another, enabled = !saving && !uploading)
                         }
-                        TayButton("Cancel", onBack, Modifier.fillMaxWidth(), variant = ButtonVariant.Ghost, enabled = !saving)
+                        TayButton(tr("Cancel"), onBack, Modifier.fillMaxWidth(), variant = ButtonVariant.Ghost, enabled = !saving)
                     }
                 }
             }
@@ -234,7 +235,7 @@ private fun AssigneeSection(form: TaskFormState, lookups: Lookups, error: String
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (lookups.teams.isNotEmpty()) {
             TayDropdown<String?>(
-                options = buildList<Option<String?>> { add(Option(null, "No team")); lookups.teams.forEach { add(Option(it.id, "${it.name} (${it.memberIds.size})")) } },
+                options = buildList<Option<String?>> { add(Option(null, tr("No team"))); lookups.teams.forEach { add(Option(it.id, "${it.name} (${it.memberIds.size})")) } },
                 selected = form.teamId,
                 onSelected = { id ->
                     edit { f ->
@@ -242,13 +243,13 @@ private fun AssigneeSection(form: TaskFormState, lookups: Lookups, error: String
                         f.copy(teamId = id, assigneeIds = (f.assigneeIds + members).distinct())
                     }
                 },
-                label = "Team (optional)", placeholder = "No team", hint = "Picking a team adds all its members.",
+                label = tr("Team (optional)"), placeholder = tr("No team"), hint = tr("Picking a team adds all its members."),
             )
         }
         TayPickerField(
             options = people.map { Option(it.id, it.name, hint = it.email) }, selected = form.assigneeIds.toSet(),
-            onChange = { sel -> edit { it.copy(assigneeIds = sel.toList()) } }, label = "Assignees", placeholder = "Choose people", sheetTitle = "Assignees",
-            error = error, hint = "Add people individually or a whole team at once.",
+            onChange = { sel -> edit { it.copy(assigneeIds = sel.toList()) } }, label = tr("Assignees"), placeholder = tr("Choose people"), sheetTitle = tr("Assignees"),
+            error = error, hint = tr("Add people individually or a whole team at once."),
         )
     }
 }
@@ -256,7 +257,7 @@ private fun AssigneeSection(form: TaskFormState, lookups: Lookups, error: String
 @Composable
 private fun AttachmentsSection(form: TaskFormState, uploads: List<UploadItem>, pickers: AttachmentPickers, online: Boolean, actions: TaskFormActions) {
     val c = TayTheme.colors
-    FieldFrame("Attachments", hint = if (online) "Up to 20 MB per file." else "Attachments need a connection — add them once you’re back online.") {
+    FieldFrame(tr("Attachments"), hint = if (online) tr("Up to 20 MB per file.") else tr("Attachments need a connection — add them once you’re back online.")) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             form.files.forEach { f ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -265,13 +266,13 @@ private fun AttachmentsSection(form: TaskFormState, uploads: List<UploadItem>, p
                         Text(f.name, style = MaterialTheme.typography.bodyMedium, color = c.fg, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         Text(Format.bytes(f.size), style = MaterialTheme.typography.bodySmall, color = c.subtle)
                     }
-                    if (!f.existing) TayIconButton(Lucide.Trash2, "Remove ${f.name}", { actions.removeFile(f.id) })
+                    if (!f.existing) TayIconButton(Lucide.Trash2, tr("Remove {name}", "name" to f.name), { actions.removeFile(f.id) })
                 }
             }
             UploadRows(uploads, actions::removeUpload)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TayButton("Add files", pickers.pickFiles, variant = ButtonVariant.Secondary, size = ButtonSize.Sm, enabled = online, leadingIcon = Lucide.Upload)
-                TayButton("Camera", pickers.takePhoto, variant = ButtonVariant.Secondary, size = ButtonSize.Sm, enabled = online, leadingIcon = Lucide.Camera)
+                TayButton(tr("Add files"), pickers.pickFiles, variant = ButtonVariant.Secondary, size = ButtonSize.Sm, enabled = online, leadingIcon = Lucide.Upload)
+                TayButton(tr("Camera"), pickers.takePhoto, variant = ButtonVariant.Secondary, size = ButtonSize.Sm, enabled = online, leadingIcon = Lucide.Camera)
             }
         }
     }
@@ -281,18 +282,18 @@ private fun AttachmentsSection(form: TaskFormState, uploads: List<UploadItem>, p
 private fun FollowUpSection(form: TaskFormState, state: TaskFormUiState, hasOpenFollowUp: Boolean, requester: BringIntoViewRequester, edit: ((TaskFormState) -> TaskFormState) -> Unit) {
     val c = TayTheme.colors
     Column(Modifier.fillMaxWidth().border(1.dp, c.border, co.tay.app.core.designsystem.AppShapes.control).padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        TaySwitchRow(form.followUpEnabled, { v -> edit { it.copy(followUpEnabled = v) } }, "Follow-up needed", description = "Get nudged to chase someone before the deadline.")
+        TaySwitchRow(form.followUpEnabled, { v -> edit { it.copy(followUpEnabled = v) } }, tr("Follow-up needed"), description = tr("Get nudged to chase someone before the deadline."))
         if (form.followUpEnabled) {
-            TayTextField(form.followUpNote, { v -> edit { it.copy(followUpNote = v) } }, label = "Follow-up note", placeholder = "e.g. Check with legal on approval")
+            TayTextField(form.followUpNote, { v -> edit { it.copy(followUpNote = v) } }, label = tr("Follow-up note"), placeholder = tr("e.g. Check with legal on approval"))
             DateTimeField(
                 form.followUpDueAt, { v -> edit { it.copy(followUpDueAt = v) } }, androidx.compose.ui.Modifier.bringIntoViewRequester(requester),
-                label = "Follow up on", required = true, error = state.errors["followUpDueAt"],
+                label = tr("Follow up on"), required = true, error = state.errors["followUpDueAt"],
             )
-            FieldFrame("Urgency") { ChoiceChips(options = Priority.entries.map { Option(it, it.label) }, selected = setOf(form.followUpUrgency), onToggle = { p -> edit { it.copy(followUpUrgency = p) } }) }
-            if (TaskFormLogic.followUpAfterDue(form)) WarningLine("The follow-up is on or after the due date.")
+            FieldFrame(tr("Urgency")) { ChoiceChips(options = Priority.entries.map { Option(it, it.label) }, selected = setOf(form.followUpUrgency), onToggle = { p -> edit { it.copy(followUpUrgency = p) } }) }
+            if (TaskFormLogic.followUpAfterDue(form)) WarningLine(tr("The follow-up is on or after the due date."))
         }
         if (state.editing && !form.followUpEnabled && hasOpenFollowUp) {
-            Text("Turning this off marks the existing follow-up as done.", style = MaterialTheme.typography.bodySmall, color = c.subtle)
+            Text(tr("Turning this off marks the existing follow-up as done."), style = MaterialTheme.typography.bodySmall, color = c.subtle)
         }
     }
 }

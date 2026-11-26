@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import co.tay.app.core.designsystem.AppShapes
 import co.tay.app.core.designsystem.TayTheme
+import co.tay.app.core.i18n.tr
 
 /** Yes/no confirmation. Mark destructive actions with [destructive] (red button). */
 @Composable
@@ -33,7 +34,7 @@ fun ConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
-    dismissLabel: String = "Cancel",
+    dismissLabel: String = tr("Cancel"),
     destructive: Boolean = false,
     loading: Boolean = false,
 ) {
@@ -62,7 +63,7 @@ fun TayDialog(
     onConfirm: (() -> Unit)? = null,
     confirmEnabled: Boolean = true,
     loading: Boolean = false,
-    dismissLabel: String = "Cancel",
+    dismissLabel: String = tr("Cancel"),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = TayTheme.colors

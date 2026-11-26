@@ -41,6 +41,7 @@ import co.tay.app.domain.model.User
 import co.tay.app.feature.tasks.components.Lookups
 import com.composables.icons.lucide.ListChecks
 import com.composables.icons.lucide.Lucide
+import co.tay.app.core.i18n.tr
 
 private val BOARD_COLUMNS = listOf(TaskStatus.Pending, TaskStatus.InProgress, TaskStatus.Overdue, TaskStatus.Completed)
 
@@ -71,8 +72,8 @@ fun TaskBoardPane(
             state.items.isEmpty() -> {
                 val filtered = state.filters.activeCount > 0
                 EmptyState(
-                    title = if (filtered) "No tasks match these filters" else "No tasks yet",
-                    body = if (filtered) "Try clearing a filter or searching for something else." else "Capture your first task by voice or with the form.",
+                    title = if (filtered) tr("No tasks match these filters") else tr("No tasks yet"),
+                    body = if (filtered) tr("Try clearing a filter or searching for something else.") else tr("Capture your first task by voice or with the form."),
                     icon = Lucide.ListChecks,
                 )
             }
@@ -115,7 +116,7 @@ private fun BoardColumn(
     modifier: Modifier,
 ) {
     val c = TayTheme.colors
-    Column(modifier.clip(AppShapes.card).background(c.surface2).border(1.dp, c.border, AppShapes.card).semantics { contentDescription = "${status.label} column, ${tasks.size} tasks" }) {
+    Column(modifier.clip(AppShapes.card).background(c.surface2).border(1.dp, c.border, AppShapes.card).semantics { contentDescription = tr("{label} column, {size} tasks", "label" to status.label, "size" to tasks.size) }) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.size(8.dp).clip(CircleShape).background(accentFor(status)))
             Text(status.label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = c.fg)
@@ -123,7 +124,7 @@ private fun BoardColumn(
         }
         if (tasks.isEmpty()) {
             Box(Modifier.fillMaxWidth().padding(8.dp).border(1.dp, c.border, AppShapes.control).padding(20.dp), contentAlignment = Alignment.Center) {
-                Text(if (status == TaskStatus.Overdue) "Nothing overdue" else "No tasks here", style = MaterialTheme.typography.bodySmall, color = c.subtle, textAlign = TextAlign.Center)
+                Text(if (status == TaskStatus.Overdue) tr("Nothing overdue") else tr("No tasks here"), style = MaterialTheme.typography.bodySmall, color = c.subtle, textAlign = TextAlign.Center)
             }
         } else {
             LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -700,3 +700,7 @@ data class ReportResponse(
     val byCategory: List<ReportByCategory> = emptyList(),
     val rows: List<ReportRow> = emptyList(),
 )
+
+// ---- interface language preference (GET/PUT /user/preferences) ----
+@Serializable data class UserPreferencesResponse(val language: String? = null)
+@Serializable data class UpdateUserPreferencesRequest(val language: String)

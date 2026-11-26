@@ -13,6 +13,7 @@ import co.tay.app.domain.model.Team
 import co.tay.app.domain.model.User
 import kotlinx.serialization.json.JsonObject
 import java.time.LocalDate
+import co.tay.app.core.i18n.tr
 
 // Pure, unit-tested rules for the people screens (employees, teams, roles). Mirrors web EmployeesPage / TeamsPage / RolesPage.
 
@@ -32,16 +33,18 @@ val SystemRole.wire: String
     }
 
 fun SystemRole.displayName(): String = when (this) {
-    SystemRole.Admin -> "Admin"
-    SystemRole.Manager -> "Manager"
-    SystemRole.Employee -> "Employee"
-    SystemRole.Individual -> "Individual"
+    SystemRole.Admin -> tr("Admin")
+    SystemRole.Manager -> tr("Manager")
+    SystemRole.Employee -> tr("Employee")
+    SystemRole.Individual -> tr("Individual")
 }
 
 // ---------------------------------------------------------------- employees
 
-enum class RowStatus(val label: String) {
-    Pending("Pending approval"), Active("Active"), Inactive("Deactivated"), Rejected("Request declined"),
+enum class RowStatus {
+    Pending, Active, Inactive, Rejected;
+
+    val label: String get() = when (this) { Pending -> tr("Pending approval"); Active -> tr("Active"); Inactive -> tr("Deactivated"); Rejected -> tr("Request declined") }
 }
 
 data class EmployeeForm(
@@ -102,15 +105,15 @@ object EmployeeRules {
 
     fun validate(f: EmployeeForm, isNew: Boolean, today: LocalDate): Map<String, String> {
         val e = linkedMapOf<String, String>()
-        if (f.name.isBlank()) e["name"] = "Name is required"
-        if (isNew && !Validation.isEmail(f.email)) e["email"] = "Enter a valid email"
-        if (f.roleId.isEmpty()) e["roleId"] = "Pick a role"
+        if (f.name.isBlank()) e["name"] = tr("Name is required")
+        if (isNew && !Validation.isEmail(f.email)) e["email"] = tr("Enter a valid email")
+        if (f.roleId.isEmpty()) e["roleId"] = tr("Pick a role")
         val dob = f.dateOfBirth
         val joined = f.joinedOn
-        if (dob != null && dob.isAfter(today)) e["dateOfBirth"] = "Date of birth can’t be in the future"
-        else if (dob != null && dob == today) e["dateOfBirth"] = "Date of birth must be in the past"
-        if (joined != null && joined.isAfter(today)) e["joinedOn"] = "Joining date can’t be in the future"
-        else if (joined != null && dob != null && !joined.isAfter(dob)) e["joinedOn"] = "Joining date must be after the date of birth"
+        if (dob != null && dob.isAfter(today)) e["dateOfBirth"] = tr("Date of birth can’t be in the future")
+        else if (dob != null && dob == today) e["dateOfBirth"] = tr("Date of birth must be in the past")
+        if (joined != null && joined.isAfter(today)) e["joinedOn"] = tr("Joining date can’t be in the future")
+        else if (joined != null && dob != null && !joined.isAfter(dob)) e["joinedOn"] = tr("Joining date must be after the date of birth")
         return e
     }
 
@@ -152,13 +155,13 @@ fun parseYmd(s: String): LocalDate? = runCatching { LocalDate.parse(s.take(10)) 
 // ---------------------------------------------------------------- teams
 
 object TeamRules {
-    fun validate(name: String): Map<String, String> = if (name.isBlank()) mapOf("name" to "Name is required") else emptyMap()
+    fun validate(name: String): Map<String, String> = if (name.isBlank()) mapOf("name" to tr("Name is required")) else emptyMap()
     fun request(name: String, memberIds: Collection<String>) = UpsertTeamRequest(name.trim(), memberIds.distinct())
     fun updatePatch(name: String, memberIds: Collection<String>): JsonObject = patch {
         set("name", name.trim())
         setStrings("memberIds", memberIds.distinct())
     }
-    fun memberLabel(count: Int) = "$count member${if (count == 1) "" else "s"}"
+    fun memberLabel(count: Int) = tr("{count, plural, one {# member} other {# members}}", "count" to count)
 }
 
 // ---------------------------------------------------------------- roles
@@ -175,29 +178,29 @@ data class RoleDraft(
 
 object RoleRules {
     /** Grouped like web RolesPage. The label of every permission is `Perm.label`. */
-    val GROUPS: List<PermGroup> = listOf(
-        PermGroup("Tasks", listOf(
-            PermItem(Perm.TASK_CREATE, "Create tasks for themselves by form or voice."),
-            PermItem(Perm.TASK_ASSIGN, "Assign, reassign and escalate tasks to other people; set manual task numbers."),
-            PermItem(Perm.TASK_BULK, "Import many tasks at once from Excel or CSV."),
-            PermItem(Perm.TASK_DELETE_ANY, "Delete tasks created by anyone in the organisation."),
-            PermItem(Perm.TASK_VIEW_ALL, "See every task in the organisation and the admin dashboard."),
+    val GROUPS: List<PermGroup> get() = listOf(
+        PermGroup(tr("Tasks"), listOf(
+            PermItem(Perm.TASK_CREATE, tr("Create tasks for themselves by form or voice.")),
+            PermItem(Perm.TASK_ASSIGN, tr("Assign, reassign and escalate tasks to other people; set manual task numbers.")),
+            PermItem(Perm.TASK_BULK, tr("Import many tasks at once from Excel or CSV.")),
+            PermItem(Perm.TASK_DELETE_ANY, tr("Delete tasks created by anyone in the organisation.")),
+            PermItem(Perm.TASK_VIEW_ALL, tr("See every task in the organisation and the admin dashboard.")),
         )),
-        PermGroup("Approvals", listOf(PermItem(Perm.EXTENSION_APPROVE, "Approve or reject deadline extension requests."))),
-        PermGroup("People & access", listOf(
-            PermItem(Perm.EMPLOYEE_MANAGE, "Invite, edit and deactivate employees; manage teams."),
-            PermItem(Perm.ROLE_MANAGE, "Create and edit roles and their permissions."),
+        PermGroup(tr("Approvals"), listOf(PermItem(Perm.EXTENSION_APPROVE, tr("Approve or reject deadline extension requests.")))),
+        PermGroup(tr("People & access"), listOf(
+            PermItem(Perm.EMPLOYEE_MANAGE, tr("Invite, edit and deactivate employees; manage teams.")),
+            PermItem(Perm.ROLE_MANAGE, tr("Create and edit roles and their permissions.")),
         )),
-        PermGroup("Setup", listOf(
-            PermItem(Perm.CATEGORY_MANAGE, "Create categories and control task numbering."),
-            PermItem(Perm.ORG_MANAGE, "Edit organisation profile and carry-forward rules."),
-            PermItem(Perm.BRANDING_MANAGE, "Change app name, colours, logo and the application whitelist."),
-            PermItem(Perm.NOTIFICATION_RULES_MANAGE, "Configure reminders, channels and escalation."),
+        PermGroup(tr("Setup"), listOf(
+            PermItem(Perm.CATEGORY_MANAGE, tr("Create categories and control task numbering.")),
+            PermItem(Perm.ORG_MANAGE, tr("Edit organisation profile and carry-forward rules.")),
+            PermItem(Perm.BRANDING_MANAGE, tr("Change app name, colours, logo and the application whitelist.")),
+            PermItem(Perm.NOTIFICATION_RULES_MANAGE, tr("Configure reminders, channels and escalation.")),
         )),
-        PermGroup("Reports", listOf(
-            PermItem(Perm.REPORT_VIEW, "Open reports and analytics."),
-            PermItem(Perm.REPORT_EXPORT, "Download reports as PDF or Excel and schedule them."),
-            PermItem(Perm.EXPENSE_VIEW_ALL, "See every member’s expense entries and totals (read-only)."),
+        PermGroup(tr("Reports"), listOf(
+            PermItem(Perm.REPORT_VIEW, tr("Open reports and analytics.")),
+            PermItem(Perm.REPORT_EXPORT, tr("Download reports as PDF or Excel and schedule them.")),
+            PermItem(Perm.EXPENSE_VIEW_ALL, tr("See every member’s expense entries and totals (read-only).")),
         )),
     )
 
@@ -215,8 +218,8 @@ object RoleRules {
 
     fun validate(d: RoleDraft): Map<String, String> {
         val e = linkedMapOf<String, String>()
-        if (d.name.isBlank()) e["name"] = "Name is required"
-        if (d.permissions.isEmpty()) e["permissions"] = "Grant at least one permission"
+        if (d.name.isBlank()) e["name"] = tr("Name is required")
+        if (d.permissions.isEmpty()) e["permissions"] = tr("Grant at least one permission")
         return e
     }
 
@@ -243,8 +246,8 @@ object RoleRules {
     fun memberCount(employees: List<User>?, roleId: String): Int? = employees?.count { it.roleId == roleId }
 
     fun deleteBody(members: Int?): String =
-        if (members != null && members > 0) "$members ${if (members == 1) "person still has" else "people still have"} this role. Move them to another role on the Employees page first — the deletion will be refused otherwise."
-        else "This custom role will be removed permanently."
+        if (members != null && members > 0) tr("{count, plural, one {# person still has this role. Move them to another role on the Employees page first — the deletion will be refused otherwise.} other {# people still have this role. Move them to another role on the Employees page first — the deletion will be refused otherwise.}}", "count" to members)
+        else tr("This custom role will be removed permanently.")
 }
 
 fun List<Team>.byId(id: String?): Team? = firstOrNull { it.id == id }

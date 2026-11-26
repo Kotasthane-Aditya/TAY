@@ -85,6 +85,7 @@ import com.composables.icons.lucide.Trash2
 import com.composables.icons.lucide.TriangleAlert
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import co.tay.app.core.i18n.tr
 
 @Composable
 fun OrganizationScreen(vm: OrganizationViewModel = hiltViewModel()) {
@@ -96,7 +97,7 @@ fun OrganizationScreen(vm: OrganizationViewModel = hiltViewModel()) {
 fun OrganizationContent(state: OrgUiState, vm: OrganizationViewModel) {
     val c = TayTheme.colors
     ScreenScaffold(
-        title = "Organisation & branding",
+        title = tr("Organisation & branding"),
         bottomBar = { if (state.dirty || state.saving) SaveBar(state, vm) },
     ) { padding ->
         ContentWidth(Modifier.padding(padding)) {
@@ -131,17 +132,17 @@ fun OrganizationContent(state: OrgUiState, vm: OrganizationViewModel) {
     }
     state.wlEditor?.let { e ->
         TayDialog(
-            title = if (e.editingId == null) "Add application" else "Edit application", onDismiss = vm::closeEntryEditor,
-            confirmLabel = if (e.editingId == null) "Add" else "Done", onConfirm = vm::commitEntry, modifier = Modifier.padding(16.dp),
+            title = if (e.editingId == null) tr("Add application") else tr("Edit application"), onDismiss = vm::closeEntryEditor,
+            confirmLabel = if (e.editingId == null) tr("Add") else tr("Done"), onConfirm = vm::commitEntry, modifier = Modifier.padding(16.dp),
         ) {
-            TayTextField(e.name, vm::onEntryName, label = "Application name", placeholder = "Microsoft Teams", error = e.errors["name"], maxLength = 120)
-            TayTextField(e.identifier, vm::onEntryIdentifier, label = "Identifier", placeholder = "com.microsoft.teams", error = e.errors["identifier"], keyboardType = KeyboardType.Uri, maxLength = 100)
+            TayTextField(e.name, vm::onEntryName, label = tr("Application name"), placeholder = tr("Microsoft Teams"), error = e.errors["name"], maxLength = 120)
+            TayTextField(e.identifier, vm::onEntryIdentifier, label = tr("Identifier"), placeholder = "com.microsoft.teams", error = e.errors["identifier"], keyboardType = KeyboardType.Uri, maxLength = 100)
         }
     }
     state.removing?.let { w ->
         ConfirmDialog(
-            title = "Remove ${w.name}?", message = "Tasks from this app will be rejected once you save. Tasks it already created are not affected.",
-            confirmLabel = "Remove", onConfirm = vm::confirmRemoveEntry, onDismiss = vm::cancelRemoveEntry, destructive = true,
+            title = tr("Remove {name}?", "name" to w.name), message = tr("Tasks from this app will be rejected once you save. Tasks it already created are not affected."),
+            confirmLabel = tr("Remove"), onConfirm = vm::confirmRemoveEntry, onDismiss = vm::cancelRemoveEntry, destructive = true,
         )
     }
 }
@@ -152,9 +153,9 @@ private fun SaveBar(state: OrgUiState, vm: OrganizationViewModel) {
     Column(Modifier.fillMaxWidth().background(c.surface).navigationBarsPadding()) {
         TayDivider()
         Row(Modifier.fillMaxWidth().padding(horizontal = AppDimensions.gutter, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f)) { if (state.dirty) TayBadge("Unsaved changes", tone = Tone.Warning) }
-            TayButton("Reset", vm::reset, variant = ButtonVariant.Ghost, enabled = state.dirty && !state.saving)
-            TayButton("Save changes", vm::save, enabled = state.dirty, loading = state.saving)
+            Row(Modifier.weight(1f)) { if (state.dirty) TayBadge(tr("Unsaved changes"), tone = Tone.Warning) }
+            TayButton(tr("Reset"), vm::reset, variant = ButtonVariant.Ghost, enabled = state.dirty && !state.saving)
+            TayButton(tr("Save changes"), vm::save, enabled = state.dirty, loading = state.saving)
         }
     }
 }
@@ -167,21 +168,21 @@ private fun androidx.compose.foundation.lazy.LazyListScope.profileItems(state: O
         val zones = ProfileRules.timezones(p.timezone)
         TayCard {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                CardHeader("Organisation profile")
-                TayTextField(p.name, { v -> vm.onProfile({ it.copy(name = v) }, "name") }, label = "Organisation name", required = true, error = state.errors["name"], maxLength = 180)
+                CardHeader(tr("Organisation profile"))
+                TayTextField(p.name, { v -> vm.onProfile({ it.copy(name = v) }, "name") }, label = tr("Organisation name"), required = true, error = state.errors["name"], maxLength = 180)
                 TayDropdown(
-                    options = listOf(Option("", "Not set")) + ProfileRules.industries(p.industry).map { Option(it, it) }, selected = p.industry,
-                    onSelected = { v -> vm.onProfile({ it.copy(industry = v) }, "industry") }, label = "Industry", error = state.errors["industry"],
+                    options = listOf(Option("", tr("Not set"))) + ProfileRules.industries(p.industry).map { Option(it, tr(it)) }, selected = p.industry,
+                    onSelected = { v -> vm.onProfile({ it.copy(industry = v) }, "industry") }, label = tr("Industry"), error = state.errors["industry"],
                 )
                 TayPickerField(
                     options = zones.map { Option(it, ProfileRules.zoneLabel(it)) }, selected = setOf(p.timezone), multi = false,
                     onChange = { v -> v.firstOrNull()?.let { z -> vm.onProfile({ it.copy(timezone = z) }, "timezone") } },
-                    label = "Timezone", error = state.errors["timezone"], hint = "Used for deadlines, digests and carry-forward.", sheetTitle = "Timezone",
+                    label = tr("Timezone"), error = state.errors["timezone"], hint = tr("Used for deadlines, digests and carry-forward."), sheetTitle = tr("Timezone"),
                 )
                 TayDropdown(
                     options = ProfileRules.CURRENCIES.map { Option(it, ProfileRules.currencyLabel(it)) }, selected = p.currency,
-                    onSelected = { v -> vm.onProfile({ it.copy(currency = v) }, "currency") }, label = "Currency", error = state.errors["currency"],
-                    hint = "Default currency for expense entries.",
+                    onSelected = { v -> vm.onProfile({ it.copy(currency = v) }, "currency") }, label = tr("Currency"), error = state.errors["currency"],
+                    hint = tr("Default currency for expense entries."),
                 )
             }
         }
@@ -203,34 +204,34 @@ private fun BrandingForm(state: OrgUiState, vm: OrganizationViewModel) {
     val logo = rememberLogoImage(b.logo)
     TayCard {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            CardHeader("White-label branding", subtitle = "Applied across the app for everyone in your organisation")
+            CardHeader(tr("White-label branding"), subtitle = tr("Applied across the app for everyone in your organisation"))
             TayTextField(
-                b.appName, { v -> vm.onBranding({ it.copy(appName = v) }, "appName") }, label = "App name", required = true, error = state.errors["appName"],
-                hint = "Shown in the sidebar and app header.", maxLength = BrandingRules.APP_NAME_MAX,
+                b.appName, { v -> vm.onBranding({ it.copy(appName = v) }, "appName") }, label = tr("App name"), required = true, error = state.errors["appName"],
+                hint = tr("Shown in the sidebar and app header."), maxLength = BrandingRules.APP_NAME_MAX,
             )
-            ColorPickerField(b.color, vm::onColor, BrandingRules.SWATCHES, label = "Primary colour", error = state.errors["primaryColor"])
+            ColorPickerField(b.color, vm::onColor, BrandingRules.SWATCHES, label = tr("Primary colour"), error = state.errors["primaryColor"])
             if (Hex.isLowContrast(b.color)) {
                 InfoBanner(
-                    "This colour is very light (contrast ${"%.1f".format(Hex.contrastWithWhite(b.color))}:1 against white). Links and highlights may be hard to read — pick a darker shade for accessibility.",
+                    tr("This colour is very light (contrast {ratio}:1 against white). Links and highlights may be hard to read — pick a darker shade for accessibility.", "ratio" to "%.1f".format(Hex.contrastWithWhite(b.color))),
                     tone = Tone.Warning, icon = Lucide.TriangleAlert,
                 )
             }
-            FieldFrame("Logo", error = state.errors["logo"], hint = if (state.errors["logo"] == null) "PNG or JPG. It is resized to fit 256 px automatically. A square image works best." else null) {
+            FieldFrame(tr("Logo"), error = state.errors["logo"], hint = if (state.errors["logo"] == null) tr("PNG or JPG. It is resized to fit 256 px automatically. A square image works best.") else null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         Modifier.size(64.dp).clip(RoundedCornerShape(12.dp)).background(c.surface2).border(BorderStroke(1.dp, c.border), RoundedCornerShape(12.dp)),
                         contentAlignment = Alignment.Center,
                     ) {
-                        if (logo != null) Image(logo, "Logo preview", Modifier.size(64.dp), contentScale = ContentScale.Fit)
+                        if (logo != null) Image(logo, tr("Logo preview"), Modifier.size(64.dp), contentScale = ContentScale.Fit)
                         else Icon(Lucide.ImagePlus, null, Modifier.size(24.dp), tint = c.subtle)
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         TayButton(
-                            if (b.logo != null) "Replace logo" else "Upload logo",
+                            if (b.logo != null) tr("Replace logo") else tr("Upload logo"),
                             { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                             variant = ButtonVariant.Secondary, size = ButtonSize.Sm, loading = state.logoBusy,
                         )
-                        if (b.logo != null) TayButton("Remove", vm::removeLogo, variant = ButtonVariant.Ghost, size = ButtonSize.Sm, leadingIcon = Lucide.Trash2, enabled = !state.logoBusy)
+                        if (b.logo != null) TayButton(tr("Remove"), vm::removeLogo, variant = ButtonVariant.Ghost, size = ButtonSize.Sm, leadingIcon = Lucide.Trash2, enabled = !state.logoBusy)
                     }
                 }
             }
@@ -259,39 +260,39 @@ private fun BrandPreview(b: BrandingDraft) {
     val logo = rememberLogoImage(b.logo)
     TayCard {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            CardHeader("Live preview", subtitle = "How the app will look after saving")
+            CardHeader(tr("Live preview"), subtitle = tr("How the app will look after saving"))
             TayTheme(pref = if (outer.isDark) ThemePref.Dark else ThemePref.Light, brandHex = BrandingRules.previewColor(b)) {
                 val c = TayTheme.colors
                 Column(
                     Modifier.fillMaxWidth().clip(AppShapes.card).background(c.bg).border(BorderStroke(1.dp, c.border), AppShapes.card)
-                        .clearAndSetSemantics { contentDescription = "Preview of the app header, navigation and buttons in your brand colour" },
+                        .clearAndSetSemantics { contentDescription = tr("Preview of the app header, navigation and buttons in your brand colour") },
                 ) {
                     Row(Modifier.fillMaxWidth().background(c.surface).padding(horizontal = 14.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (logo != null) Image(logo, null, Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)), contentScale = ContentScale.Fit)
                         else Box(Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(c.brand), contentAlignment = Alignment.Center) {
                             Text((b.appName.trim().firstOrNull() ?: 'A').uppercase(), color = contrastOn(c.brand), style = MaterialTheme.typography.labelLarge)
                         }
-                        Text(b.appName.trim().ifEmpty { "App name" }, style = MaterialTheme.typography.titleSmall, color = c.fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(b.appName.trim().ifEmpty { tr("App name") }, style = MaterialTheme.typography.titleSmall, color = c.fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     TayDivider()
                     Row(Modifier.fillMaxWidth()) {
                         Column(Modifier.weight(0.42f).background(c.surface).padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Row(Modifier.fillMaxWidth().clip(AppShapes.control).background(c.brandSoft).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Lucide.ListChecks, null, Modifier.size(14.dp), tint = c.brand)
-                                Text("Tasks", style = MaterialTheme.typography.labelMedium, color = c.brand)
+                                Text(tr("Tasks"), style = MaterialTheme.typography.labelMedium, color = c.brand)
                             }
                             Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Lucide.Bell, null, Modifier.size(14.dp), tint = c.muted)
-                                Text("Alerts", style = MaterialTheme.typography.labelMedium, color = c.muted)
+                                Text(tr("Alerts"), style = MaterialTheme.typography.labelMedium, color = c.muted)
                             }
                         }
                         Column(Modifier.weight(0.58f).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.Start) {
-                            Text("3 new", Modifier.clip(AppShapes.chip).background(c.brandSoft).padding(horizontal = 8.dp, vertical = 2.dp), style = MaterialTheme.typography.labelMedium, color = c.brand)
+                            Text(tr("3 new"), Modifier.clip(AppShapes.chip).background(c.brandSoft).padding(horizontal = 8.dp, vertical = 2.dp), style = MaterialTheme.typography.labelMedium, color = c.brand)
                             Text(
-                                "Create task", Modifier.clip(AppShapes.control).background(c.brand).padding(horizontal = 12.dp, vertical = 8.dp),
+                                tr("Create task"), Modifier.clip(AppShapes.control).background(c.brand).padding(horizontal = 12.dp, vertical = 8.dp),
                                 style = MaterialTheme.typography.labelLarge, color = c.brandFg,
                             )
-                            Text("View all tasks →", style = MaterialTheme.typography.bodySmall, color = c.brand)
+                            Text(tr("View all tasks →"), style = MaterialTheme.typography.bodySmall, color = c.brand)
                         }
                     }
                 }
@@ -305,13 +306,13 @@ private fun BrandPreview(b: BrandingDraft) {
 private fun androidx.compose.foundation.lazy.LazyListScope.whitelistItems(state: OrgUiState, vm: OrganizationViewModel) {
     item {
         InfoBanner(
-            "Only enabled apps on this list can create tasks through integrations (e.g. from email or chat). Source applications allowed to push tasks into your organisation.",
+            tr("Only enabled apps on this list can create tasks through integrations (e.g. from email or chat). Source applications allowed to push tasks into your organisation."),
             tone = Tone.Info, icon = Lucide.Info,
         )
     }
-    item { TayButton("Add application", vm::openAddEntry, leadingIcon = Lucide.Plus) }
+    item { TayButton(tr("Add application"), vm::openAddEntry, leadingIcon = Lucide.Plus) }
     if (state.whitelist.isEmpty()) {
-        item { TayCard { Text("No applications whitelisted.", style = MaterialTheme.typography.bodyMedium, color = TayTheme.colors.muted) } }
+        item { TayCard { Text(tr("No applications whitelisted."), style = MaterialTheme.typography.bodyMedium, color = TayTheme.colors.muted) } }
     }
     items(state.whitelist, key = { it.id }) { w -> WhitelistCard(w, vm) }
 }
@@ -323,9 +324,9 @@ private fun WhitelistCard(w: WhitelistEntry, vm: OrganizationViewModel) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             TaySwitchRow(w.enabled, { vm.toggleEntry(w.id, it) }, w.name, description = w.identifier)
             Row(horizontalArrangement = Arrangement.spacedBy(0.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (w.enabled) "Enabled" else "Disabled", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = if (w.enabled) c.success else c.subtle)
-                TayIconButton(Lucide.Pencil, "Edit ${w.name}", { vm.openEditEntry(w) })
-                TayIconButton(Lucide.Trash2, "Remove ${w.name}", { vm.askRemoveEntry(w) }, tint = c.danger)
+                Text(if (w.enabled) tr("Enabled") else tr("Disabled"), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = if (w.enabled) c.success else c.subtle)
+                TayIconButton(Lucide.Pencil, tr("Edit {name}", "name" to w.name), { vm.openEditEntry(w) })
+                TayIconButton(Lucide.Trash2, tr("Remove {name}", "name" to w.name), { vm.askRemoveEntry(w) }, tint = c.danger)
             }
         }
     }
@@ -338,19 +339,19 @@ private fun androidx.compose.foundation.lazy.LazyListScope.carryItems(state: Org
         val d = state.carry
         TayCard {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                CardHeader("Carry-forward & aging", subtitle = "What happens to unfinished tasks at the end of a period")
+                CardHeader(tr("Carry-forward & aging"), subtitle = tr("What happens to unfinished tasks at the end of a period"))
                 TaySwitchRow(
-                    d.enabled, { v -> vm.onCarry { it.copy(enabled = v) } }, "Carry forward unfinished tasks",
-                    description = "Open tasks roll over into the next period automatically and their carry-forward count increases.",
+                    d.enabled, { v -> vm.onCarry { it.copy(enabled = v) } }, tr("Carry forward unfinished tasks"),
+                    description = tr("Open tasks roll over into the next period automatically and their carry-forward count increases."),
                 )
-                FieldFrame("Period") {
+                FieldFrame(tr("Period")) {
                     ChoiceChips(
-                        options = listOf(Option(CarryPeriod.Daily, "Daily", enabled = d.enabled), Option(CarryPeriod.Weekly, "Weekly", enabled = d.enabled)),
+                        options = listOf(Option(CarryPeriod.Daily, tr("Daily"), enabled = d.enabled), Option(CarryPeriod.Weekly, tr("Weekly"), enabled = d.enabled)),
                         selected = setOf(d.period), onToggle = vm::setCarryPeriod,
                     )
                 }
                 TayTextField(
-                    d.threshold, { v -> vm.onCarry { it.copy(threshold = v.filter(Char::isDigit).take(2)) } }, label = "Aging alert threshold", enabled = d.enabled,
+                    d.threshold, { v -> vm.onCarry { it.copy(threshold = v.filter(Char::isDigit).take(2)) } }, label = tr("Aging alert threshold"), enabled = d.enabled,
                     keyboardType = KeyboardType.Number, error = state.errors["agingThreshold"], hint = CarryRules.hint(d.threshold),
                 )
             }

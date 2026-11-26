@@ -84,6 +84,7 @@ import com.composables.icons.lucide.Repeat2
 import com.composables.icons.lucide.ShieldAlert
 import com.composables.icons.lucide.TriangleAlert
 import com.composables.icons.lucide.UserPlus
+import co.tay.app.core.i18n.tr
 
 @Composable
 fun AdminDashboardScreen(
@@ -100,7 +101,7 @@ fun AdminDashboardScreen(
     val teams by vm.teams.collectAsStateWithLifecycle()
     val user = LocalCurrentUser.current
     val canAssign = user?.can(Perm.TASK_ASSIGN) == true
-    ScreenScaffold(title = "Admin dashboard") { padding ->
+    ScreenScaffold(title = tr("Admin dashboard")) { padding ->
         PullRefreshBox(state.refreshing, { vm.load(refresh = true) }, Modifier.fillMaxSize().padding(padding)) {
             ContentWidth {
                 when (val d = state.data) {
@@ -149,13 +150,13 @@ fun DashboardContent(
     val counts = AlertRules.counts(data.alerts)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item {
-            Text("Organisation-wide task health, workload and alerts", style = MaterialTheme.typography.bodyMedium, color = c.muted)
+            Text(tr("Organisation-wide task health, workload and alerts"), style = MaterialTheme.typography.bodyMedium, color = c.muted)
         }
         if (canAssign || canBulk || canReports) item {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (canAssign) TayButton("Assign task", onAssign, leadingIcon = Lucide.UserPlus)
-                if (canBulk) TayButton("Bulk upload", onBulk, variant = ButtonVariant.Secondary, leadingIcon = Lucide.FileSpreadsheet)
-                if (canReports) TayButton("Reports", onReports, variant = ButtonVariant.Secondary, leadingIcon = Lucide.ChartColumn)
+                if (canAssign) TayButton(tr("Assign task"), onAssign, leadingIcon = Lucide.UserPlus)
+                if (canBulk) TayButton(tr("Bulk upload"), onBulk, variant = ButtonVariant.Secondary, leadingIcon = Lucide.FileSpreadsheet)
+                if (canReports) TayButton(tr("Reports"), onReports, variant = ButtonVariant.Secondary, leadingIcon = Lucide.ChartColumn)
             }
         }
         item { Totals(data, onTile) }
@@ -164,8 +165,8 @@ fun DashboardContent(
             GridRows(listOf(0, 1, 2), cols) { i ->
                 when (i) {
                     0 -> ExtensionsCard(data.pendingExtensions, if (canExt) onExtensions else null)
-                    1 -> MiniCard("Follow-ups", Lucide.AlarmClock, c.info, listOf(Triple("Pending", data.followUps.pending, c.warning), Triple("Done", data.followUps.done, c.success), Triple("Rescheduled", data.followUps.rescheduled, c.info)))
-                    else -> MiniCard("Carry-forward", Lucide.Repeat2, c.brand, listOf(Triple("Tasks carried", data.carryForward.tasks, c.fg), Triple("Aging (over threshold)", data.carryForward.aging, if (data.carryForward.aging > 0) c.danger else c.fg)))
+                    1 -> MiniCard(tr("Follow-ups"), Lucide.AlarmClock, c.info, listOf(Triple(tr("Pending"), data.followUps.pending, c.warning), Triple(tr("Done"), data.followUps.done, c.success), Triple(tr("Rescheduled"), data.followUps.rescheduled, c.info)))
+                    else -> MiniCard(tr("Carry-forward"), Lucide.Repeat2, c.brand, listOf(Triple(tr("Tasks carried"), data.carryForward.tasks, c.fg), Triple(tr("Aging (over threshold)"), data.carryForward.aging, if (data.carryForward.aging > 0) c.danger else c.fg)))
                 }
             }
         }
@@ -175,9 +176,9 @@ fun DashboardContent(
         }
         item { Workload(data) }
         item {
-            SectionCard("Alerts", subtitle = "Tasks that need attention") {
+            SectionCard(tr("Alerts"), subtitle = tr("Tasks that need attention")) {
                 ChoiceChips(AlertFilter.entries.map { Option(it, "${it.label} (${counts[it] ?: 0})") }, setOf(filter), { onFilter(it) })
-                if (alerts.isEmpty()) EmptyState("Nothing needs attention", body = "No tasks match this filter.", icon = Lucide.CircleCheck)
+                if (alerts.isEmpty()) EmptyState(tr("Nothing needs attention"), body = tr("No tasks match this filter."), icon = Lucide.CircleCheck)
             }
         }
         items(alerts, key = { "${it.kind}-${it.taskId}" }) { a -> AlertRow(a, canAssign, onOpenTask, onAlertAction) }
@@ -187,16 +188,16 @@ fun DashboardContent(
 @Composable
 private fun Totals(data: AdminDashboardResponse, onTile: (TaskStatus?) -> Unit) {
     val t = data.totals
-    data class Tile(val label: String, val value: Int, val tone: Tone, val status: TaskStatus?, val clickable: Boolean = true)
+    data class Tile(val label: String, val value: Int, val tone: Tone, val status: TaskStatus?, val clickLabel: String, val clickable: Boolean = true)
     val tiles = listOf(
-        Tile("Total", t.total, Tone.Brand, null), Tile("Pending", t.pending, Tone.Neutral, TaskStatus.Pending),
-        Tile("In progress", t.inProgress, Tone.Info, TaskStatus.InProgress), Tile("Completed", t.completed, Tone.Success, TaskStatus.Completed),
-        Tile("Overdue", t.overdue, Tone.Danger, TaskStatus.Overdue), Tile("Escalated", t.escalated, Tone.Warning, null, clickable = false),
+        Tile(tr("Total"), t.total, Tone.Brand, null, tr("Show total tasks")), Tile(tr("Pending"), t.pending, Tone.Neutral, TaskStatus.Pending, tr("Show pending tasks")),
+        Tile(tr("In progress"), t.inProgress, Tone.Info, TaskStatus.InProgress, tr("Show in progress tasks")), Tile(tr("Completed"), t.completed, Tone.Success, TaskStatus.Completed, tr("Show completed tasks")),
+        Tile(tr("Overdue"), t.overdue, Tone.Danger, TaskStatus.Overdue, tr("Show overdue tasks")), Tile(tr("Escalated"), t.escalated, Tone.Warning, null, tr("Show escalated tasks"), clickable = false),
     )
     GridRows(tiles, adaptiveColumns(compact = 2, medium = 3, expanded = 6)) { tile ->
         Box(
             Modifier.clip(AppShapes.card).then(
-                if (tile.clickable) Modifier.clickable(onClickLabel = "Show ${tile.label.lowercase()} tasks") { onTile(tile.status) } else Modifier,
+                if (tile.clickable) Modifier.clickable(onClickLabel = tile.clickLabel) { onTile(tile.status) } else Modifier,
             ),
         ) { StatTile(tile.label, tile.value.toString(), tone = tile.tone) }
     }
@@ -210,13 +211,13 @@ private fun ExtensionsCard(count: Int, onOpen: (() -> Unit)?) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.size(40.dp).clip(AppShapes.control).background(c.warningSoft), contentAlignment = Alignment.Center) { Icon(Lucide.Hourglass, null, tint = c.warning) }
                 Column {
-                    Text("Pending extension requests", style = MaterialTheme.typography.titleSmall, color = c.fg)
+                    Text(tr("Pending extension requests"), style = MaterialTheme.typography.titleSmall, color = c.fg)
                     Text(count.toString(), style = MaterialTheme.typography.headlineMedium, color = c.fg)
                 }
             }
-            Text(if (count > 0) "Employees are waiting for a decision on new deadlines." else "No requests waiting.", style = MaterialTheme.typography.bodySmall, color = c.muted)
+            Text(if (count > 0) tr("Employees are waiting for a decision on new deadlines.") else tr("No requests waiting."), style = MaterialTheme.typography.bodySmall, color = c.muted)
             if (onOpen != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Review requests", style = MaterialTheme.typography.labelLarge, color = c.brandStrong)
+                Text(tr("Review requests"), style = MaterialTheme.typography.labelLarge, color = c.brandStrong)
                 Icon(Lucide.ArrowRight, null, Modifier.size(16.dp), tint = c.brandStrong)
             }
         }
@@ -257,20 +258,20 @@ private fun CategoryChart(data: AdminDashboardResponse) {
     val c = TayTheme.colors
     val rows = DashboardStats.categoryRows(data)
     fun colorOf(r: CategorySlice) = r.color?.let { parseHexColor(it) } ?: c.subtle
-    SectionCard("Tasks by category", subtitle = "All ${data.totals.total} tasks, with overdue count") {
-        if (rows.isEmpty()) EmptyState("No tasks yet")
+    SectionCard(tr("Tasks by category"), subtitle = tr("All {total} tasks, with overdue count", "total" to data.totals.total)) {
+        if (rows.isEmpty()) EmptyState(tr("No tasks yet"))
         else {
             SimpleBarChart(
                 rows.map { ChartPoint(it.name, it.count.toDouble(), colorOf(it)) },
-                description = "Tasks per category",
+                description = tr("Tasks per category"),
             )
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 rows.forEach { r ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Box(Modifier.size(10.dp).clip(CircleShape).background(colorOf(r)))
                         Text(r.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = c.fg, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text("${r.count} task${if (r.count == 1) "" else "s"}", style = MaterialTheme.typography.bodySmall, color = c.muted)
-                        if (r.overdue > 0) TayBadge("${r.overdue} overdue", tone = Tone.Danger)
+                        Text(tr("{count, plural, one {# task} other {# tasks}}", "count" to r.count), style = MaterialTheme.typography.bodySmall, color = c.muted)
+                        if (r.overdue > 0) TayBadge(tr("{count} overdue", "count" to r.overdue), tone = Tone.Danger)
                     }
                 }
             }
@@ -283,10 +284,10 @@ private fun PriorityDonut(data: AdminDashboardResponse) {
     val c = TayTheme.colors
     fun color(p: Priority) = when (p) { Priority.High -> c.danger; Priority.Medium -> c.warning; Priority.Low -> c.info }
     val total = data.byPriority.sumOf { it.count }
-    SectionCard("Open tasks by priority") {
-        if (total == 0) EmptyState("No open tasks")
+    SectionCard(tr("Open tasks by priority")) {
+        if (total == 0) EmptyState(tr("No open tasks"))
         else Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            DonutChart(data.byPriority.map { ChartPoint(it.priority.label, it.count.toDouble(), color(it.priority)) }, centerValue = total.toString(), centerLabel = "open", description = "Open tasks by priority")
+            DonutChart(data.byPriority.map { ChartPoint(it.priority.label, it.count.toDouble(), color(it.priority)) }, centerValue = total.toString(), centerLabel = tr("open"), description = tr("Open tasks by priority"))
             ChartLegend(data.byPriority.map { "${it.priority.label} · ${it.count}" to color(it.priority) })
         }
     }
@@ -297,11 +298,11 @@ private fun Workload(data: AdminDashboardResponse) {
     val c = TayTheme.colors
     val rows = AlertRules.workloadOrder(data)
     val max = (rows.maxOfOrNull { it.open + it.overdue } ?: 1).coerceAtLeast(1)
-    SectionCard("Workload by person", subtitle = "Sorted by current load") {
-        if (rows.isEmpty()) EmptyState("No active employees")
+    SectionCard(tr("Workload by person"), subtitle = tr("Sorted by current load")) {
+        if (rows.isEmpty()) EmptyState(tr("No active employees"))
         else Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             rows.forEach { r -> WorkloadRow(r, max) }
-            ChartLegend(listOf("Open" to c.brand, "Overdue" to c.danger))
+            ChartLegend(listOf(tr("Open") to c.brand, tr("Overdue") to c.danger))
         }
     }
 }
@@ -312,12 +313,12 @@ private fun WorkloadRow(r: AdminWorkload, max: Int) {
     val load = r.open + r.overdue
     val onTimeText = DashboardStats.onTimeText(r.completed, r.onTimeRate)
     val onTimeColor = if (onTimeText == null) c.subtle else if (r.onTimeRate >= 80) c.success else if (r.onTimeRate >= 50) c.warning else c.danger
-    Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = "${r.name}: ${r.open} open, ${r.overdue} overdue, ${r.completed} completed, ${onTimeText ?: "no completed tasks yet"}" }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = tr("{name}: {open} open, {overdue} overdue, {completed} completed, {onTime}", "name" to r.name, "open" to r.open, "overdue" to r.overdue, "completed" to r.completed, "onTime" to (onTimeText ?: tr("no completed tasks yet"))) }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(r.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = c.fg, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(onTimeText ?: "No completed yet", style = MaterialTheme.typography.labelLarge, color = onTimeColor)
+            Text(onTimeText ?: tr("No completed yet"), style = MaterialTheme.typography.labelLarge, color = onTimeColor)
         }
-        Text("${r.open} open · ${r.overdue} overdue · ${r.completed} completed", style = MaterialTheme.typography.bodySmall, color = if (r.overdue > 0) c.danger else c.muted)
+        Text(tr("{open} open · {overdue} overdue · {completed} completed", "open" to r.open, "overdue" to r.overdue, "completed" to r.completed), style = MaterialTheme.typography.bodySmall, color = if (r.overdue > 0) c.danger else c.muted)
         Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(c.surface2)) {
             if (load > 0) Row(Modifier.fillMaxWidth(load / max.toFloat()).fillMaxHeight()) {
                 if (r.open > 0) Box(Modifier.weight(r.open.toFloat()).fillMaxHeight().background(c.brand))
@@ -331,7 +332,7 @@ private fun WorkloadRow(r: AdminWorkload, max: Int) {
 @Composable
 private fun AlertRow(a: AdminAlert, canAssign: Boolean, onOpenTask: (String) -> Unit, onAction: (AdminAlert, Boolean) -> Unit) {
     val c = TayTheme.colors
-    val (label, tone) = when (a.kind) { "overdue" -> "Overdue" to Tone.Danger; "aging" -> "Aging" to Tone.Warning; else -> "Escalated" to Tone.Info }
+    val (label, tone) = when (a.kind) { "overdue" -> tr("Overdue") to Tone.Danger; "aging" -> tr("Aging") to Tone.Warning; else -> tr("Escalated") to Tone.Info }
     TayCard(onClick = { onOpenTask(a.taskId) }) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -341,8 +342,8 @@ private fun AlertRow(a: AdminAlert, canAssign: Boolean, onOpenTask: (String) -> 
             Text(a.title, style = MaterialTheme.typography.titleSmall, color = c.fg)
             Text(a.detail + if (a.assigneeNames.isNotEmpty()) " · ${a.assigneeNames.joinToString(", ")}" else "", style = MaterialTheme.typography.bodySmall, color = c.muted)
             if (canAssign) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                TayButton("Reassign", { onAction(a, false) }, variant = ButtonVariant.Secondary, size = ButtonSize.Sm)
-                if (AlertRules.canEscalate(a)) TayButton("Escalate", { onAction(a, true) }, variant = ButtonVariant.Outline, size = ButtonSize.Sm)
+                TayButton(tr("Reassign"), { onAction(a, false) }, variant = ButtonVariant.Secondary, size = ButtonSize.Sm)
+                if (AlertRules.canEscalate(a)) TayButton(tr("Escalate"), { onAction(a, true) }, variant = ButtonVariant.Outline, size = ButtonSize.Sm)
             }
         }
     }

@@ -30,8 +30,13 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalDateTime
 import javax.inject.Inject
+import co.tay.app.core.i18n.tr
 
-enum class ExportKind(val label: String, val ext: String) { Pdf("PDF", "pdf"), Excel("Excel", "xlsx"), Csv("CSV", "csv") }
+enum class ExportKind(val ext: String) {
+    Pdf("pdf"), Excel("xlsx"), Csv("csv");
+
+    val label: String get() = when (this) { Pdf -> "PDF"; Excel -> tr("Excel"); Csv -> "CSV" }
+}
 
 data class ReportsState(
     val filters: ReportFilters = ReportFilters(),
@@ -100,12 +105,12 @@ class ReportsViewModel @Inject constructor(
         val data = (s.result as? Loadable.Content)?.data ?: return
         val q = s.applied ?: return
         if (s.exporting != null) return
-        if (session.currentUser?.can(co.tay.app.domain.model.Perm.REPORT_EXPORT) != true) { messenger.error("You don't have permission to export reports"); return }
+        if (session.currentUser?.can(co.tay.app.domain.model.Perm.REPORT_EXPORT) != true) { messenger.error(tr("You don't have permission to export reports")); return }
         viewModelScope.launch {
             _state.update { it.copy(exporting = kind) }
             runCatching {
                 val org = session.organizationFlow.value
-                val meta = ReportMeta(org?.name ?: "Organisation", ReportExport.brandColor(org?.branding?.primaryColor), filterSummary(q), LocalDateTime.now())
+                val meta = ReportMeta(org?.name ?: tr("Organisation"), ReportExport.brandColor(org?.branding?.primaryColor), filterSummary(q), LocalDateTime.now())
                 val name = ReportExport.fileName(kind.ext)
                 val file = files.saveToCache(name) { out ->
                     when (kind) {
@@ -116,7 +121,7 @@ class ReportsViewModel @Inject constructor(
                 }
                 ExportedFile(file, name, when (kind) { ExportKind.Pdf -> ExportedFile.MIME_PDF; ExportKind.Excel -> ExportedFile.MIME_XLSX; ExportKind.Csv -> ExportedFile.MIME_CSV })
             }.onSuccess { _effects.send(ReportsEffect.Exported(it)) }
-                .onFailure { messenger.error("${kind.label} export failed", it.message) }
+                .onFailure { messenger.error(tr("{label} export failed", "label" to kind.label), it.message) }
             _state.update { it.copy(exporting = null) }
         }
     }
@@ -127,7 +132,7 @@ class ReportsViewModel @Inject constructor(
     fun saveTo(f: ExportedFile, uri: Uri) {
         viewModelScope.launch {
             when (val r = files.copyTo(f.file, uri)) {
-                is AppResult.Success -> messenger.success("Saved to your device")
+                is AppResult.Success -> messenger.success(tr("Saved to your device"))
                 is AppResult.Failure -> messenger.error(r.error)
             }
         }

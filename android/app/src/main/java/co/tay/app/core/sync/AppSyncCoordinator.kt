@@ -5,6 +5,7 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import co.tay.app.core.common.ApplicationScope
+import co.tay.app.core.i18n.LanguageSync
 import co.tay.app.core.network.NetworkMonitor
 import co.tay.app.core.notify.NotificationWorkScheduler
 import co.tay.app.core.notify.ReminderScheduler
@@ -38,6 +39,7 @@ class AppSyncCoordinator @Inject constructor(
     private val shownStore: ShownNotificationStore,
     private val taskDao: TaskDao,
     private val json: Json,
+    private val languageSync: LanguageSync,
     @ApplicationScope private val scope: CoroutineScope,
 ) {
     private fun ready() = monitor.isOnline.value && session.state.value is SessionState.Authenticated
@@ -48,6 +50,7 @@ class AppSyncCoordinator @Inject constructor(
             session.state.collect { s ->
                 when (s) {
                     is SessionState.Authenticated -> {
+                        scope.launch { languageSync.reconcile() }
                         notificationScheduler.schedule()
                         reminders.sync(taskDao.all().mapNotNull { it.toTask(json) })
                     }

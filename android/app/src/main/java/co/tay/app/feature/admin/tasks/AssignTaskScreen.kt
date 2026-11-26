@@ -53,6 +53,7 @@ import co.tay.app.core.designsystem.components.TayTextField
 import co.tay.app.domain.model.Priority
 import com.composables.icons.lucide.ChevronDown
 import com.composables.icons.lucide.Lucide
+import co.tay.app.core.i18n.tr
 
 @Composable
 fun AssignTaskScreen(onDone: () -> Unit, onBack: () -> Unit, vm: AssignTaskViewModel = hiltViewModel()) {
@@ -68,20 +69,20 @@ fun AssignTaskScreen(onDone: () -> Unit, onBack: () -> Unit, vm: AssignTaskViewM
     val cat = categories.firstOrNull { it.id == f.categoryId }
     val preview = AssignTaskRules.numberPreview(cat)
 
-    ScreenScaffold(title = "Assign tasks", onBack = onBack) { padding ->
+    ScreenScaffold(title = tr("Assign tasks"), onBack = onBack) { padding ->
         ContentWidth(maxWidth = AppDimensions.FormMaxWidth) {
             Column(
                 Modifier.fillMaxWidth().padding(padding).verticalScroll(rememberScrollState()).imePadding().padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Text("Create a task and assign it to one or more people or a whole team", style = MaterialTheme.typography.bodyMedium, color = TayTheme.colors.muted)
+                Text(tr("Create a task and assign it to one or more people or a whole team"), style = MaterialTheme.typography.bodyMedium, color = TayTheme.colors.muted)
 
                 TayCard {
                     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        CardHeader("Assign to", subtitle = "Pick people or add a whole team")
-                        FieldFrame("Assignment mode", hint = if (f.mode == AssignMode.Shared) "Everyone selected works on the same task and sees the same status." else "Creates ${if (f.assignees.isEmpty()) "one" else f.assignees.size.toString()} independent task${if (f.assignees.size == 1) "" else "s"}, one per person.") {
+                        CardHeader(tr("Assign to"), subtitle = tr("Pick people or add a whole team"))
+                        FieldFrame(tr("Assignment mode"), hint = if (f.mode == AssignMode.Shared) tr("Everyone selected works on the same task and sees the same status.") else if (f.assignees.isEmpty()) tr("Creates one independent task, one per person.") else tr("Creates {count, plural, one {# independent task} other {# independent tasks}}, one per person.", "count" to f.assignees.size)) {
                             ChoiceChips(
-                                listOf(Option(AssignMode.Shared, "One shared task"), Option(AssignMode.Separate, "Separate task per person")),
+                                listOf(Option(AssignMode.Shared, tr("One shared task")), Option(AssignMode.Separate, tr("Separate task per person"))),
                                 setOf(f.mode), { m -> vm.edit { it.copy(mode = m) } },
                             )
                         }
@@ -90,36 +91,36 @@ fun AssignTaskScreen(onDone: () -> Unit, onBack: () -> Unit, vm: AssignTaskViewM
                             error = e["assigneeIds"], onClick = { pickerOpen = true },
                         )
                         vm.effectiveTeamId()?.let { id ->
-                            Text("Linked to team ${teams.firstOrNull { it.id == id }?.name}.", style = MaterialTheme.typography.bodySmall, color = TayTheme.colors.muted)
+                            Text(tr("Linked to team {name}.", "name" to teams.firstOrNull { it.id == id }?.name), style = MaterialTheme.typography.bodySmall, color = TayTheme.colors.muted)
                         }
                     }
                 }
 
                 TayCard {
                     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        CardHeader("Task details")
-                        TayTextField(f.title, { v -> vm.edit("title") { it.copy(title = v) } }, label = "Title", required = true, error = e["title"], placeholder = "e.g. Submit quarterly compliance checklist", maxLength = 200)
-                        TayTextField(f.description, { v -> vm.edit { it.copy(description = v) } }, label = "Description", placeholder = "Context, links, acceptance criteria…", singleLine = false, minLines = 3, maxLines = 8)
+                        CardHeader(tr("Task details"))
+                        TayTextField(f.title, { v -> vm.edit("title") { it.copy(title = v) } }, label = tr("Title"), required = true, error = e["title"], placeholder = tr("e.g. Submit quarterly compliance checklist"), maxLength = 200)
+                        TayTextField(f.description, { v -> vm.edit { it.copy(description = v) } }, label = tr("Description"), placeholder = tr("Context, links, acceptance criteria…"), singleLine = false, minLines = 3, maxLines = 8)
                         TayDropdown(
-                            options = listOf(Option<String?>(null, "No category")) + activeCats.map { Option<String?>(it.id, "${it.name} (${it.prefix})") },
-                            selected = f.categoryId, onSelected = { v -> vm.edit("categoryId") { it.copy(categoryId = v) } }, label = "Category", placeholder = "No category", error = e["categoryId"],
-                            hint = preview?.let { p -> if (f.mode == AssignMode.Shared && f.numberOverride.isNotEmpty()) "Will be numbered ${f.numberOverride} (manual)" else "Will be numbered $p" + if (f.mode == AssignMode.Separate && f.assignees.size > 1) " onwards" else "" },
+                            options = listOf(Option<String?>(null, tr("No category"))) + activeCats.map { Option<String?>(it.id, "${it.name} (${it.prefix})") },
+                            selected = f.categoryId, onSelected = { v -> vm.edit("categoryId") { it.copy(categoryId = v) } }, label = tr("Category"), placeholder = tr("No category"), error = e["categoryId"],
+                            hint = preview?.let { p -> if (f.mode == AssignMode.Shared && f.numberOverride.isNotEmpty()) tr("Will be numbered {numberOverride} (manual)", "numberOverride" to f.numberOverride) else if (f.mode == AssignMode.Separate && f.assignees.size > 1) tr("Will be numbered {p} onwards", "p" to p) else tr("Will be numbered {p}", "p" to p) },
                         )
                         if (f.mode == AssignMode.Shared) {
                             TayTextField(
                                 f.numberOverride, { v -> vm.edit("numberOverride") { it.copy(numberOverride = v.uppercase().replace(Regex("\\s"), "")) } },
-                                label = "Manual number (optional)", placeholder = preview ?: "e.g. HR-0420", error = e["numberOverride"],
-                                hint = "Overrides the automatic number. Format PREFIX-1234.",
+                                label = tr("Manual number (optional)"), placeholder = preview ?: tr("e.g. HR-0420"), error = e["numberOverride"],
+                                hint = tr("Overrides the automatic number. Format PREFIX-1234."),
                             )
                         } else {
-                            Text("Manual numbers are only available for a single shared task. Each separate task gets the next automatic number.", style = MaterialTheme.typography.bodySmall, color = TayTheme.colors.muted)
+                            Text(tr("Manual numbers are only available for a single shared task. Each separate task gets the next automatic number."), style = MaterialTheme.typography.bodySmall, color = TayTheme.colors.muted)
                         }
-                        FieldFrame("Priority") {
+                        FieldFrame(tr("Priority")) {
                             ChoiceChips(listOf(Priority.High, Priority.Medium, Priority.Low).map { Option(it, it.label) }, setOf(f.priority), { p -> vm.edit { it.copy(priority = p) } })
                         }
-                        DateTimeField(f.due, { v -> vm.edit("dueAt") { it.copy(due = v) } }, label = "Deadline", error = e["dueAt"])
-                        DateTimeField(f.reminder, { v -> vm.edit("reminderAt") { it.copy(reminder = v) } }, label = "Reminder", error = e["reminderAt"], hint = "Assignees get a reminder notification at this time.")
-                        TayTextField(f.tags, { v -> vm.edit { it.copy(tags = v) } }, label = "Tags", placeholder = "compliance, q4, audit", hint = "Separate tags with commas.")
+                        DateTimeField(f.due, { v -> vm.edit("dueAt") { it.copy(due = v) } }, label = tr("Deadline"), error = e["dueAt"])
+                        DateTimeField(f.reminder, { v -> vm.edit("reminderAt") { it.copy(reminder = v) } }, label = tr("Reminder"), error = e["reminderAt"], hint = tr("Assignees get a reminder notification at this time."))
+                        TayTextField(f.tags, { v -> vm.edit { it.copy(tags = v) } }, label = tr("Tags"), placeholder = tr("compliance, q4, audit"), hint = tr("Separate tags with commas."))
                         if (f.tagList().isNotEmpty()) {
                             @OptIn(ExperimentalLayoutApi::class)
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { f.tagList().forEach { TayBadge("#$it") } }
@@ -129,18 +130,18 @@ fun AssignTaskScreen(onDone: () -> Unit, onBack: () -> Unit, vm: AssignTaskViewM
 
                 TayCard {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        CardHeader("Follow-up", subtitle = "Automatically remind the owner to check in before the deadline")
-                        TayCheckboxRow(f.followUp, { v -> vm.edit("followUp") { it.copy(followUp = v) } }, "Schedule follow-up", description = "Creates a follow-up reminder linked to this task.")
+                        CardHeader(tr("Follow-up"), subtitle = tr("Automatically remind the owner to check in before the deadline"))
+                        TayCheckboxRow(f.followUp, { v -> vm.edit("followUp") { it.copy(followUp = v) } }, tr("Schedule follow-up"), description = tr("Creates a follow-up reminder linked to this task."))
                         if (f.followUp) {
-                            TayTextField(f.followUpDays, { v -> vm.edit("followUp") { it.copy(followUpDays = v.filter(Char::isDigit).take(2)) } }, label = "Days before deadline", error = e["followUp"], keyboardType = KeyboardType.Number)
-                            TayTextField(f.followUpNote, { v -> vm.edit { it.copy(followUpNote = v) } }, label = "Follow-up note", placeholder = "Check progress with assignee")
+                            TayTextField(f.followUpDays, { v -> vm.edit("followUp") { it.copy(followUpDays = v.filter(Char::isDigit).take(2)) } }, label = tr("Days before deadline"), error = e["followUp"], keyboardType = KeyboardType.Number)
+                            TayTextField(f.followUpNote, { v -> vm.edit { it.copy(followUpNote = v) } }, label = tr("Follow-up note"), placeholder = tr("Check progress with assignee"))
                         }
                     }
                 }
 
                 Row(Modifier.fillMaxWidth().navigationBarsPadding(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                    TayButton("Cancel", onBack, variant = ButtonVariant.Ghost, enabled = !state.busy)
-                    TayButton(if (f.mode == AssignMode.Separate && f.assignees.size > 1) "Create ${f.assignees.size} tasks" else "Assign task", vm::submit, loading = state.busy)
+                    TayButton(tr("Cancel"), onBack, variant = ButtonVariant.Ghost, enabled = !state.busy)
+                    TayButton(if (f.mode == AssignMode.Separate && f.assignees.size > 1) tr("Create {size} tasks", "size" to f.assignees.size) else tr("Assign task"), vm::submit, loading = state.busy)
                 }
             }
         }
@@ -148,7 +149,7 @@ fun AssignTaskScreen(onDone: () -> Unit, onBack: () -> Unit, vm: AssignTaskViewM
 
     if (pickerOpen) {
         PeoplePickerSheet(
-            title = "Assignees", people = people, selected = f.assignees, teams = teams, workload = state.workload, initialTeamId = f.teamId,
+            title = tr("Assignees"), people = people, selected = f.assignees, teams = teams, workload = state.workload, initialTeamId = f.teamId,
             onDismiss = { pickerOpen = false },
             onConfirm = { ids, team, _ -> vm.setAssignees(ids, team); pickerOpen = false },
         )
@@ -159,7 +160,7 @@ fun AssignTaskScreen(onDone: () -> Unit, onBack: () -> Unit, vm: AssignTaskViewM
 @Composable
 private fun AssigneeField(selectedNames: List<String>, error: String?, onClick: () -> Unit) {
     val c = TayTheme.colors
-    FieldFrame("Assignees", required = true, error = error) {
+    FieldFrame(tr("Assignees"), required = true, error = error) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 48.dp)
                 .clickable(role = Role.DropdownList, onClick = onClick)
@@ -167,7 +168,7 @@ private fun AssigneeField(selectedNames: List<String>, error: String?, onClick: 
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            if (selectedNames.isEmpty()) Text("Choose people or a team", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = c.subtle)
+            if (selectedNames.isEmpty()) Text(tr("Choose people or a team"), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = c.subtle)
             else FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { selectedNames.forEach { TayBadge(it, tone = co.tay.app.core.designsystem.components.Tone.Brand) } }
             Icon(Lucide.ChevronDown, null, Modifier.size(18.dp), tint = c.subtle)
         }

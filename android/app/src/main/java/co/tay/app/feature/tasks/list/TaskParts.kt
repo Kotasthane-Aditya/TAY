@@ -38,6 +38,7 @@ import co.tay.app.feature.tasks.components.Lookups
 import co.tay.app.feature.tasks.logic.TaskPermissions
 import com.composables.icons.lucide.ChevronDown
 import com.composables.icons.lucide.Lucide
+import co.tay.app.core.i18n.tr
 
 /** Avatars for a task's assignees (falls back to the signed-in user's own name when the directory has not loaded). */
 fun avatarPeople(task: Task, lookups: Lookups, meId: String?, meName: String?): List<AvatarPerson> = task.assigneeIds.map { id ->
@@ -56,7 +57,7 @@ fun MoveToMenu(task: Task, busy: Boolean, onMove: (TaskStatus) -> Unit, modifier
             Modifier.heightIn(min = 32.dp).clip(AppShapes.chip).clickable(enabled = !busy, role = Role.Button) { open = true }.padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(if (busy) "Updating…" else "Move to…", style = MaterialTheme.typography.labelMedium, color = c.muted)
+            Text(if (busy) tr("Updating…") else tr("Move to…"), style = MaterialTheme.typography.labelMedium, color = c.muted)
             Icon(Lucide.ChevronDown, null, Modifier.size(16.dp), tint = c.muted)
         }
         DropdownMenu(open, { open = false }) {

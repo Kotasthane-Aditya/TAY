@@ -17,6 +17,7 @@ import co.tay.app.domain.repository.NotificationRepository
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.qualifiers.ApplicationContext
+import co.tay.app.core.i18n.tr
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -57,7 +58,7 @@ class NotificationPollWorker @AssistedInject constructor(
         }
         if (selection.overflow > 0) {
             TaskNotifications.show(
-                context, notificationId = OVERFLOW_ID, title = "tay", body = "${selection.overflow} more new notification${if (selection.overflow == 1) "" else "s"}",
+                context, notificationId = OVERFLOW_ID, title = "tay", body = tr("{count, plural, one {# more new notification} other {# more new notifications}}", "count" to selection.overflow),
                 uri = NotificationSelection.NOTIFICATIONS_URI,
             )
         }

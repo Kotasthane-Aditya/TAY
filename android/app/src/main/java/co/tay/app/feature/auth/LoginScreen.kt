@@ -50,6 +50,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import co.tay.app.core.i18n.tr
 
 data class LoginError(val kind: LoginErrorKind, val message: String)
 
@@ -74,8 +75,8 @@ class LoginViewModel @Inject constructor(private val auth: AuthRepository) : Vie
         val s = _state.value
         if (s.busy) return
         val f = buildMap {
-            if (s.email.isBlank()) put("email", "Email is required")
-            if (s.password.isEmpty()) put("password", "Password is required")
+            if (s.email.isBlank()) put("email", tr("Email is required"))
+            if (s.password.isEmpty()) put("password", tr("Password is required"))
         }
         if (f.isNotEmpty()) { _state.update { it.copy(fields = f, error = null) }; return }
         _state.update { it.copy(busy = true, error = null, fields = emptyMap()) }
@@ -120,40 +121,40 @@ fun LoginContent(
     val next = rememberMoveFocusDown()
     var pasteOpen by rememberSaveable { mutableStateOf(false) }
     AuthScaffold(onOpenLink = onOpenLink) {
-        AuthHeading("Welcome back", subtitle = "Sign in to capture, track and follow up on your tasks.")
+        AuthHeading(tr("Welcome back"), subtitle = tr("Sign in to capture, track and follow up on your tasks."))
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             state.error?.let { e ->
                 FormAlert(
                     e.message, title = e.kind.title, tone = if (e.kind == LoginErrorKind.Pending) Tone.Info else Tone.Danger,
                     extra = if (e.kind == LoginErrorKind.Failed) ({
-                        TextButton(onClick = onForgot) { Text("Forgot it? Reset your password", style = MaterialTheme.typography.labelMedium, color = c.danger) }
+                        TextButton(onClick = onForgot) { Text(tr("Forgot it? Reset your password"), style = MaterialTheme.typography.labelMedium, color = c.danger) }
                     }) else null,
                 )
             }
             TayTextField(
-                state.email, onEmail, label = "Email", placeholder = "you@company.com", leadingIcon = Lucide.Mail, required = true,
+                state.email, onEmail, label = tr("Email"), placeholder = "you@company.com", leadingIcon = Lucide.Mail, required = true,
                 error = state.fields["email"], keyboardType = KeyboardType.Email, onImeAction = next, enabled = !state.busy,
             )
             Column {
                 PasswordField(state.password, onPassword, error = state.fields["password"], onImeAction = onSubmit)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onForgot, enabled = !state.busy) { Text("Forgot password?", style = MaterialTheme.typography.labelMedium, color = c.brandStrong) }
+                    TextButton(onClick = onForgot, enabled = !state.busy) { Text(tr("Forgot password?"), style = MaterialTheme.typography.labelMedium, color = c.brandStrong) }
                 }
             }
-            TayButton("Sign in", onSubmit, Modifier.fillMaxWidth(), size = ButtonSize.Lg, loading = state.busy)
+            TayButton(tr("Sign in"), onSubmit, Modifier.fillMaxWidth(), size = ButtonSize.Lg, loading = state.busy)
         }
         Column(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("New here?", style = MaterialTheme.typography.bodyMedium, color = c.muted)
-                TextButton(onClick = onRegister) { Text("Create an account", style = MaterialTheme.typography.labelLarge, color = c.brandStrong) }
+                Text(tr("New here?"), style = MaterialTheme.typography.bodyMedium, color = c.muted)
+                TextButton(onClick = onRegister) { Text(tr("Create an account"), style = MaterialTheme.typography.labelLarge, color = c.brandStrong) }
             }
             Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(Lucide.Building, null, Modifier.size(16.dp).padding(top = 2.dp), tint = c.subtle)
-                Text("Joining your company? Open the link your administrator shared.", style = MaterialTheme.typography.bodySmall, color = c.subtle, textAlign = TextAlign.Start)
+                Text(tr("Joining your company? Open the link your administrator shared."), style = MaterialTheme.typography.bodySmall, color = c.subtle, textAlign = TextAlign.Start)
             }
             TextButton(onClick = { pasteOpen = true }) {
                 Icon(Lucide.Link, null, Modifier.size(16.dp), tint = c.brandStrong)
-                Text("  Paste join link", style = MaterialTheme.typography.labelLarge, color = c.brandStrong)
+                Text(tr("  Paste join link"), style = MaterialTheme.typography.labelLarge, color = c.brandStrong)
             }
         }
     }

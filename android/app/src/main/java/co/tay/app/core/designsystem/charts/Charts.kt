@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import co.tay.app.core.designsystem.TayTheme
 import kotlin.math.max
 import kotlin.math.min
+import co.tay.app.core.i18n.tr
 
 // Compose-Canvas charts (replaces Recharts). Theme-aware, resize to any width, thin labels so they never overlap,
 // support tap-to-inspect, and expose a text summary to screen readers.
@@ -92,7 +93,7 @@ fun SimpleBarChart(
     modifier: Modifier = Modifier,
     height: Dp = 200.dp,
     valueFormatter: (Double) -> String = ::fmtNum,
-    description: String = "Bar chart",
+    description: String = tr("Bar chart"),
     axisFormatter: (Double) -> String = ::fmtNum,
 ) {
     val c = TayTheme.colors
@@ -178,7 +179,7 @@ fun TrendChart(
     modifier: Modifier = Modifier,
     height: Dp = 200.dp,
     valueFormatter: (Double) -> String = ::fmtNum,
-    description: String = "Trend chart",
+    description: String = tr("Trend chart"),
     filled: Boolean = true,
     axisFormatter: (Double) -> String = ::fmtNum,
 ) {
@@ -256,7 +257,7 @@ fun DonutChart(
     size: Dp = 160.dp,
     centerValue: String? = null,
     centerLabel: String? = null,
-    description: String = "Donut chart",
+    description: String = tr("Donut chart"),
 ) {
     val c = TayTheme.colors
     val clean = slices.map { it.copy(value = ChartMath.sane(it.value)) }

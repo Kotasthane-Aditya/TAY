@@ -48,6 +48,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import co.tay.app.core.i18n.tr
 
 const val OTP_LENGTH = 6
 const val OTP_RESEND_SECONDS = 30
@@ -126,7 +127,7 @@ class VerifyOtpViewModel @Inject constructor(
     fun submit() {
         val s = _state.value
         if (s.busy) return
-        if (s.code.length != OTP_LENGTH) { _state.update { it.copy(error = "Enter all 6 digits") }; return }
+        if (s.code.length != OTP_LENGTH) { _state.update { it.copy(error = tr("Enter all 6 digits")) }; return }
         _state.update { it.copy(busy = true, error = null, info = null) }
         viewModelScope.launch {
             when (val r = auth.verifyOtp(s.challengeId, s.code)) {
@@ -134,22 +135,22 @@ class VerifyOtpViewModel @Inject constructor(
                     val res = r.value
                     when (res.kind) {
                         "session" -> {
-                            if (s.isJoin) messenger.success("Welcome", "Your email is verified and you’ve joined the workspace.")
-                            else messenger.success("Email verified", "Let’s set up your workspace.")
+                            if (s.isJoin) messenger.success(tr("Welcome"), tr("Your email is verified and you’ve joined the workspace."))
+                            else messenger.success(tr("Email verified"), tr("Let’s set up your workspace."))
                             _state.update { it.copy(busy = false) }
                         }
                         "pending" -> { _state.update { it.copy(busy = false) }; _effects.send(OtpEffect.Pending(res.organizationName.orEmpty())) }
                         "reset" -> {
                             val token = res.resetToken
                             if (token != null) { _state.update { it.copy(busy = false) }; _effects.send(OtpEffect.Reset(token)) }
-                            else _state.update { it.copy(busy = false, code = "", error = "Verification failed") }
+                            else _state.update { it.copy(busy = false, code = "", error = tr("Verification failed")) }
                         }
-                        else -> _state.update { it.copy(busy = false, code = "", error = "Verification failed") }
+                        else -> _state.update { it.copy(busy = false, code = "", error = tr("Verification failed")) }
                     }
                 }
                 is AppResult.Failure -> {
                     val fe = r.error.toFormError()
-                    _state.update { it.copy(busy = false, code = "", error = fe.fields["code"] ?: fe.message ?: "Verification failed") }
+                    _state.update { it.copy(busy = false, code = "", error = fe.fields["code"] ?: fe.message ?: tr("Verification failed")) }
                 }
             }
         }
@@ -166,7 +167,7 @@ class VerifyOtpViewModel @Inject constructor(
                     _state.update {
                         it.copy(
                             resending = false, challengeId = c.challengeId, destinationMasked = c.destinationMasked.ifEmpty { it.destinationMasked },
-                            devCode = c.devCode?.takeIf { d -> d.isNotBlank() }, code = "", info = "A new code was sent to ${c.destinationMasked.ifEmpty { it.destinationMasked }}.",
+                            devCode = c.devCode?.takeIf { d -> d.isNotBlank() }, code = "", info = tr("A new code was sent to {destination}.", "destination" to c.destinationMasked.ifEmpty { it.destinationMasked }),
                         )
                     }
                     startCooldown()
@@ -215,36 +216,38 @@ fun VerifyOtpContent(
     LaunchedEffect(state.error) { if (state.error != null) runCatching { focus.requestFocus() } }
     AuthScaffold(onBack = onBack, onOpenLink = onOpenLink) {
         AuthHeading(
-            title = if (state.isReset) "Check your inbox" else "Verify your email",
+            title = if (state.isReset) tr("Check your inbox") else tr("Verify your email"),
             icon = Lucide.MailCheck,
-            subtitle = (if (state.isReset) "If an account exists for that address, we sent" else "We sent") +
-                " a 6-digit code to ${state.destinationMasked}. It expires in 10 minutes." +
-                if (state.isJoin) " Verifying your email completes your request to join the company." else "",
+            subtitle = when {
+                state.isReset -> tr("If an account exists for that address, we sent a 6-digit code to {destinationMasked}. It expires in 10 minutes.", "destinationMasked" to state.destinationMasked)
+                state.isJoin -> tr("We sent a 6-digit code to {destinationMasked}. It expires in 10 minutes. Verifying your email completes your request to join the company.", "destinationMasked" to state.destinationMasked)
+                else -> tr("We sent a 6-digit code to {destinationMasked}. It expires in 10 minutes.", "destinationMasked" to state.destinationMasked)
+            },
         )
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text("Verification code", style = MaterialTheme.typography.labelLarge, color = c.fg)
+            Text(tr("Verification code"), style = MaterialTheme.typography.labelLarge, color = c.fg)
             OtpCodeField(state.code, onCode, enabled = !state.busy, isError = state.error != null, focusRequester = focus, onDone = onSubmit)
             state.error?.let { FormAlert(it) }
             state.info?.let { FormAlert(it, tone = Tone.Success) }
             state.devCode?.let { dev ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Development code:", style = MaterialTheme.typography.bodySmall, color = c.subtle)
+                    Text(tr("Development code:"), style = MaterialTheme.typography.bodySmall, color = c.subtle)
                     Text(dev, style = MaterialTheme.typography.labelLarge, color = c.muted)
-                    TextButton(onClick = { onCode(dev) }, enabled = !state.busy) { Text("Fill in", style = MaterialTheme.typography.labelMedium, color = c.brandStrong) }
+                    TextButton(onClick = { onCode(dev) }, enabled = !state.busy) { Text(tr("Fill in"), style = MaterialTheme.typography.labelMedium, color = c.brandStrong) }
                 }
             }
-            TayButton(if (state.isReset) "Continue" else "Verify and continue", onSubmit, Modifier.fillMaxWidth(), size = ButtonSize.Lg, loading = state.busy)
+            TayButton(if (state.isReset) tr("Continue") else tr("Verify and continue"), onSubmit, Modifier.fillMaxWidth(), size = ButtonSize.Lg, loading = state.busy)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Didn’t get it?", style = MaterialTheme.typography.bodyMedium, color = c.muted)
+                Text(tr("Didn’t get it?"), style = MaterialTheme.typography.bodyMedium, color = c.muted)
                 TayButton(
-                    if (state.cooldown > 0) "Resend in ${state.cooldown}s" else "Resend code", onResend, variant = ButtonVariant.Ghost, size = ButtonSize.Sm,
+                    if (state.cooldown > 0) tr("Resend in {cooldown}s", "cooldown" to state.cooldown) else tr("Resend code"), onResend, variant = ButtonVariant.Ghost, size = ButtonSize.Sm,
                     enabled = state.cooldown == 0, loading = state.resending, leadingIcon = Lucide.RotateCw,
                 )
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-            Text("Wrong address?", style = MaterialTheme.typography.bodyMedium, color = c.muted)
-            TextButton(onClick = onStartAgain) { Text("Start again", style = MaterialTheme.typography.labelLarge, color = c.brandStrong) }
+            Text(tr("Wrong address?"), style = MaterialTheme.typography.bodyMedium, color = c.muted)
+            TextButton(onClick = onStartAgain) { Text(tr("Start again"), style = MaterialTheme.typography.labelLarge, color = c.brandStrong) }
         }
     }
 }

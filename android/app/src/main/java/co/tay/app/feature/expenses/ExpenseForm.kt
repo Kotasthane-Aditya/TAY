@@ -8,6 +8,7 @@ import co.tay.app.domain.model.ExpenseCategory
 import co.tay.app.domain.model.ExpenseSource
 import kotlinx.serialization.json.JsonObject
 import java.time.LocalDate
+import co.tay.app.core.i18n.tr
 
 /** State of the manual add/edit form. [editing] is the original expense in edit mode (online only, like the web). */
 data class ExpenseForm(
@@ -32,7 +33,7 @@ data class ExpenseForm(
     fun validate(today: LocalDate = LocalDate.now()): Map<String, String> =
         ExpenseRules.issues(amount, description, spentOn?.toString().orEmpty(), today).mapKeys { it.key.wire }.toMutableMap().also { m ->
             if (type == EntryType.Income && description.isBlank() && "description" in m) m["description"] = AccountsCopy.descriptionRequired(type)
-            if (!category.isValidFor(type)) m["category"] = "Pick a category"
+            if (!category.isValidFor(type)) m["category"] = tr("Pick a category")
         }
 
     fun toCreateRequest(): CreateExpenseRequest = CreateExpenseRequest(

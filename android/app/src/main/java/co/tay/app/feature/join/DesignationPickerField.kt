@@ -39,6 +39,7 @@ import co.tay.app.data.remote.dto.JoinDesignation
 import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.ChevronDown
 import com.composables.icons.lucide.Lucide
+import co.tay.app.core.i18n.tr
 
 /** An extra choice shown after the posts (e.g. "My post isn't listed"). Selecting it reports [id]. */
 data class ExtraPostOption(val id: String, val label: String, val description: String? = null, val icon: ImageVector? = null)
@@ -54,7 +55,7 @@ fun DesignationPickerField(
     onChange: (String?) -> Unit,
     label: String,
     modifier: Modifier = Modifier,
-    placeholder: String = "Select…",
+    placeholder: String = tr("Select…"),
     required: Boolean = false,
     hint: String? = null,
     error: String? = null,
@@ -98,7 +99,7 @@ private fun PickerSheet(title: String, tree: List<FlatPost>, value: String?, non
     val searching = query.isNotBlank()
     val shown = remember(tree, query) { DesignationTree.search(tree, query) }
     TayBottomSheet(onDismiss = onDismiss, title = title) {
-        if (tree.size > 6) SearchField(query, { query = it }, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), placeholder = "Search posts")
+        if (tree.size > 6) SearchField(query, { query = it }, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), placeholder = tr("Search posts"))
         LazyColumn(Modifier.weight(1f, fill = false).imePadding()) {
             if (noneLabel != null && !searching) {
                 item("none") { PostRow(noneLabel, null, 0, null, selected = value == null, onClick = { onPick(null) }) }
@@ -107,7 +108,7 @@ private fun PickerSheet(title: String, tree: List<FlatPost>, value: String?, non
                 PostRow(p.post.name, if (searching) p.path.takeIf { it.isNotEmpty() }?.let(DesignationTree::pathLabel) else null, if (searching) 0 else p.depth, null, selected = p.post.id == value, onClick = { onPick(p.post.id) })
             }
             if (extra != null) item("extra") { PostRow(extra.label, extra.description, 0, extra.icon, selected = value == extra.id, onClick = { onPick(extra.id) }) }
-            if (shown.isEmpty() && extra == null) item("empty") { Text("No matching posts", Modifier.padding(16.dp), color = c.subtle, style = MaterialTheme.typography.bodyMedium) }
+            if (shown.isEmpty() && extra == null) item("empty") { Text(tr("No matching posts"), Modifier.padding(16.dp), color = c.subtle, style = MaterialTheme.typography.bodyMedium) }
         }
     }
 }
@@ -127,6 +128,6 @@ private fun PostRow(label: String, sub: String?, depth: Int, icon: ImageVector?,
             Text(label, style = MaterialTheme.typography.bodyMedium, color = c.fg)
             sub?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.subtle) }
         }
-        if (selected) Icon(Lucide.Check, "Selected", Modifier.size(18.dp), tint = c.brand)
+        if (selected) Icon(Lucide.Check, tr("Selected"), Modifier.size(18.dp), tint = c.brand)
     }
 }

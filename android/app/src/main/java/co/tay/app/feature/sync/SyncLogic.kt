@@ -2,23 +2,27 @@ package co.tay.app.feature.sync
 
 import co.tay.app.core.sync.OutboxOp
 import co.tay.app.core.utilities.Format
+import co.tay.app.domain.model.Priority
 import co.tay.app.domain.model.Task
+import co.tay.app.domain.model.TaskStatus
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import co.tay.app.core.i18n.tr
 
 /** One line of the conflict comparison: what the user's queued change sets vs what the server has now. */
 data class DiffRow(val key: String, val label: String, val mine: String, val server: String?, val differs: Boolean)
 
 /** What differs between a queued edit and the server copy it conflicts with (web `SyncCenterPage` conflict card). */
 object ConflictDiff {
-    private val labels = linkedMapOf(
-        "title" to "Title", "description" to "Description", "categoryId" to "Category", "tags" to "Tags", "priority" to "Priority",
-        "status" to "Status", "dueAt" to "Due", "reminderAt" to "Reminder", "assigneeIds" to "Assignees", "changeReason" to "Reason",
-        "note" to "Note", "target" to "Snooze target", "until" to "Until", "delete" to "Action",
+    // A getter, not an initialiser: it must follow the interface language.
+    private val labels get() = linkedMapOf(
+        "title" to tr("Title"), "description" to tr("Description"), "categoryId" to tr("Category"), "tags" to tr("Tags"), "priority" to tr("Priority"),
+        "status" to tr("Status"), "dueAt" to tr("Due"), "reminderAt" to tr("Reminder"), "assigneeIds" to tr("Assignees"), "changeReason" to tr("Reason"),
+        "note" to tr("Note"), "target" to tr("Snooze target"), "until" to tr("Until"), "delete" to tr("Action"),
     )
     private val ignored = setOf("version", "clientId", "proofAttachmentIds", "extraction")
 
@@ -34,7 +38,7 @@ object ConflictDiff {
             put("until", JsonPrimitive(op.body.until))
             op.body.reason?.let { put("note", JsonPrimitive(it)) }
         }
-        is OutboxOp.TaskDelete -> mapOf("delete" to JsonPrimitive("Delete this task"))
+        is OutboxOp.TaskDelete -> mapOf("delete" to JsonPrimitive(tr("Delete this task")))
         else -> emptyMap()
     }
 
@@ -54,16 +58,16 @@ object ConflictDiff {
 
     fun display(key: String, v: JsonElement?, formatDate: (String) -> String = { Format.date(it, withTime = true) }): String = when {
         v == null -> "-"
-        v is JsonNull -> "(cleared)"
-        v is JsonArray -> if (v.isEmpty()) "(none)" else v.joinToString(", ") { (it as? JsonPrimitive)?.contentOrNull ?: it.toString() }
+        v is JsonNull -> tr("(cleared)")
+        v is JsonArray -> if (v.isEmpty()) tr("(none)") else v.joinToString(", ") { (it as? JsonPrimitive)?.contentOrNull ?: it.toString() }
         v is JsonPrimitive -> {
             val s = v.contentOrNull.orEmpty()
             when {
                 s.isEmpty() -> "-"
                 v.booleanOrNull != null -> s
                 key.endsWith("At") || key == "until" -> formatDate(s)
-                key == "priority" -> s.replaceFirstChar { it.uppercase() }
-                key == "status" -> s.replace('_', ' ').replaceFirstChar { it.uppercase() }
+                key == "priority" -> Priority.entries.firstOrNull { it.wire == s }?.label ?: s.replaceFirstChar { it.uppercase() }
+                key == "status" -> TaskStatus.entries.firstOrNull { it.wire == s }?.label ?: s.replace('_', ' ').replaceFirstChar { it.uppercase() }
                 else -> s
             }
         }
@@ -89,11 +93,11 @@ object ConflictDiff {
 
     /** Context lines about the server copy shown under the diff. */
     fun serverFacts(server: Task, formatDate: (String) -> String = { Format.date(it, withTime = true) }): List<Pair<String, String>> = listOf(
-        "Title" to server.title,
-        "Status" to server.status.label,
-        "Due" to (server.dueAt?.let(formatDate) ?: "-"),
-        "Priority" to server.priority.label,
-        "Version" to server.version.toString(),
-        "Updated" to (server.updatedAt.takeIf { it.isNotBlank() }?.let(formatDate) ?: "-"),
+        tr("Title") to server.title,
+        tr("Status") to server.status.label,
+        tr("Due") to (server.dueAt?.let(formatDate) ?: "-"),
+        tr("Priority") to server.priority.label,
+        tr("Version") to server.version.toString(),
+        tr("Updated") to (server.updatedAt.takeIf { it.isNotBlank() }?.let(formatDate) ?: "-"),
     )
 }

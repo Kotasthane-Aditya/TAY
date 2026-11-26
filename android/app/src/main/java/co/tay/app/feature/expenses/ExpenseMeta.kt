@@ -32,24 +32,26 @@ import com.composables.icons.lucide.Paperclip
 import com.composables.icons.lucide.Receipt
 import com.composables.icons.lucide.ShoppingBag
 import com.composables.icons.lucide.UtensilsCrossed
+import co.tay.app.core.i18n.tr
+import co.tay.app.core.i18n.trk
 
 /** Category labels and icons from web `expenseMeta.tsx`. */
 fun ExpenseCategory.fullLabel(): String = when (this) {
-    ExpenseCategory.Travel -> "Travel"
-    ExpenseCategory.Food -> "Food & meals"
-    ExpenseCategory.Fuel -> "Fuel"
-    ExpenseCategory.Office -> "Office supplies"
-    ExpenseCategory.Utilities -> "Utilities & bills"
-    ExpenseCategory.Client -> "Client & entertainment"
-    ExpenseCategory.Medical -> "Medical"
-    ExpenseCategory.Shopping -> "Shopping"
-    ExpenseCategory.Other -> "Other"
-    ExpenseCategory.Salary -> "Salary"
-    ExpenseCategory.Business -> "Business"
-    ExpenseCategory.Freelance -> "Freelance"
-    ExpenseCategory.Investment -> "Investment"
-    ExpenseCategory.Refund -> "Refund"
-    ExpenseCategory.Gift -> "Gift"
+    ExpenseCategory.Travel -> tr("Travel")
+    ExpenseCategory.Food -> tr("Food & meals")
+    ExpenseCategory.Fuel -> tr("Fuel")
+    ExpenseCategory.Office -> tr("Office supplies")
+    ExpenseCategory.Utilities -> tr("Utilities & bills")
+    ExpenseCategory.Client -> tr("Client & entertainment")
+    ExpenseCategory.Medical -> tr("Medical")
+    ExpenseCategory.Shopping -> tr("Shopping")
+    ExpenseCategory.Other -> tr("Other")
+    ExpenseCategory.Salary -> tr("Salary")
+    ExpenseCategory.Business -> tr("Business")
+    ExpenseCategory.Freelance -> tr("Freelance")
+    ExpenseCategory.Investment -> tr("Investment")
+    ExpenseCategory.Refund -> tr("Refund")
+    ExpenseCategory.Gift -> tr("Gift")
 }
 
 fun ExpenseCategory.icon(): ImageVector = when (this) {
@@ -73,9 +75,10 @@ fun ExpenseCategory.icon(): ImageVector = when (this) {
 @Composable
 fun ExpenseCategory.color(): Color = TayTheme.colors.expense[wire] ?: TayTheme.colors.muted
 
-fun ExpenseSource.label(): String = when (this) { ExpenseSource.Voice -> "Voice"; ExpenseSource.Text -> "Text"; ExpenseSource.Form -> "Form" }
+fun ExpenseSource.label(): String = when (this) { ExpenseSource.Voice -> tr("Voice"); ExpenseSource.Text -> tr("Text"); ExpenseSource.Form -> tr("Form") }
 
-val PAYMENT_METHODS = listOf("Cash", "UPI", "Card", "Bank transfer", "Other")
+/** English wire values (stored with the entry): show them with `tr(it)`. */
+val PAYMENT_METHODS = listOf(trk("Cash"), "UPI", trk("Card"), trk("Bank transfer"), trk("Other"))
 val EXPENSE_CURRENCIES = listOf("INR", "USD", "EUR", "GBP", "AED", "SGD", "AUD", "CAD", "JPY")
 
 /** Round tinted icon for a category. Decorative: always pair it with the category label in text. */

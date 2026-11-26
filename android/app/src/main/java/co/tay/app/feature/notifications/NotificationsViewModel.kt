@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import co.tay.app.core.i18n.tr
 
 data class NotificationsUiState(
     val content: Loadable<List<AppNotification>> = Loadable.Loading,
@@ -80,8 +81,8 @@ class NotificationsViewModel @Inject constructor(
         viewModelScope.launch {
             _state.update { it.copy(markingAll = true) }
             when (val r = repo.markAllRead()) {
-                is AppResult.Success -> { markLocal { true }; messenger.success("All caught up", "Every notification is marked as read.") }
-                is AppResult.Failure -> messenger.error("Could not mark as read", r.error.message)
+                is AppResult.Success -> { markLocal { true }; messenger.success(tr("All caught up"), tr("Every notification is marked as read.")) }
+                is AppResult.Failure -> messenger.error(tr("Could not mark as read"), r.error.message)
             }
             _state.update { it.copy(markingAll = false) }
         }

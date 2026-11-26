@@ -12,6 +12,7 @@ import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 import java.time.DayOfWeek
+import co.tay.app.core.i18n.tr
 
 data class TurnaroundPoint(val period: String, val avgHours: Int)
 data class Turnaround(val series: List<TurnaroundPoint>, val avgHours: Int)
@@ -53,9 +54,9 @@ object InsightsLogic {
         val endDay = now.atZone(zone).toLocalDate()
         val weeks = generateSequence(startDay) { it.plusDays(1) }.takeWhile { !it.isAfter(endDay) }
             .map { it.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)) }.distinct().toList()
-        val fmt = java.time.format.DateTimeFormatter.ofPattern("dd MMM")
+        val fmt = java.time.format.DateTimeFormatter.ofPattern("dd MMM", co.tay.app.core.i18n.I18n.formatLocale())
         return Turnaround(
-            series = weeks.map { w -> TurnaroundPoint("Wk ${w.format(fmt)}", avg(done.filter { weekStart(it.completedAt!!) == w }.map(::hours))) },
+            series = weeks.map { w -> TurnaroundPoint(tr("Wk {format}", "format" to w.format(fmt)), avg(done.filter { weekStart(it.completedAt!!) == w }.map(::hours))) },
             avgHours = avg(done.map(::hours)),
         )
     }
@@ -71,14 +72,14 @@ object InsightsLogic {
      */
     fun categoryCounts(tasks: List<Task>, nameOf: (String?) -> String?, maxBars: Int = 8): List<CategoryCount> {
         val all = tasks.groupBy { it.categoryId?.takeIf { id -> id.isNotEmpty() } }
-            .map { (id, list) -> CategoryCount(id, nameOf(id) ?: "Uncategorised", list.size) }
+            .map { (id, list) -> CategoryCount(id, nameOf(id) ?: tr("Uncategorised"), list.size) }
             .sortedWith(compareByDescending<CategoryCount> { it.count }.thenBy { it.name.lowercase() })
         if (all.size <= maxBars) return all
         val rest = all.drop(maxBars - 1)
-        return all.take(maxBars - 1) + CategoryCount(null, "Others (${rest.size})", rest.sumOf { it.count }, isOthers = true)
+        return all.take(maxBars - 1) + CategoryCount(null, tr("Others ({size})", "size" to rest.size), rest.sumOf { it.count }, isOthers = true)
     }
 
-    fun formatHours(h: Int): String = if (h >= 48) "${Math.round(h / 24.0)}d" else "${h}h"
+    fun formatHours(h: Int): String = if (h >= 48) tr("{days}d", "days" to Math.round(h / 24.0)) else tr("{hours}h", "hours" to h)
 
     fun tone(rate: Double): Int = when { rate >= 80 -> 2; rate >= 60 -> 1; else -> 0 }
 }

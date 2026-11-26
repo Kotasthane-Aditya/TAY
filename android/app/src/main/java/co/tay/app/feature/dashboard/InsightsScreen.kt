@@ -46,6 +46,7 @@ import com.composables.icons.lucide.CloudOff
 import com.composables.icons.lucide.Lucide
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import co.tay.app.core.i18n.tr
 
 @Composable
 fun InsightsScreen(vm: InsightsViewModel = hiltViewModel()) {
@@ -62,11 +63,11 @@ private fun ChartCardBox(title: String, subtitle: String? = null, content: @Comp
 @Composable
 fun InsightsContent(state: Loadable<InsightsData>, lookups: Lookups, onRefresh: () -> Unit, onRetry: () -> Unit) {
     val c = TayTheme.colors
-    ScreenScaffold("Productivity") { padding ->
+    ScreenScaffold(tr("Productivity")) { padding ->
         PullRefreshBox(false, onRefresh, Modifier.fillMaxSize().padding(padding)) {
             ContentWidth {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = AppDimensions.gutter, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Text("How you’re tracking on your own work.", style = MaterialTheme.typography.bodyMedium, color = c.muted)
+                    Text(tr("How you’re tracking on your own work."), style = MaterialTheme.typography.bodyMedium, color = c.muted)
                     when (state) {
                         Loadable.Loading -> repeat(3) { Skeleton(Modifier.fillMaxWidth(), 120.dp) }
                         is Loadable.Failed -> ErrorState(state.error, onRetry = onRetry)
@@ -82,16 +83,16 @@ fun InsightsContent(state: Loadable<InsightsData>, lookups: Lookups, onRefresh: 
 private fun InsightsBody(d: InsightsData, lookups: Lookups) {
     val c = TayTheme.colors
     val s = d.stats
-    if (d.fromCache) InfoBanner("Showing saved data (offline)", tone = Tone.Warning, icon = Lucide.CloudOff)
+    if (d.fromCache) InfoBanner(tr("Showing saved data (offline)"), tone = Tone.Warning, icon = Lucide.CloudOff)
     val cols = adaptiveColumns(2, 4, 4)
     val tiles: List<@Composable (Modifier) -> Unit> = listOf(
-        { m -> StatTile("Completed", "${s.completed}", m, Tone.Success) },
-        { m -> StatTile("Pending", "${s.pending + s.inProgress}", m, Tone.Info, caption = "${s.inProgress} in progress") },
-        { m -> StatTile("Overdue", "${s.overdue}", m, if (s.overdue > 0) Tone.Danger else Tone.Success) },
+        { m -> StatTile(tr("Completed"), "${s.completed}", m, Tone.Success) },
+        { m -> StatTile(tr("Pending"), "${s.pending + s.inProgress}", m, Tone.Info, caption = tr("{inProgress} in progress", "inProgress" to s.inProgress)) },
+        { m -> StatTile(tr("Overdue"), "${s.overdue}", m, if (s.overdue > 0) Tone.Danger else Tone.Success) },
         { m ->
             StatTile(
-                "On-time rate", d.onTimeRate?.let { "$it%" } ?: "—", m, when { d.onTimeRate == null -> Tone.Neutral; d.onTimeRate >= 80 -> Tone.Success; d.onTimeRate >= 60 -> Tone.Warning; else -> Tone.Danger },
-                caption = d.turnaround.avgHours.takeIf { it > 0 }?.let { "Avg turnaround ${InsightsLogic.formatHours(it)}" },
+                tr("On-time rate"), d.onTimeRate?.let { "$it%" } ?: "—", m, when { d.onTimeRate == null -> Tone.Neutral; d.onTimeRate >= 80 -> Tone.Success; d.onTimeRate >= 60 -> Tone.Warning; else -> Tone.Danger },
+                caption = d.turnaround.avgHours.takeIf { it > 0 }?.let { tr("Avg turnaround {hours}", "hours" to InsightsLogic.formatHours(it)) },
             )
         },
     )
@@ -104,7 +105,7 @@ private fun InsightsBody(d: InsightsData, lookups: Lookups) {
         }
     }
 
-    val statusPoints = listOf(ChartPoint("Completed", s.completed.toDouble(), c.success), ChartPoint("Pending", s.pending.toDouble(), c.subtle), ChartPoint("In progress", s.inProgress.toDouble(), c.info), ChartPoint("Overdue", s.overdue.toDouble(), c.danger))
+    val statusPoints = listOf(ChartPoint(tr("Completed"), s.completed.toDouble(), c.success), ChartPoint(tr("Pending"), s.pending.toDouble(), c.subtle), ChartPoint(tr("In progress"), s.inProgress.toDouble(), c.info), ChartPoint(tr("Overdue"), s.overdue.toDouble(), c.danger))
     val byCat = InsightsLogic.categoryCounts(d.tasks, { id -> lookups.category(id)?.name }).map { cc ->
         ChartPoint(cc.name, cc.count.toDouble(), cc.categoryId?.let { id -> lookups.category(id)?.color?.let { parseHexColor(it) } } ?: c.subtle)
     }
@@ -112,28 +113,28 @@ private fun InsightsBody(d: InsightsData, lookups: Lookups) {
 
     val wide = !co.tay.app.core.designsystem.isCompactWidth
     val blocks: List<@Composable () -> Unit> = listOf(
-        { ChartCardBox("Completed vs pending", "All your tasks by status") { SimpleBarChart(statusPoints, description = "Tasks by status") } },
+        { ChartCardBox(tr("Completed vs pending"), tr("All your tasks by status")) { SimpleBarChart(statusPoints, description = tr("Tasks by status")) } },
         {
-            ChartCardBox("14-day trend", "Tasks completed vs created per day") {
-                val labels = s.trend.map { runCatching { LocalDate.parse(it.date).format(DateTimeFormatter.ofPattern("d MMM")) }.getOrDefault(it.date) }
-                TrendChart(labels, listOf(LineSeries("Completed", c.success, s.trend.map { it.completed.toDouble() }), LineSeries("Created", c.brand, s.trend.map { it.created.toDouble() })), description = "Tasks completed and created per day")
-                ChartLegend(listOf("Completed ${s.trend.sumOf { it.completed }}" to c.success, "Created ${s.trend.sumOf { it.created }}" to c.brand))
+            ChartCardBox(tr("14-day trend"), tr("Tasks completed vs created per day")) {
+                val labels = s.trend.map { runCatching { LocalDate.parse(it.date).format(DateTimeFormatter.ofPattern("d MMM", co.tay.app.core.i18n.I18n.formatLocale())) }.getOrDefault(it.date) }
+                TrendChart(labels, listOf(LineSeries(tr("Completed"), c.success, s.trend.map { it.completed.toDouble() }), LineSeries(tr("Created"), c.brand, s.trend.map { it.created.toDouble() })), description = tr("Tasks completed and created per day"))
+                ChartLegend(listOf(tr("Completed {count}", "count" to s.trend.sumOf { it.completed }) to c.success, tr("Created {count}", "count" to s.trend.sumOf { it.created }) to c.brand))
             }
         },
-        { ChartCardBox("Tasks by category") { if (byCat.isEmpty()) Text("No tasks yet.", style = MaterialTheme.typography.bodyMedium, color = c.subtle) else {
-            SimpleBarChart(byCat, description = "Tasks by category")
+        { ChartCardBox(tr("Tasks by category")) { if (byCat.isEmpty()) Text(tr("No tasks yet."), style = MaterialTheme.typography.bodyMedium, color = c.subtle) else {
+            SimpleBarChart(byCat, description = tr("Tasks by category"))
             // Names are cut to fit under the bars, so list them in full with their counts.
             ChartLegend(byCat.map { "${it.label} ${it.value.toInt()}" to (it.color ?: c.subtle) })
         } } },
         {
-            ChartCardBox("Tasks by priority") {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) { DonutChart(priorityPoints, size = 160.dp, centerValue = "${d.tasks.size}", centerLabel = "tasks", description = "Tasks by priority") }
+            ChartCardBox(tr("Tasks by priority")) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) { DonutChart(priorityPoints, size = 160.dp, centerValue = "${d.tasks.size}", centerLabel = tr("tasks"), description = tr("Tasks by priority")) }
                 ChartLegend(priorityPoints.map { "${it.label} ${it.value.toInt()}" to (it.color ?: Color.Gray) })
             }
         },
         {
-            ChartCardBox("Turnaround time", "Average hours from creation to completion, by week (last 30 days)") {
-                SimpleBarChart(d.turnaround.series.map { ChartPoint(it.period, it.avgHours.toDouble()) }, valueFormatter = { "${it.toInt()}h" }, description = "Average turnaround ${InsightsLogic.formatHours(d.turnaround.avgHours)} by week")
+            ChartCardBox(tr("Turnaround time"), tr("Average hours from creation to completion, by week (last 30 days)")) {
+                SimpleBarChart(d.turnaround.series.map { ChartPoint(it.period, it.avgHours.toDouble()) }, valueFormatter = { tr("{hours}h", "hours" to it.toInt()) }, description = tr("Average turnaround {hours} by week", "hours" to InsightsLogic.formatHours(d.turnaround.avgHours)))
             }
         },
     )

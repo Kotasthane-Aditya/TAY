@@ -94,6 +94,7 @@ import com.composables.icons.lucide.TriangleAlert
 import com.composables.icons.lucide.UserX
 import com.composables.icons.lucide.Users
 import kotlinx.coroutines.launch
+import co.tay.app.core.i18n.tr
 
 @Composable
 fun HierarchyScreen(vm: HierarchyViewModel = hiltViewModel()) {
@@ -112,7 +113,7 @@ fun HierarchyContent(
     people: List<DirectoryEntry>,
     vm: HierarchyViewModel,
 ) {
-    ScreenScaffold(title = "Hierarchy & join link") { padding ->
+    ScreenScaffold(title = tr("Hierarchy & join link")) { padding ->
         ContentWidth(Modifier.padding(padding)) {
             Column(Modifier.fillMaxWidth()) {
                 if (state.tabs.size > 1) {
@@ -161,25 +162,25 @@ private fun HierarchyTabContent(state: HierarchyUiState, data: HierarchyData, vm
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    "Define your organisation’s posts. ${designations.size} post${if (designations.size == 1) "" else "s"} · $people ${if (people == 1) "person" else "people"}",
+                    tr("Define your organisation’s posts. {posts, plural, one {# post} other {# posts}} · {people, plural, one {# person} other {# people}}", "posts" to designations.size, "people" to people),
                     style = MaterialTheme.typography.bodyMedium, color = c.muted,
                 )
-                TayButton("Add top-level post", { vm.openAddPost(null) }, leadingIcon = Lucide.Plus)
+                TayButton(tr("Add top-level post"), { vm.openAddPost(null) }, leadingIcon = Lucide.Plus)
             }
         }
         if (pending > 0) item {
             InfoBanner(
-                "$pending post${if (pending == 1) " was" else "s were"} added by people joining and ${if (pending == 1) "is" else "are"} waiting for review. Approve, rename, move or merge ${if (pending == 1) "it" else "them"}. Pending posts aren’t shown on the join page.",
+                tr("{count, plural, one {# post was added by people joining and is waiting for review. Approve, rename, move or merge it. Pending posts aren’t shown on the join page.} other {# posts were added by people joining and are waiting for review. Approve, rename, move or merge them. Pending posts aren’t shown on the join page.}}", "count" to pending),
                 tone = Tone.Warning, icon = Lucide.ShieldCheck,
             )
         }
         if (designations.isEmpty()) item {
             TayCard {
                 EmptyState(
-                    "No posts yet",
-                    body = "Start with the top post (for example CEO or Managing Director), then add the posts that report to it. Employees pick their post when they join.",
+                    tr("No posts yet"),
+                    body = tr("Start with the top post (for example CEO or Managing Director), then add the posts that report to it. Employees pick their post when they join."),
                     icon = Lucide.Network,
-                    action = { TayButton("Add top-level post", { vm.openAddPost(null) }, leadingIcon = Lucide.Plus) },
+                    action = { TayButton(tr("Add top-level post"), { vm.openAddPost(null) }, leadingIcon = Lucide.Plus) },
                 )
             }
         } else {
@@ -213,16 +214,16 @@ private fun PostRow(r: FlatPost, data: HierarchyData, busy: Boolean, first: Bool
         Column(Modifier.weight(1f).padding(start = 4.dp, top = 10.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(d.name, style = MaterialTheme.typography.titleSmall, color = c.fg)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (isPending) TayBadge("Pending review", tone = Tone.Warning)
-                TayBadge("Access role: ${roleName ?: "Default role"}", tone = if (roleName != null) Tone.Brand else Tone.Neutral, icon = Lucide.ShieldCheck)
-                TayBadge("${d.memberCount} ${if (d.memberCount == 1) "member" else "members"}", icon = Lucide.Users)
+                if (isPending) TayBadge(tr("Pending review"), tone = Tone.Warning)
+                TayBadge(if (roleName != null) tr("Access role: {name}", "name" to roleName) else tr("Access role: Default role"), tone = if (roleName != null) Tone.Brand else Tone.Neutral, icon = Lucide.ShieldCheck)
+                TayBadge(tr("{count, plural, one {# member} other {# members}}", "count" to d.memberCount), icon = Lucide.Users)
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(0.dp), verticalArrangement = Arrangement.Center) {
-                if (isPending) TayButton("Approve", { vm.approvePost(d) }, variant = ButtonVariant.Success, size = ButtonSize.Sm, loading = busy, leadingIcon = Lucide.Check, modifier = Modifier.padding(end = 4.dp))
-                TayIconButton(Lucide.Plus, "Add a post under ${d.name}", { vm.openAddPost(d.id) })
-                TayIconButton(Lucide.Pencil, "Edit ${d.name}", { vm.openEditPost(d) })
-                TayIconButton(Lucide.GitMerge, "Merge ${d.name} into another post", { vm.openMerge(d) }, enabled = data.designations.size > 1)
-                TayIconButton(Lucide.Trash2, "Delete ${d.name}", { vm.askDelete(d) }, tint = c.danger)
+                if (isPending) TayButton(tr("Approve"), { vm.approvePost(d) }, variant = ButtonVariant.Success, size = ButtonSize.Sm, loading = busy, leadingIcon = Lucide.Check, modifier = Modifier.padding(end = 4.dp))
+                TayIconButton(Lucide.Plus, tr("Add a post under {name}", "name" to d.name), { vm.openAddPost(d.id) })
+                TayIconButton(Lucide.Pencil, tr("Edit {name}", "name" to d.name), { vm.openEditPost(d) })
+                TayIconButton(Lucide.GitMerge, tr("Merge {name} into another post", "name" to d.name), { vm.openMerge(d) }, enabled = data.designations.size > 1)
+                TayIconButton(Lucide.Trash2, tr("Delete {name}", "name" to d.name), { vm.askDelete(d) }, tint = c.danger)
             }
         }
     }
@@ -248,11 +249,11 @@ private fun JoinLinkTabContent(state: HierarchyUiState, invite: OrgInvite, roles
         item {
             TayCard {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    CardHeader("How the join link works")
+                    CardHeader(tr("How the join link works"))
                     listOf(
-                        Triple(Lucide.Link2, "Share the link", "Send it by email or chat, print it, or read it out at a team meeting."),
-                        Triple(Lucide.ListTree, "Employees join", "They create an account and pick their post from your hierarchy (or suggest a new one)."),
-                        Triple(Lucide.ShieldCheck, "You approve", "Review each request and confirm their access role. Turn approval off to admit people directly."),
+                        Triple(Lucide.Link2, tr("Share the link"), tr("Send it by email or chat, print it, or read it out at a team meeting.")),
+                        Triple(Lucide.ListTree, tr("Employees join"), tr("They create an account and pick their post from your hierarchy (or suggest a new one).")),
+                        Triple(Lucide.ShieldCheck, tr("You approve"), tr("Review each request and confirm their access role. Turn approval off to admit people directly.")),
                     ).forEachIndexed { i, (icon, title, body) ->
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Box(Modifier.size(28.dp).clip(androidx.compose.foundation.shape.CircleShape).background(c.brandSoftOpaque), contentAlignment = Alignment.Center) {
@@ -274,8 +275,8 @@ private fun JoinLinkTabContent(state: HierarchyUiState, invite: OrgInvite, roles
             TayCard {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     CardHeader(
-                        "Company join link", subtitle = "Anyone with this link can ask to join your organisation.",
-                        action = { if (invite.enabled) TayBadge("Active", tone = Tone.Success) else TayBadge("Turned off", tone = Tone.Danger) },
+                        tr("Company join link"), subtitle = tr("Anyone with this link can ask to join your organisation."),
+                        action = { if (invite.enabled) TayBadge(tr("Active"), tone = Tone.Success) else TayBadge(tr("Turned off"), tone = Tone.Danger) },
                     )
                     SelectionContainer {
                         Text(
@@ -284,19 +285,19 @@ private fun JoinLinkTabContent(state: HierarchyUiState, invite: OrgInvite, roles
                         )
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TayButton("Copy", {
+                        TayButton(tr("Copy"), {
                             scope.launch {
-                                val ok = runCatching { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Join link", url))) }.isSuccess
+                                val ok = runCatching { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(tr("Join link"), url))) }.isSuccess
                                 vm.linkCopied(ok)
                             }
                         }, leadingIcon = Lucide.Copy)
-                        TayButton("Share", { shareLink(context, org, url) }, variant = ButtonVariant.Secondary, leadingIcon = Lucide.Share2)
+                        TayButton(tr("Share"), { shareLink(context, org, url) }, variant = ButtonVariant.Secondary, leadingIcon = Lucide.Share2)
                     }
                     if (!invite.enabled) {
-                        InfoBanner("The link is turned off. People who open it see an “invalid link” page.", tone = Tone.Danger, icon = Lucide.TriangleAlert)
+                        InfoBanner(tr("The link is turned off. People who open it see an “invalid link” page."), tone = Tone.Danger, icon = Lucide.TriangleAlert)
                     }
                     Text(
-                        "${JoinLink.usageLine(invite.uses)} · Created ${Format.date(invite.createdAt)}",
+                        tr("{usageLine} · Created {date}", "usageLine" to JoinLink.usageLine(invite.uses), "date" to Format.date(invite.createdAt)),
                         style = MaterialTheme.typography.bodySmall, color = c.subtle,
                     )
                 }
@@ -305,35 +306,36 @@ private fun JoinLinkTabContent(state: HierarchyUiState, invite: OrgInvite, roles
         item {
             TayCard {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    CardHeader("Link settings", subtitle = "Changes apply immediately to the current link.")
+                    CardHeader(tr("Link settings"), subtitle = tr("Changes apply immediately to the current link."))
                     TaySwitchRow(
-                        invite.enabled, { v -> vm.updateInvite(UpdateInviteRequest(enabled = v), "enabled", if (v) "Join link turned on" else "Join link turned off") },
-                        "Link enabled", description = "Turn off to stop new people joining. Pending requests stay in the queue.", enabled = saving == null,
+                        invite.enabled, { v -> vm.updateInvite(UpdateInviteRequest(enabled = v), "enabled", if (v) tr("Join link turned on") else tr("Join link turned off")) },
+                        tr("Link enabled"), description = tr("Turn off to stop new people joining. Pending requests stay in the queue."), enabled = saving == null,
                     )
                     TayDivider()
                     TaySwitchRow(
-                        invite.requiresApproval, { v -> vm.updateInvite(UpdateInviteRequest(requiresApproval = v), "requiresApproval", if (v) "Approval required" else "Approval turned off") },
-                        "Require approval", description = "New joiners wait in Join requests and get no access until you approve them.", enabled = saving == null,
+                        invite.requiresApproval, { v -> vm.updateInvite(UpdateInviteRequest(requiresApproval = v), "requiresApproval", if (v) tr("Approval required") else tr("Approval turned off")) },
+                        tr("Require approval"), description = tr("New joiners wait in Join requests and get no access until you approve them."), enabled = saving == null,
                     )
                     if (!invite.requiresApproval) {
                         InfoBanner(
-                            "Anyone with the link joins immediately with the ${defaultRole?.name ?: "default"} role and can see your organisation’s people and tasks assigned to them. Only share it with people you trust.",
+                            if (defaultRole != null) tr("Anyone with the link joins immediately with the {role} role and can see your organisation’s people and tasks assigned to them. Only share it with people you trust.", "role" to defaultRole.name)
+                            else tr("Anyone with the link joins immediately with the default role and can see your organisation’s people and tasks assigned to them. Only share it with people you trust."),
                             tone = Tone.Warning, icon = Lucide.TriangleAlert,
                         )
                     }
                     TayDivider()
                     TaySwitchRow(
-                        invite.allowNewDesignations, { v -> vm.updateInvite(UpdateInviteRequest(allowNewDesignations = v), "allowNewDesignations", if (v) "Joiners can suggest new posts" else "New posts turned off") },
-                        "Allow new posts", description = "Let people add their post if it isn’t listed. New posts wait for your review before others can pick them.", enabled = saving == null,
+                        invite.allowNewDesignations, { v -> vm.updateInvite(UpdateInviteRequest(allowNewDesignations = v), "allowNewDesignations", if (v) tr("Joiners can suggest new posts") else tr("New posts turned off")) },
+                        tr("Allow new posts"), description = tr("Let people add their post if it isn’t listed. New posts wait for your review before others can pick them."), enabled = saving == null,
                     )
                     TayDivider()
                     Box(Modifier.padding(top = 8.dp)) {
                         TayDropdown(
                             options = safeRoles.map { Option(it.id, it.name, hint = it.description) },
                             selected = invite.defaultAccessRoleId.takeIf { id -> safeRoles.any { it.id == id } },
-                            onSelected = { id -> vm.updateInvite(UpdateInviteRequest(defaultAccessRoleId = id), "defaultAccessRoleId", "Default role updated") },
-                            label = "Default access role", placeholder = "Select a role", enabled = saving == null,
-                            hint = "Given to people admitted without approval, and pre-selected when you approve someone whose post has no mapped role. Roles with admin permissions aren’t offered.",
+                            onSelected = { id -> vm.updateInvite(UpdateInviteRequest(defaultAccessRoleId = id), "defaultAccessRoleId", tr("Default role updated")) },
+                            label = tr("Default access role"), placeholder = tr("Select a role"), enabled = saving == null,
+                            hint = tr("Given to people admitted without approval, and pre-selected when you approve someone whose post has no mapped role. Roles with admin permissions aren’t offered."),
                         )
                     }
                 }
@@ -342,13 +344,13 @@ private fun JoinLinkTabContent(state: HierarchyUiState, invite: OrgInvite, roles
         item {
             TayCard {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Create a new link", style = MaterialTheme.typography.titleSmall, color = c.fg)
-                    Text("If the link was shared with the wrong people, replace it. The current link stops working straight away.", style = MaterialTheme.typography.bodySmall, color = c.muted)
-                    TayButton("Regenerate link", vm::askRegenerate, variant = ButtonVariant.Outline, leadingIcon = Lucide.RefreshCcw)
+                    Text(tr("Create a new link"), style = MaterialTheme.typography.titleSmall, color = c.fg)
+                    Text(tr("If the link was shared with the wrong people, replace it. The current link stops working straight away."), style = MaterialTheme.typography.bodySmall, color = c.muted)
+                    TayButton(tr("Regenerate link"), vm::askRegenerate, variant = ButtonVariant.Outline, leadingIcon = Lucide.RefreshCcw)
                 }
             }
         }
-        item { Text("You can still add people directly from Employees.", style = MaterialTheme.typography.bodySmall, color = c.subtle) }
+        item { Text(tr("You can still add people directly from Employees."), style = MaterialTheme.typography.bodySmall, color = c.subtle) }
     }
 }
 
@@ -358,7 +360,7 @@ private fun shareLink(context: Context, org: Organization?, url: String) {
         putExtra(Intent.EXTRA_SUBJECT, JoinLink.shareSubject(org?.name))
         putExtra(Intent.EXTRA_TEXT, "${JoinLink.shareText(org?.name, org?.branding?.appName)} $url")
     }
-    context.startActivity(Intent.createChooser(send, "Share join link").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    context.startActivity(Intent.createChooser(send, tr("Share join link")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
 
 // ====================================================================== Join requests tab
@@ -376,8 +378,8 @@ private fun JoinRequestsTabContent(data: HierarchyData, categories: List<Categor
             item {
                 TayCard {
                     EmptyState(
-                        "No pending requests", body = "When someone joins with your company link, their request appears here for you to approve.", icon = Lucide.Inbox,
-                        action = { TayButton("Share the join link", { vm.selectTab(HierarchyTabKey.Link) }, variant = ButtonVariant.Secondary) },
+                        tr("No pending requests"), body = tr("When someone joins with your company link, their request appears here for you to approve."), icon = Lucide.Inbox,
+                        action = { TayButton(tr("Share the join link"), { vm.selectTab(HierarchyTabKey.Link) }, variant = ButtonVariant.Secondary) },
                     )
                 }
             }
@@ -385,7 +387,7 @@ private fun JoinRequestsTabContent(data: HierarchyData, categories: List<Categor
         }
         item {
             Text(
-                "${requests.size} ${if (requests.size == 1) "person is" else "people are"} waiting to join. They can’t sign in until you approve them.",
+                tr("{count, plural, one {# person is waiting to join. They can’t sign in until you approve them.} other {# people are waiting to join. They can’t sign in until you approve them.}}", "count" to requests.size),
                 style = MaterialTheme.typography.bodyMedium, color = c.muted,
             )
         }
@@ -410,18 +412,18 @@ private fun JoinRequestsTabContent(data: HierarchyData, categories: List<Categor
                                 }
                             }
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                                Text("Post:", style = MaterialTheme.typography.bodySmall, color = c.muted)
-                                TayBadge(r.designationName ?: "Not chosen", tone = if (r.designationPending) Tone.Warning else Tone.Brand)
-                                if (r.designationPending) TayBadge("New post · pending review", tone = Tone.Warning)
+                                Text(tr("Post:"), style = MaterialTheme.typography.bodySmall, color = c.muted)
+                                TayBadge(r.designationName ?: tr("Not chosen"), tone = if (r.designationPending) Tone.Warning else Tone.Brand)
+                                if (r.designationPending) TayBadge(tr("New post · pending review"), tone = Tone.Warning)
                                 dept?.let { TayBadge(it) }
                             }
-                            if (path.isNotEmpty()) Text("Reports to ${HierarchyTree.pathLabel(path)}", style = MaterialTheme.typography.bodySmall, color = c.subtle)
-                            Text("Requested ${Format.relative(r.requestedAt)}", style = MaterialTheme.typography.bodySmall, color = c.subtle)
+                            if (path.isNotEmpty()) Text(tr("Reports to {pathLabel}", "pathLabel" to HierarchyTree.pathLabel(path)), style = MaterialTheme.typography.bodySmall, color = c.subtle)
+                            Text(tr("Requested {relative}", "relative" to Format.relative(r.requestedAt)), style = MaterialTheme.typography.bodySmall, color = c.subtle)
                         }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TayButton("Approve", { vm.openApprove(r) }, Modifier.weight(1f), variant = ButtonVariant.Success, leadingIcon = Lucide.Check)
-                        TayButton("Reject", { vm.openReject(r) }, Modifier.weight(1f), variant = ButtonVariant.Ghost, leadingIcon = Lucide.UserX)
+                        TayButton(tr("Approve"), { vm.openApprove(r) }, Modifier.weight(1f), variant = ButtonVariant.Success, leadingIcon = Lucide.Check)
+                        TayButton(tr("Reject"), { vm.openReject(r) }, Modifier.weight(1f), variant = ButtonVariant.Ghost, leadingIcon = Lucide.UserX)
                     }
                 }
             }
@@ -439,24 +441,24 @@ private fun HierarchyDialogs(state: HierarchyUiState, categories: List<Category>
         is HierarchyDialog.Post -> PostDialog(d, data, vm)
         is HierarchyDialog.Merge -> MergeDialog(d, data, vm)
         is HierarchyDialog.Delete -> ConfirmDialog(
-            title = "Delete “${d.post.name}”?", message = PostRules.deleteBody(d.post, data.designations), confirmLabel = "Delete post",
+            title = tr("Delete “{name}”?", "name" to d.post.name), message = PostRules.deleteBody(d.post, data.designations), confirmLabel = tr("Delete post"),
             onConfirm = vm::confirmDelete, onDismiss = vm::dismissDialog, destructive = true, loading = d.saving,
         )
         is HierarchyDialog.Regenerate -> ConfirmDialog(
-            title = "Regenerate the join link?",
-            message = "The old link stops working immediately. Anyone who hasn’t joined yet will need the new link. Pending requests aren’t affected.",
-            confirmLabel = "Regenerate", onConfirm = vm::confirmRegenerate, onDismiss = vm::dismissDialog, destructive = true, loading = d.saving,
+            title = tr("Regenerate the join link?"),
+            message = tr("The old link stops working immediately. Anyone who hasn’t joined yet will need the new link. Pending requests aren’t affected."),
+            confirmLabel = tr("Regenerate"), onConfirm = vm::confirmRegenerate, onDismiss = vm::dismissDialog, destructive = true, loading = d.saving,
         )
         is HierarchyDialog.Approve -> ApproveDialog(d, data, categories, people, vm)
         is HierarchyDialog.Reject -> TayDialog(
-            title = "Reject ${d.request.name}?", onDismiss = vm::dismissDialog, confirmLabel = "Reject request", onConfirm = vm::reject, loading = d.saving,
+            title = tr("Reject {name}?", "name" to d.request.name), onDismiss = vm::dismissDialog, confirmLabel = tr("Reject request"), onConfirm = vm::reject, loading = d.saving,
             modifier = Modifier.padding(16.dp),
         ) {
-            Text("They won’t get access to your organisation.", style = MaterialTheme.typography.bodyMedium, color = TayTheme.colors.muted)
+            Text(tr("They won’t get access to your organisation."), style = MaterialTheme.typography.bodyMedium, color = TayTheme.colors.muted)
             if (d.request.designationPending) {
-                Text("The new post “${d.request.designationName}” they suggested is removed if nobody else holds it.", style = MaterialTheme.typography.bodyMedium, color = TayTheme.colors.muted)
+                Text(tr("The new post “{designationName}” they suggested is removed if nobody else holds it.", "designationName" to d.request.designationName), style = MaterialTheme.typography.bodyMedium, color = TayTheme.colors.muted)
             }
-            TayTextField(d.note, vm::onRejectNote, label = "Note (optional)", placeholder = "e.g. Please use your company email address", singleLine = false, minLines = 2, maxLength = 500)
+            TayTextField(d.note, vm::onRejectNote, label = tr("Note (optional)"), placeholder = tr("e.g. Please use your company email address"), singleLine = false, minLines = 2, maxLength = 500)
         }
     }
 }
@@ -467,36 +469,36 @@ private fun PostDialog(d: HierarchyDialog.Post, data: HierarchyData, vm: Hierarc
     val exclude = HierarchyTree.parentCandidates(data.designations, editing?.id)
     val parentName = data.designations.firstOrNull { it.id == d.parentId }?.name
     val title = when {
-        editing != null -> "Edit “${editing.name}”"
-        parentName != null -> "Add a post under $parentName"
-        else -> "Add a top-level post"
+        editing != null -> tr("Edit “{name}”", "name" to editing.name)
+        parentName != null -> tr("Add a post under {parentName}", "parentName" to parentName)
+        else -> tr("Add a top-level post")
     }
     TayDialog(
-        title = title, onDismiss = vm::dismissDialog, confirmLabel = if (editing != null) "Save changes" else "Add post",
+        title = title, onDismiss = vm::dismissDialog, confirmLabel = if (editing != null) tr("Save changes") else tr("Add post"),
         onConfirm = vm::savePost, loading = d.saving, modifier = Modifier.padding(16.dp),
     ) {
         Text(
-            if (editing != null) "${editing.memberCount} ${if (editing.memberCount == 1) "member" else "members"}"
-            else "Posts describe positions (e.g. “HR Manager”). Access is controlled by the mapped role.",
+            if (editing != null) tr("{count, plural, one {# member} other {# members}}", "count" to editing.memberCount)
+            else tr("Posts describe positions (e.g. “HR Manager”). Access is controlled by the mapped role."),
             style = MaterialTheme.typography.bodySmall, color = TayTheme.colors.subtle,
         )
-        TayTextField(d.draft.name, { v -> vm.editPost("name") { it.copy(name = v) } }, label = "Post name", required = true, placeholder = "e.g. HR Manager", error = d.errors["name"], maxLength = 80)
+        TayTextField(d.draft.name, { v -> vm.editPost("name") { it.copy(name = v) } }, label = tr("Post name"), required = true, placeholder = tr("e.g. HR Manager"), error = d.errors["name"], maxLength = 80)
         TayPickerField(
-            options = listOf(Option("", "None (top level)")) + HierarchyTree.indentedOptions(data.designations, exclude, HierarchyTree::pendingSuffix),
+            options = listOf(Option("", tr("None (top level)"))) + HierarchyTree.indentedOptions(data.designations, exclude, HierarchyTree::pendingSuffix),
             selected = setOf(d.draft.parentId), onChange = { v -> vm.editPost("parentId") { it.copy(parentId = v.firstOrNull().orEmpty()) } },
-            label = "Reports to", multi = false, error = d.errors["parentId"],
+            label = tr("Reports to"), multi = false, error = d.errors["parentId"],
         )
         TayDropdown(
-            options = listOf(Option("", "Organisation default")) + data.roles.map { Option(it.id, it.name) }, selected = d.draft.accessRoleId,
-            onSelected = { v -> vm.editPost("accessRoleId") { it.copy(accessRoleId = v) } }, label = "Access role", error = d.errors["accessRoleId"],
-            hint = "Pre-selected when you approve someone who joins with this post.",
+            options = listOf(Option("", tr("Organisation default"))) + data.roles.map { Option(it.id, it.name) }, selected = d.draft.accessRoleId,
+            onSelected = { v -> vm.editPost("accessRoleId") { it.copy(accessRoleId = v) } }, label = tr("Access role"), error = d.errors["accessRoleId"],
+            hint = tr("Pre-selected when you approve someone who joins with this post."),
         )
         TayTextField(
-            d.draft.sortOrder, { v -> vm.editPost("sortOrder") { it.copy(sortOrder = v.filter(Char::isDigit)) } }, label = "Sort order",
-            keyboardType = KeyboardType.Number, error = d.errors["sortOrder"], hint = "Lower numbers are listed first.", maxLength = 7,
+            d.draft.sortOrder, { v -> vm.editPost("sortOrder") { it.copy(sortOrder = v.filter(Char::isDigit)) } }, label = tr("Sort order"),
+            keyboardType = KeyboardType.Number, error = d.errors["sortOrder"], hint = tr("Lower numbers are listed first."), maxLength = 7,
         )
         if (editing?.status == DesignationStatus.PendingReview) {
-            TayCheckboxRow(d.draft.approve, { v -> vm.editPost { it.copy(approve = v) } }, "Approve this post", description = "It will appear on the join page for other employees.")
+            TayCheckboxRow(d.draft.approve, { v -> vm.editPost { it.copy(approve = v) } }, tr("Approve this post"), description = tr("It will appear on the join page for other employees."))
         }
     }
 }
@@ -508,18 +510,18 @@ private fun MergeDialog(d: HierarchyDialog.Merge, data: HierarchyData, vm: Hiera
     val target = data.designations.firstOrNull { it.id == d.targetId }
     val plan = PostRules.mergePlan(data.designations, d.source, d.targetId)
     TayDialog(
-        title = "Merge “${d.source.name}” into…", onDismiss = vm::dismissDialog, confirmLabel = "Merge", onConfirm = vm::confirmMerge, loading = d.saving,
+        title = tr("Merge “{name}” into…", "name" to d.source.name), onDismiss = vm::dismissDialog, confirmLabel = tr("Merge"), onConfirm = vm::confirmMerge, loading = d.saving,
         modifier = Modifier.padding(16.dp),
     ) {
-        Text("Use this to combine duplicates, e.g. a post someone added while joining.", style = MaterialTheme.typography.bodySmall, color = c.subtle)
+        Text(tr("Use this to combine duplicates, e.g. a post someone added while joining."), style = MaterialTheme.typography.bodySmall, color = c.subtle)
         TayPickerField(
             options = options, selected = setOf(d.targetId).filter { it.isNotEmpty() }.toSet(), onChange = { v -> vm.onMergeTarget(v.firstOrNull().orEmpty()) },
-            label = "Merge into", required = true, multi = false, placeholder = "Select a post", error = d.error,
+            label = tr("Merge into"), required = true, multi = false, placeholder = tr("Select a post"), error = d.error,
         )
         Column(Modifier.fillMaxWidth().clip(AppShapes.control).background(c.surface2).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("• ${plan.members} ${if (plan.members == 1) "member moves" else "members move"} to ${target?.name ?: "the selected post"}.", style = MaterialTheme.typography.bodyMedium, color = c.muted)
-            if (plan.movedSubPosts > 0) Text("• ${plan.movedSubPosts} sub-post${if (plan.movedSubPosts == 1) "" else "s"} will report to ${plan.newParentName} instead.", style = MaterialTheme.typography.bodyMedium, color = c.muted)
-            Text("• “${d.source.name}” is then deleted.", style = MaterialTheme.typography.bodyMedium, color = c.muted)
+            Text(tr("{count, plural, one {• # member moves to {target}.} other {• # members move to {target}.}}", "count" to plan.members, "target" to (target?.name ?: tr("the selected post"))), style = MaterialTheme.typography.bodyMedium, color = c.muted)
+            if (plan.movedSubPosts > 0) Text(tr("{count, plural, one {• # sub-post will report to {parent} instead.} other {• # sub-posts will report to {parent} instead.}}", "count" to plan.movedSubPosts, "parent" to plan.newParentName), style = MaterialTheme.typography.bodyMedium, color = c.muted)
+            Text(tr("• “{name}” is then deleted.", "name" to d.source.name), style = MaterialTheme.typography.bodyMedium, color = c.muted)
         }
     }
 }
@@ -533,30 +535,30 @@ private fun ApproveDialog(d: HierarchyDialog.Approve, data: HierarchyData, categ
     val departments = categories.filter { it.type == CategoryType.Department && it.active }
     val managers = people.filter { it.active }.sortedBy { it.name.lowercase() }
     TayDialog(
-        title = "Approve ${d.request.name}", onDismiss = vm::dismissDialog, confirmLabel = "Approve and give access", onConfirm = vm::approve,
+        title = tr("Approve {name}", "name" to d.request.name), onDismiss = vm::dismissDialog, confirmLabel = tr("Approve and give access"), onConfirm = vm::approve,
         loading = d.saving, modifier = Modifier.padding(16.dp),
     ) {
         Text(d.request.email, style = MaterialTheme.typography.bodySmall, color = c.subtle)
         DesignationPickerField(
-            posts = data.designations, value = f.designationId, onChange = vm::chooseApprovePost, label = "Post", noneLabel = "No post", error = d.errors["designationId"],
-            hint = if (post?.status == DesignationStatus.PendingReview) "Approving also approves the new post “${post.name}” and adds it to your hierarchy." else null,
+            posts = data.designations, value = f.designationId, onChange = vm::chooseApprovePost, label = tr("Post"), noneLabel = tr("No post"), error = d.errors["designationId"],
+            hint = if (post?.status == DesignationStatus.PendingReview) tr("Approving also approves the new post “{name}” and adds it to your hierarchy.", "name" to post.name) else null,
         )
         TayDropdown(
             options = data.roles.map { Option(it.id, it.name) }, selected = f.accessRoleId.ifEmpty { null }, onSelected = vm::chooseApproveRole,
-            label = "Access role", required = true, placeholder = "Select a role", error = d.errors["accessRoleId"],
+            label = tr("Access role"), required = true, placeholder = tr("Select a role"), error = d.errors["accessRoleId"],
             hint = JoinRequestRules.roleHint(f, data.designations, data.invite, role),
         )
         if (JoinLink.isAdminLike(role)) {
-            Text("This role includes admin permissions (managing people, roles or the organisation).", style = MaterialTheme.typography.bodySmall, color = c.warning)
+            Text(tr("This role includes admin permissions (managing people, roles or the organisation)."), style = MaterialTheme.typography.bodySmall, color = c.warning)
         }
         TayDropdown(
-            options = listOf(Option("", "None")) + departments.map { Option(it.id, it.name) }, selected = f.departmentId,
-            onSelected = { v -> vm.editApprove("departmentId") { it.copy(departmentId = v) } }, label = "Department", error = d.errors["departmentId"],
+            options = listOf(Option("", tr("None"))) + departments.map { Option(it.id, it.name) }, selected = f.departmentId,
+            onSelected = { v -> vm.editApprove("departmentId") { it.copy(departmentId = v) } }, label = tr("Department"), error = d.errors["departmentId"],
         )
         TayPickerField(
-            options = listOf(Option("", "None")) + managers.map { Option(it.id, it.name, hint = it.email.takeIf { e -> e.isNotBlank() }) },
+            options = listOf(Option("", tr("None"))) + managers.map { Option(it.id, it.name, hint = it.email.takeIf { e -> e.isNotBlank() }) },
             selected = setOf(f.managerId), onChange = { v -> vm.editApprove("managerId") { it.copy(managerId = v.firstOrNull().orEmpty()) } },
-            label = "Reporting manager", multi = false, error = d.errors["managerId"],
+            label = tr("Reporting manager"), multi = false, error = d.errors["managerId"],
         )
     }
 }

@@ -105,6 +105,7 @@ import com.composables.icons.lucide.Trash2
 import com.composables.icons.lucide.TriangleAlert
 import com.composables.icons.lucide.Upload
 import com.composables.icons.lucide.UserPlus
+import co.tay.app.core.i18n.tr
 
 @Composable
 fun TaskDetailScreen(onBack: () -> Unit, onEdit: (String) -> Unit, vm: TaskDetailViewModel = hiltViewModel()) {
@@ -118,7 +119,7 @@ fun TaskDetailScreen(onBack: () -> Unit, onEdit: (String) -> Unit, vm: TaskDetai
             when (e) {
                 DetailEffect.Close -> onBack()
                 is DetailEffect.Launch -> try { context.startActivity(e.intent) } catch (_: ActivityNotFoundException) {
-                    android.widget.Toast.makeText(context, "No app can open this file", android.widget.Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(context, tr("No app can open this file"), android.widget.Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -147,13 +148,13 @@ fun TaskDetailContent(
     onRemoveAttachUpload: (String) -> Unit,
 ) {
     val detail = state.detail
-    ScreenScaffold(title = detail?.task?.number ?: "Task", onBack = onBack) { padding ->
+    ScreenScaffold(title = detail?.task?.number ?: tr("Task"), onBack = onBack) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             when (val c = state.content) {
                 Loadable.Loading -> FullScreenLoader()
                 is Loadable.Failed -> {
                     if (c.error.kind == ErrorKind.NotFound || c.error.kind == ErrorKind.Forbidden) {
-                        EmptyState("Task not found", body = "It may have been deleted, or you don’t have access to it.", action = { TayButton("Back to tasks", onBack, variant = ButtonVariant.Secondary) })
+                        EmptyState(tr("Task not found"), body = tr("It may have been deleted, or you don’t have access to it."), action = { TayButton(tr("Back to tasks"), onBack, variant = ButtonVariant.Secondary) })
                     } else ErrorState(c.error, onRetry = actions::retry)
                 }
                 is Loadable.Content -> PullRefreshBox(false, actions::refresh, Modifier.fillMaxSize()) {
@@ -214,15 +215,15 @@ private fun DetailBody(
                     StatusBadge(task.status)
                     PriorityBadge(task.priority)
                     CategoryChip(lookups.category(task.categoryId))
-                    if (task.escalated == true && !done) TayBadge("Escalated", tone = Tone.Danger, icon = Lucide.ShieldAlert)
-                    if (pendingExt) TayBadge("Extension pending", tone = Tone.Warning, icon = Lucide.Hourglass)
+                    if (task.escalated == true && !done) TayBadge(tr("Escalated"), tone = Tone.Danger, icon = Lucide.ShieldAlert)
+                    if (pendingExt) TayBadge(tr("Extension pending"), tone = Tone.Warning, icon = Lucide.Hourglass)
                     TaskFlags(task)
                 }
             }
             if (offlineBanner) {
                 InfoBanner(
-                    if (detail.fromCache || !state.online) "You’re offline — showing the saved copy of this task. Activity, attachments and follow-up changes need a connection."
-                    else "This task has changes waiting to sync.",
+                    if (detail.fromCache || !state.online) tr("You’re offline — showing the saved copy of this task. Activity, attachments and follow-up changes need a connection.")
+                    else tr("This task has changes waiting to sync."),
                     tone = Tone.Warning, icon = Lucide.CloudOff,
                 )
             }
@@ -230,19 +231,19 @@ private fun DetailBody(
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val canStatus = TaskPermissions.canChangeStatus(user, task)
                 if ((task.status == TaskStatus.Pending || task.status == TaskStatus.Overdue) && canStatus) {
-                    TayButton("Start", actions::start, variant = ButtonVariant.Secondary, loading = state.busy == "start", leadingIcon = Lucide.Play)
+                    TayButton(tr("Start"), actions::start, variant = ButtonVariant.Secondary, loading = state.busy == "start", leadingIcon = Lucide.Play)
                 }
-                if (!done) TayButton("Mark complete", { actions.showDialog(DetailDialog.Complete) }, variant = ButtonVariant.Success, leadingIcon = Lucide.CircleCheck)
-                if (done && canStatus) TayButton("Reopen", actions::reopen, variant = ButtonVariant.Secondary, loading = state.busy == "reopen", leadingIcon = Lucide.RotateCcw)
-                if (!done) TayButton("Snooze / reschedule", { actions.showDialog(DetailDialog.Snooze) }, variant = ButtonVariant.Secondary, leadingIcon = Lucide.AlarmClock)
+                if (!done) TayButton(tr("Mark complete"), { actions.showDialog(DetailDialog.Complete) }, variant = ButtonVariant.Success, leadingIcon = Lucide.CircleCheck)
+                if (done && canStatus) TayButton(tr("Reopen"), actions::reopen, variant = ButtonVariant.Secondary, loading = state.busy == "reopen", leadingIcon = Lucide.RotateCcw)
+                if (!done) TayButton(tr("Snooze / reschedule"), { actions.showDialog(DetailDialog.Snooze) }, variant = ButtonVariant.Secondary, leadingIcon = Lucide.AlarmClock)
                 if (TaskPermissions.canRequestExtension(user, task, detail.extensions)) {
-                    TayButton("Request extension", { actions.showDialog(DetailDialog.Extension) }, variant = ButtonVariant.Secondary, leadingIcon = Lucide.Hourglass)
+                    TayButton(tr("Request extension"), { actions.showDialog(DetailDialog.Extension) }, variant = ButtonVariant.Secondary, leadingIcon = Lucide.Hourglass)
                 }
-                if (canManage) TayButton("Edit", { onEdit(task.id) }, variant = ButtonVariant.Secondary, leadingIcon = Lucide.Pencil)
+                if (canManage) TayButton(tr("Edit"), { onEdit(task.id) }, variant = ButtonVariant.Secondary, leadingIcon = Lucide.Pencil)
                 if (TaskPermissions.canAssign(user, task) && serverActions) {
-                    TayButton("Reassign / Escalate", { actions.showDialog(DetailDialog.Assign) }, variant = ButtonVariant.Secondary, leadingIcon = Lucide.UserPlus)
+                    TayButton(tr("Reassign / Escalate"), { actions.showDialog(DetailDialog.Assign) }, variant = ButtonVariant.Secondary, leadingIcon = Lucide.UserPlus)
                 }
-                if (TaskPermissions.canDelete(user, task)) TayButton("Delete", { actions.showDialog(DetailDialog.Delete) }, variant = ButtonVariant.Ghost, leadingIcon = Lucide.Trash2)
+                if (TaskPermissions.canDelete(user, task)) TayButton(tr("Delete"), { actions.showDialog(DetailDialog.Delete) }, variant = ButtonVariant.Ghost, leadingIcon = Lucide.Trash2)
             }
             if (isCompactWidth) { main(); side() } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -259,7 +260,7 @@ private fun DetailBody(
 @Composable
 private fun DetailItem(label: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(label.uppercase(), style = MaterialTheme.typography.labelSmall, color = TayTheme.colors.subtle)
+        Text(label.uppercase(co.tay.app.core.i18n.I18n.formatLocale()), style = MaterialTheme.typography.labelSmall, color = TayTheme.colors.subtle)
         content()
     }
 }
@@ -267,7 +268,7 @@ private fun DetailItem(label: String, modifier: Modifier = Modifier, content: @C
 @Composable
 private fun Value(text: String) = Text(text, style = MaterialTheme.typography.bodyMedium, color = TayTheme.colors.fg)
 
-private fun sourceLabel(s: TaskSource) = when (s) { TaskSource.Voice -> "Voice capture"; TaskSource.Form -> "Form"; TaskSource.Bulk -> "Bulk upload"; TaskSource.Integration -> "Integration" }
+private fun sourceLabel(s: TaskSource) = when (s) { TaskSource.Voice -> tr("Voice capture"); TaskSource.Form -> tr("Form"); TaskSource.Bulk -> tr("Bulk upload"); TaskSource.Integration -> tr("Integration") }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -275,46 +276,46 @@ private fun DetailsCard(task: Task, lookups: Lookups, user: User?, agingThreshol
     val c = TayTheme.colors
     TayCard {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            CardHeader("Details")
+            CardHeader(tr("Details"))
             if (!task.description.isNullOrBlank()) Text(task.description, style = MaterialTheme.typography.bodyMedium, color = c.fg)
-            else Text("No description.", style = MaterialTheme.typography.bodyMedium, color = c.subtle, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
-            DetailItem("Due") { DueLabel(task.dueAt, task.status) }
-            DetailItem("Reminder") { Value(if (task.reminderAt != null) Format.date(task.reminderAt, true) else "—") }
-            task.snoozedUntil?.takeIf { (Format.parse(it)?.toInstant() ?: java.time.Instant.EPOCH).isAfter(java.time.Instant.now()) }?.let { DetailItem("Snoozed until") { Value(Format.date(it, true)) } }
-            DetailItem("Created") {
-                val creator = lookups.person(task.createdBy)?.name ?: if (task.createdBy == user?.id) user.name else "Unknown"
+            else Text(tr("No description."), style = MaterialTheme.typography.bodyMedium, color = c.subtle, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
+            DetailItem(tr("Due")) { DueLabel(task.dueAt, task.status) }
+            DetailItem(tr("Reminder")) { Value(if (task.reminderAt != null) Format.date(task.reminderAt, true) else "—") }
+            task.snoozedUntil?.takeIf { (Format.parse(it)?.toInstant() ?: java.time.Instant.EPOCH).isAfter(java.time.Instant.now()) }?.let { DetailItem(tr("Snoozed until")) { Value(Format.date(it, true)) } }
+            DetailItem(tr("Created")) {
+                val creator = lookups.person(task.createdBy)?.name ?: if (task.createdBy == user?.id) user.name else tr("Unknown")
                 Value("$creator · ${Format.relative(task.createdAt)}")
             }
-            DetailItem("Assignees") {
+            DetailItem(tr("Assignees")) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     task.assigneeIds.forEach { id ->
                         val p = lookups.person(id)
-                        val name = p?.name ?: if (id == user?.id) user.name else "Unknown"
+                        val name = p?.name ?: if (id == user?.id) user.name else tr("Unknown")
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Avatar(name, p?.avatarColor ?: user?.avatarColor.takeIf { id == user?.id }, size = 24.dp)
-                            Text(name + if (id == user?.id) " (you)" else "", style = MaterialTheme.typography.bodyMedium, color = c.fg)
+                            Text(if (id == user?.id) tr("{name} (you)", "name" to name) else name, style = MaterialTheme.typography.bodyMedium, color = c.fg)
                         }
                     }
                     if (task.assigneeIds.isEmpty()) Value("—")
                 }
             }
-            lookups.team(task.teamId)?.let { DetailItem("Team") { Value(it.name) } }
-            DetailItem("Source") { Value(sourceLabel(task.source)) }
-            DetailItem("Tags") {
+            lookups.team(task.teamId)?.let { DetailItem(tr("Team")) { Value(it.name) } }
+            DetailItem(tr("Source")) { Value(sourceLabel(task.source)) }
+            DetailItem(tr("Tags")) {
                 if (task.tags.isEmpty()) Value("—") else FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { task.tags.forEach { TayBadge("#$it") } }
             }
             if (task.carryForwardCount > 0) {
                 val aging = task.carryForwardCount >= agingThreshold
-                DetailItem("Carried forward") {
+                DetailItem(tr("Carried forward")) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (aging) Icon(Lucide.TriangleAlert, null, Modifier.size(16.dp), tint = c.warning)
-                        Text("${task.carryForwardCount}×" + if (aging) " — this task is aging" else "", style = MaterialTheme.typography.bodyMedium, color = if (aging) c.warning else c.fg)
+                        Text(if (aging) tr("{count}× — this task is aging", "count" to task.carryForwardCount) else tr("{count}×", "count" to task.carryForwardCount), style = MaterialTheme.typography.bodyMedium, color = if (aging) c.warning else c.fg)
                     }
                 }
             }
             if (task.status == TaskStatus.Completed) {
-                DetailItem("Completed") { Value(Format.date(task.completedAt, true)) }
-                task.completionNote?.takeIf { it.isNotBlank() }?.let { DetailItem("Completion note") { Value(it) } }
+                DetailItem(tr("Completed")) { Value(Format.date(task.completedAt, true)) }
+                task.completionNote?.takeIf { it.isNotBlank() }?.let { DetailItem(tr("Completion note")) { Value(it) } }
             }
         }
     }
@@ -334,20 +335,20 @@ private fun ActivityCard(detail: TaskDetail, state: TaskDetailUiState, lookups: 
             )
             val actor: (String) -> String? = { id -> lookups.person(id)?.name }
             when {
-                detail.fromCache -> Text("History is available when you’re back online.", Modifier.fillMaxWidth().padding(vertical = 24.dp), style = MaterialTheme.typography.bodyMedium, color = TayTheme.colors.subtle)
+                detail.fromCache -> Text(tr("History is available when you’re back online."), Modifier.fillMaxWidth().padding(vertical = 24.dp), style = MaterialTheme.typography.bodyMedium, color = TayTheme.colors.subtle)
                 state.tab == DetailTab.Activity -> ActivityTimeline(detail.activity, actor)
-                state.tab == DetailTab.Deadlines -> ActivityTimeline(deadlineEntries, actor, empty = "The deadline has not changed.")
+                state.tab == DetailTab.Deadlines -> ActivityTimeline(deadlineEntries, actor, empty = tr("The deadline has not changed."))
                 else -> {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         TayTextField(
-                            state.commentText, actions::setComment, label = "Add a comment", error = state.commentError, enabled = serverActions, singleLine = false, minLines = 3,
-                            placeholder = if (serverActions) "Share an update, ask a question…" else "Comments need a connection", maxLength = 4000,
+                            state.commentText, actions::setComment, label = tr("Add a comment"), error = state.commentError, enabled = serverActions, singleLine = false, minLines = 3,
+                            placeholder = if (serverActions) tr("Share an update, ask a question…") else tr("Comments need a connection"), maxLength = 4000,
                         )
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            TayButton("Post comment", actions::postComment, size = ButtonSize.Sm, loading = state.commentBusy, enabled = serverActions && state.commentText.isNotBlank())
+                            TayButton(tr("Post comment"), actions::postComment, size = ButtonSize.Sm, loading = state.commentBusy, enabled = serverActions && state.commentText.isNotBlank())
                         }
                     }
-                    ActivityTimeline(comments, actor, empty = "No comments yet.")
+                    ActivityTimeline(comments, actor, empty = tr("No comments yet."))
                 }
             }
         }
@@ -363,45 +364,45 @@ private fun FollowUpCard(task: Task, lookups: Lookups, state: TaskDetailUiState,
     val fu = task.followUp
     TayCard {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            CardHeader("Follow-up", subtitle = if (!serverActions) "Changes need a connection" else null)
+            CardHeader(tr("Follow-up"), subtitle = if (!serverActions) tr("Changes need a connection") else null)
             if (fu == null) {
-                Text("No follow-up set.", style = MaterialTheme.typography.bodyMedium, color = c.subtle)
-                TayButton("Add follow-up", { actions.showDialog(DetailDialog.FollowUpAdd) }, variant = ButtonVariant.Secondary, size = ButtonSize.Sm, enabled = serverActions, leadingIcon = Lucide.AlarmClock)
+                Text(tr("No follow-up set."), style = MaterialTheme.typography.bodyMedium, color = c.subtle)
+                TayButton(tr("Add follow-up"), { actions.showDialog(DetailDialog.FollowUpAdd) }, variant = ButtonVariant.Secondary, size = ButtonSize.Sm, enabled = serverActions, leadingIcon = Lucide.AlarmClock)
             } else {
                 val overdue = fu.status != FollowUpStatus.Done && (Format.parse(fu.dueAt)?.toInstant()?.isBefore(java.time.Instant.now()) == true)
                 Text(fu.note, style = MaterialTheme.typography.bodyMedium, color = c.fg)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     TayBadge(
-                        when (fu.status) { FollowUpStatus.Done -> "Done"; FollowUpStatus.Rescheduled -> "Rescheduled"; FollowUpStatus.Pending -> "Pending" },
+                        when (fu.status) { FollowUpStatus.Done -> tr("Done"); FollowUpStatus.Rescheduled -> tr("Rescheduled"); FollowUpStatus.Pending -> tr("Pending") },
                         tone = when (fu.status) { FollowUpStatus.Done -> Tone.Success; FollowUpStatus.Rescheduled -> Tone.Info; FollowUpStatus.Pending -> Tone.Warning },
                     )
-                    TayBadge("${fu.urgency.label} urgency", tone = when (fu.urgency) { Priority.High -> Tone.Danger; Priority.Medium -> Tone.Warning; Priority.Low -> Tone.Neutral })
-                    if (fu.aiGenerated) TayBadge("AI", tone = Tone.Brand, icon = Lucide.Sparkles)
+                    TayBadge(tr("{urgency} urgency", "urgency" to fu.urgency.label), tone = when (fu.urgency) { Priority.High -> Tone.Danger; Priority.Medium -> Tone.Warning; Priority.Low -> Tone.Neutral })
+                    if (fu.aiGenerated) TayBadge(tr("AI"), tone = Tone.Brand, icon = Lucide.Sparkles)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Icon(Lucide.AlarmClock, null, Modifier.size(14.dp), tint = if (overdue) c.danger else c.muted)
-                    Text((if (overdue) "Was due " else "Due ") + Format.date(fu.dueAt, true), style = MaterialTheme.typography.bodyMedium, color = if (overdue) c.danger else c.muted)
+                    Text(if (overdue) tr("Was due {date}", "date" to Format.date(fu.dueAt, true)) else tr("Due {date}", "date" to Format.date(fu.dueAt, true)), style = MaterialTheme.typography.bodyMedium, color = if (overdue) c.danger else c.muted)
                 }
                 if (fu.status != FollowUpStatus.Done) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TayButton("Mark done", actions::markFollowUpDone, variant = ButtonVariant.Success, size = ButtonSize.Sm, loading = state.busy == "followup", enabled = serverActions)
-                        TayButton("Reschedule", { actions.showDialog(DetailDialog.FollowUpReschedule) }, variant = ButtonVariant.Secondary, size = ButtonSize.Sm, enabled = serverActions)
-                        TayButton("Edit", { actions.showDialog(DetailDialog.FollowUpEdit) }, variant = ButtonVariant.Ghost, size = ButtonSize.Sm, enabled = serverActions)
+                        TayButton(tr("Mark done"), actions::markFollowUpDone, variant = ButtonVariant.Success, size = ButtonSize.Sm, loading = state.busy == "followup", enabled = serverActions)
+                        TayButton(tr("Reschedule"), { actions.showDialog(DetailDialog.FollowUpReschedule) }, variant = ButtonVariant.Secondary, size = ButtonSize.Sm, enabled = serverActions)
+                        TayButton(tr("Edit"), { actions.showDialog(DetailDialog.FollowUpEdit) }, variant = ButtonVariant.Ghost, size = ButtonSize.Sm, enabled = serverActions)
                     }
                 } else {
-                    TayButton("Set a new follow-up", { actions.showDialog(DetailDialog.FollowUpAdd) }, variant = ButtonVariant.Ghost, size = ButtonSize.Sm, enabled = serverActions)
+                    TayButton(tr("Set a new follow-up"), { actions.showDialog(DetailDialog.FollowUpAdd) }, variant = ButtonVariant.Ghost, size = ButtonSize.Sm, enabled = serverActions)
                 }
                 if (fu.history.isNotEmpty()) {
                     TayDivider()
-                    Text("History (${fu.history.size})", style = MaterialTheme.typography.labelMedium, color = c.subtle)
+                    Text(tr("History ({size})", "size" to fu.history.size), style = MaterialTheme.typography.labelMedium, color = c.subtle)
                     fu.history.reversed().forEach { h ->
                         Column {
-                            val verb = when (h.status) { FollowUpStatus.Done -> "Done"; FollowUpStatus.Rescheduled -> "Rescheduled"; FollowUpStatus.Pending -> "Updated" }
+                            val verb = when (h.status) { FollowUpStatus.Done -> tr("Done"); FollowUpStatus.Rescheduled -> tr("Rescheduled"); FollowUpStatus.Pending -> tr("Updated") }
                             Text(
-                                verb + if (h.to != null && h.from != null && h.to != h.from) " ${Format.date(h.from, true)} → ${Format.date(h.to, true)}" else "",
+                                if (h.to != null && h.from != null && h.to != h.from) tr("{verb} {from} → {to}", "verb" to verb, "from" to Format.date(h.from, true), "to" to Format.date(h.to, true)) else verb,
                                 style = MaterialTheme.typography.bodySmall, color = c.fg,
                             )
-                            Text("${lookups.person(h.by)?.name ?: "Someone"} · ${Format.relative(h.at)}", style = MaterialTheme.typography.bodySmall, color = c.subtle)
+                            Text("${lookups.person(h.by)?.name ?: tr("Someone")} · ${Format.relative(h.at)}", style = MaterialTheme.typography.bodySmall, color = c.subtle)
                         }
                     }
                 }
@@ -425,14 +426,14 @@ private fun AttachmentsCard(
     val c = TayTheme.colors
     TayCard {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            CardHeader("Attachments", subtitle = if (!serverActions) "Uploads need a connection" else null)
+            CardHeader(tr("Attachments"), subtitle = if (!serverActions) tr("Uploads need a connection") else null)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TayButton("Upload", pickers.pickFiles, variant = ButtonVariant.Secondary, size = ButtonSize.Sm, enabled = serverActions && !state.attachUploading, leadingIcon = Lucide.Upload)
-                TayButton("Camera", pickers.takePhoto, variant = ButtonVariant.Secondary, size = ButtonSize.Sm, enabled = serverActions && !state.attachUploading, leadingIcon = Lucide.Camera)
+                TayButton(tr("Upload"), pickers.pickFiles, variant = ButtonVariant.Secondary, size = ButtonSize.Sm, enabled = serverActions && !state.attachUploading, leadingIcon = Lucide.Upload)
+                TayButton(tr("Camera"), pickers.takePhoto, variant = ButtonVariant.Secondary, size = ButtonSize.Sm, enabled = serverActions && !state.attachUploading, leadingIcon = Lucide.Camera)
             }
             UploadRows(uploads, onRemoveUpload)
             if (task.attachments.isEmpty()) {
-                Text("No attachments.", Modifier.fillMaxWidth().padding(vertical = 8.dp), style = MaterialTheme.typography.bodyMedium, color = c.subtle)
+                Text(tr("No attachments."), Modifier.fillMaxWidth().padding(vertical = 8.dp), style = MaterialTheme.typography.bodyMedium, color = c.subtle)
             } else {
                 task.attachments.forEachIndexed { i, a ->
                     if (i > 0) TayDivider()
@@ -453,14 +454,14 @@ private fun AttachmentRow(a: Attachment, busy: Boolean, enabled: Boolean, action
                 Text(a.name, style = MaterialTheme.typography.bodyMedium, color = c.fg, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text("${Format.bytes(a.size)} · ${Format.relative(a.uploadedAt)}", style = MaterialTheme.typography.bodySmall, color = c.subtle)
             }
-            TayBadge(when (a.kind) { AttachmentKind.Proof -> "Proof"; AttachmentKind.Voice -> "Voice"; AttachmentKind.Attachment -> "File" }, tone = if (a.kind == AttachmentKind.Proof) Tone.Success else Tone.Neutral)
+            TayBadge(when (a.kind) { AttachmentKind.Proof -> tr("Proof"); AttachmentKind.Voice -> tr("Voice"); AttachmentKind.Attachment -> tr("File") }, tone = if (a.kind == AttachmentKind.Proof) Tone.Success else Tone.Neutral)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-            if (busy) Text("Downloading…", style = MaterialTheme.typography.bodySmall, color = c.subtle, modifier = Modifier.padding(end = 8.dp))
+            if (busy) Text(tr("Downloading…"), style = MaterialTheme.typography.bodySmall, color = c.subtle, modifier = Modifier.padding(end = 8.dp))
             if (a.url.isNotEmpty()) {
-                TayIconButton(Lucide.ExternalLink, "Open ${a.name}", { actions.openAttachment(a, share = false) }, enabled = enabled)
-                TayIconButton(Lucide.Share2, "Share ${a.name}", { actions.openAttachment(a, share = true) }, enabled = enabled)
-            } else Text("File unavailable", style = MaterialTheme.typography.bodySmall, color = c.subtle)
+                TayIconButton(Lucide.ExternalLink, tr("Open {name}", "name" to a.name), { actions.openAttachment(a, share = false) }, enabled = enabled)
+                TayIconButton(Lucide.Share2, tr("Share {name}", "name" to a.name), { actions.openAttachment(a, share = true) }, enabled = enabled)
+            } else Text(tr("File unavailable"), style = MaterialTheme.typography.bodySmall, color = c.subtle)
         }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = c.brand, trackColor = c.surface3)
     }
@@ -474,20 +475,21 @@ private fun ExtensionsCard(extensions: List<ExtensionRequest>, lookups: Lookups)
     val c = TayTheme.colors
     TayCard {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            CardHeader("Extension requests")
+            CardHeader(tr("Extension requests"))
             extensions.forEachIndexed { i, e ->
                 if (i > 0) TayDivider()
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                         ExtensionStatusBadge(e.status)
-                        Text("Requested ${Format.relative(e.createdAt)}", style = MaterialTheme.typography.bodySmall, color = c.subtle)
+                        Text(tr("Requested {relative}", "relative" to Format.relative(e.createdAt)), style = MaterialTheme.typography.bodySmall, color = c.subtle)
                     }
                     Text("${Format.date(e.currentDueAt, true)} → ${Format.date(e.requestedDueAt, true)}", style = MaterialTheme.typography.bodyMedium, color = c.fg)
                     Text("“${e.reason}”", style = MaterialTheme.typography.bodyMedium, color = c.fg)
-                    Text("by ${lookups.person(e.requestedBy)?.name ?: "Unknown"}", style = MaterialTheme.typography.bodySmall, color = c.subtle)
+                    Text(tr("by {name}", "name" to (lookups.person(e.requestedBy)?.name ?: tr("Unknown"))), style = MaterialTheme.typography.bodySmall, color = c.subtle)
                     if (e.decidedAt != null) {
                         Text(
-                            "${if (e.status == ExtensionStatus.Approved) "Approved" else "Rejected"} by ${lookups.person(e.decidedBy)?.name ?: "manager"} ${Format.relative(e.decidedAt)}" +
+                            (if (e.status == ExtensionStatus.Approved) tr("Approved by {name} {relative}", "name" to (lookups.person(e.decidedBy)?.name ?: tr("manager")), "relative" to Format.relative(e.decidedAt))
+                            else tr("Rejected by {name} {relative}", "name" to (lookups.person(e.decidedBy)?.name ?: tr("manager")), "relative" to Format.relative(e.decidedAt))) +
                                 (e.decisionNote?.let { "\n“$it”" } ?: ""),
                             style = MaterialTheme.typography.bodySmall, color = c.muted,
                         )
@@ -500,7 +502,7 @@ private fun ExtensionsCard(extensions: List<ExtensionRequest>, lookups: Lookups)
 
 @Composable
 fun ExtensionStatusBadge(status: ExtensionStatus) = TayBadge(
-    when (status) { ExtensionStatus.Pending -> "Pending"; ExtensionStatus.Approved -> "Approved"; ExtensionStatus.Rejected -> "Rejected" },
+    when (status) { ExtensionStatus.Pending -> tr("Pending"); ExtensionStatus.Approved -> tr("Approved"); ExtensionStatus.Rejected -> tr("Rejected") },
     tone = when (status) { ExtensionStatus.Pending -> Tone.Warning; ExtensionStatus.Approved -> Tone.Success; ExtensionStatus.Rejected -> Tone.Danger },
 )
 
@@ -525,13 +527,13 @@ private fun DetailDialogs(
         DetailDialog.Extension -> ExtensionDialog(task, state.dialogBusy, state.dialogFields, actions::requestExtension, actions::dismissDialog)
         DetailDialog.Assign -> AssignDialog(task, lookups.people, lookups.teams, state.dialogBusy, state.dialogError, actions::assign, actions::dismissDialog)
         DetailDialog.Delete -> ConfirmDialog(
-            title = "Delete this task?", message = "“${task.title}” will be removed for everyone it is shared with. This cannot be undone.",
-            confirmLabel = "Delete task", onConfirm = actions::delete, onDismiss = actions::dismissDialog, destructive = true, loading = state.dialogBusy,
+            title = tr("Delete this task?"), message = tr("“{title}” will be removed for everyone it is shared with. This cannot be undone.", "title" to task.title),
+            confirmLabel = tr("Delete task"), onConfirm = actions::delete, onDismiss = actions::dismissDialog, destructive = true, loading = state.dialogBusy,
         )
         DetailDialog.FollowUpAdd -> FollowUpDialog(null, null, null, state.dialogBusy, state.dialogFields, actions::saveFollowUp, actions::dismissDialog)
         DetailDialog.FollowUpEdit -> FollowUpDialog(fu?.note, fu?.dueAt, fu?.urgency, state.dialogBusy, state.dialogFields, actions::saveFollowUp, actions::dismissDialog)
         DetailDialog.FollowUpReschedule -> RescheduleDialog(
-            title = "Reschedule follow-up", subtitle = fu?.note, current = fu?.dueAt, busy = state.dialogBusy, error = state.dialogError,
+            title = tr("Reschedule follow-up"), subtitle = fu?.note, current = fu?.dueAt, busy = state.dialogBusy, error = state.dialogError,
             onConfirm = actions::rescheduleFollowUp, onDismiss = actions::dismissDialog,
         )
     }

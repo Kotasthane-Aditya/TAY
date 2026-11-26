@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import co.tay.app.core.i18n.tr
 
 data class CategoryEditor(
     val target: Category?,
@@ -102,13 +103,13 @@ class CategoriesViewModel @Inject constructor(
             when (result) {
                 is AppResult.Success -> {
                     val saved = result.value
-                    messenger.success(if (e.isNew) "Category created" else "Category updated", "Next task: ${CategoryRules.fmtNumber(saved.prefix, saved.nextSequence)}")
+                    messenger.success(if (e.isNew) tr("Category created") else tr("Category updated"), tr("Next task: {number}", "number" to CategoryRules.fmtNumber(saved.prefix, saved.nextSequence)))
                     _state.update { it.copy(editor = null, tab = saved.type) }
                     after()
                 }
                 is AppResult.Failure -> {
                     _state.update { s -> s.copy(editor = s.editor?.copy(saving = false, errors = result.error.fields)) }
-                    messenger.error("Could not save category", result.error.message)
+                    messenger.error(tr("Could not save category"), result.error.message)
                 }
             }
         }
@@ -121,10 +122,10 @@ class CategoriesViewModel @Inject constructor(
         viewModelScope.launch {
             when (val r = org.updateCategory(c.id, CategoryRules.activePatch(active))) {
                 is AppResult.Success -> {
-                    messenger.success("${c.name} ${if (active) "activated" else "deactivated"}", if (active) null else "Existing tasks keep their numbers; it is hidden when creating new tasks.")
+                    messenger.success(if (active) tr("{name} activated", "name" to c.name) else tr("{name} deactivated", "name" to c.name), if (active) null else tr("Existing tasks keep their numbers; it is hidden when creating new tasks."))
                     after()
                 }
-                is AppResult.Failure -> messenger.error("Could not update category", r.error.message)
+                is AppResult.Failure -> messenger.error(tr("Could not update category"), r.error.message)
             }
             _state.update { it.copy(togglingId = null) }
         }
@@ -147,7 +148,7 @@ class CategoriesViewModel @Inject constructor(
         viewModelScope.launch {
             when (val r = org.deleteCategory(d.category.id)) {
                 is AppResult.Success -> {
-                    messenger.success("${d.category.name} deleted")
+                    messenger.success(tr("{name} deleted", "name" to d.category.name))
                     _state.update { it.copy(deleting = null) }
                     after()
                 }
@@ -156,7 +157,7 @@ class CategoriesViewModel @Inject constructor(
                         _state.update { it.copy(deleting = d.copy(busy = false, conflict = CategoryRules.deleteConflictMessage(r.error.message))) }
                     } else {
                         _state.update { it.copy(deleting = d.copy(busy = false)) }
-                        messenger.error("Could not delete category", r.error.message)
+                        messenger.error(tr("Could not delete category"), r.error.message)
                     }
                 }
             }

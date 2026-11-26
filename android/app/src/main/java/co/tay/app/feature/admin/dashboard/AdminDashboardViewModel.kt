@@ -17,7 +17,6 @@ import co.tay.app.domain.repository.LookupRepository
 import co.tay.app.domain.repository.TaskRepository
 import co.tay.app.feature.admin.tasks.AdminTaskFilterHandoff
 import co.tay.app.feature.admin.tasks.AssignAction
-import co.tay.app.feature.admin.tasks.plural
 import co.tay.app.feature.admin.tasks.runBulk
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,10 +26,13 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import co.tay.app.core.i18n.tr
 
 /** Alert filter chips (web `AlertFilter`). */
-enum class AlertFilter(val label: String, val kind: String?) {
-    All("All", null), Overdue("Overdue", "overdue"), Aging("Aging", "aging"), Escalated("Escalated", "escalated"),
+enum class AlertFilter(val kind: String?) {
+    All(null), Overdue("overdue"), Aging("aging"), Escalated("escalated");
+
+    val label: String get() = when (this) { All -> tr("All"); Overdue -> tr("Overdue"); Aging -> tr("Aging"); Escalated -> tr("Escalated") }
 }
 
 object AlertRules {
@@ -104,8 +106,8 @@ class AdminDashboardViewModel @Inject constructor(
             val mode = if (a.escalate) "escalate" else "reassign"
             val o = runBulk(a.taskIds) { id -> tasks.assign(id, AssignTaskRequest(assigneeIds = assigneeIds, mode = mode, note = note)).map { false } }
             _state.update { it.copy(busy = false, action = null) }
-            if (o.ok > 0) messenger.success("${if (a.escalate) "Escalated" else "Reassigned"} ${plural(o.ok, "task")}")
-            if (o.failed > 0) messenger.error("${o.failed} task(s) could not be updated", o.firstError)
+            if (o.ok > 0) messenger.success(if (a.escalate) tr("{count, plural, one {Escalated # task} other {Escalated # tasks}}", "count" to o.ok) else tr("{count, plural, one {Reassigned # task} other {Reassigned # tasks}}", "count" to o.ok))
+            if (o.failed > 0) messenger.error(tr("{failed} task(s) could not be updated", "failed" to o.failed), o.firstError)
             load(silent = true)
         }
     }

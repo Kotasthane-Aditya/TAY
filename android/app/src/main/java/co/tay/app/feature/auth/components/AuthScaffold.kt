@@ -45,6 +45,7 @@ import co.tay.app.core.designsystem.components.TayCard
 import co.tay.app.core.designsystem.components.TayIconButton
 import com.composables.icons.lucide.ArrowLeft
 import com.composables.icons.lucide.Lucide
+import co.tay.app.core.i18n.tr
 
 /** The widest the auth card gets, on any screen. */
 val AuthCardMaxWidth = 440.dp
@@ -100,7 +101,7 @@ fun AuthScaffold(
             ) {
                 Column(Modifier.widthIn(max = maxWidth).fillMaxWidth(), horizontalAlignment = Alignment.Start) {
                     if (onBack != null) {
-                        TayIconButton(Lucide.ArrowLeft, "Back", onBack, tint = c.fg, modifier = Modifier.padding(start = 0.dp))
+                        TayIconButton(Lucide.ArrowLeft, tr("Back"), onBack, tint = c.fg, modifier = Modifier.padding(start = 0.dp))
                     }
                     TayBrandHeader(Modifier.padding(vertical = 8.dp))
                     Spacer(Modifier.height(12.dp))
@@ -119,7 +120,11 @@ fun AuthScaffold(
     }
 }
 
-enum class AuthLink(val label: String) { About("About"), Contact("Contact"), Terms("Terms"), Privacy("Privacy"), Support("Support") }
+enum class AuthLink {
+    About, Contact, Terms, Privacy, Support;
+
+    val label: String get() = when (this) { About -> tr("About"); Contact -> tr("Contact"); Terms -> tr("Terms"); Privacy -> tr("Privacy"); Support -> tr("Support") }
+}
 
 /** Page heading inside the card (web `AuthHeader`). */
 @Composable
