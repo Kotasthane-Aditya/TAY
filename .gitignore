@@ -1,2 +1,6 @@
 .env.production
 .env.local
+
+# i18n tooling scratch (translator work files, generated to-do reports)
+/i18n/work/
+/i18n/todo-*.txt

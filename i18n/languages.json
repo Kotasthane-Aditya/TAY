@@ -1,0 +1,27 @@
+{
+  "default": "en",
+  "languages": [
+    { "code": "en",  "native": "English",         "english": "English",   "script": "Latn", "rtl": false, "locale": "en-IN",  "fallback": null, "status": "complete" },
+    { "code": "hi",  "native": "हिन्दी",            "english": "Hindi",     "script": "Deva", "rtl": false, "locale": "hi-IN",  "fallback": "en",  "status": "complete" },
+    { "code": "mr",  "native": "मराठी",            "english": "Marathi",   "script": "Deva", "rtl": false, "locale": "mr-IN",  "fallback": "hi",  "status": "complete" },
+    { "code": "gu",  "native": "ગુજરાતી",          "english": "Gujarati",  "script": "Gujr", "rtl": false, "locale": "gu-IN",  "fallback": "hi",  "status": "complete" },
+    { "code": "bn",  "native": "বাংলা",            "english": "Bengali",   "script": "Beng", "rtl": false, "locale": "bn-IN",  "fallback": "en",  "status": "complete" },
+    { "code": "ta",  "native": "தமிழ்",            "english": "Tamil",     "script": "Taml", "rtl": false, "locale": "ta-IN",  "fallback": "en",  "status": "complete" },
+    { "code": "te",  "native": "తెలుగు",           "english": "Telugu",    "script": "Telu", "rtl": false, "locale": "te-IN",  "fallback": "en",  "status": "complete" },
+    { "code": "kn",  "native": "ಕನ್ನಡ",            "english": "Kannada",   "script": "Knda", "rtl": false, "locale": "kn-IN",  "fallback": "en",  "status": "complete" },
+    { "code": "ml",  "native": "മലയാളം",           "english": "Malayalam", "script": "Mlym", "rtl": false, "locale": "ml-IN",  "fallback": "en",  "status": "complete" },
+    { "code": "pa",  "native": "ਪੰਜਾਬੀ",           "english": "Punjabi",   "script": "Guru", "rtl": false, "locale": "pa-IN",  "fallback": "hi",  "status": "complete" },
+    { "code": "or",  "native": "ଓଡ଼ିଆ",            "english": "Odia",      "script": "Orya", "rtl": false, "locale": "or-IN",  "fallback": "hi",  "status": "partial" },
+    { "code": "as",  "native": "অসমীয়া",          "english": "Assamese",  "script": "Beng", "rtl": false, "locale": "as-IN",  "fallback": "bn",  "status": "partial" },
+    { "code": "ur",  "native": "اردو",              "english": "Urdu",      "script": "Arab", "rtl": true,  "locale": "ur-IN",  "fallback": "en",  "status": "complete" },
+    { "code": "sa",  "native": "संस्कृतम्",         "english": "Sanskrit",  "script": "Deva", "rtl": false, "locale": "sa-IN",  "fallback": "hi",  "status": "partial" },
+    { "code": "ks",  "native": "کٲشُر",             "english": "Kashmiri",  "script": "Arab", "rtl": true,  "locale": "ks-IN",  "fallback": "ur",  "status": "partial" },
+    { "code": "kok", "native": "कोंकणी",            "english": "Konkani",   "script": "Deva", "rtl": false, "locale": "kok-IN", "fallback": "mr",  "status": "partial" },
+    { "code": "sd",  "native": "سنڌي",              "english": "Sindhi",    "script": "Arab", "rtl": true,  "locale": "sd-IN",  "fallback": "ur",  "status": "partial" },
+    { "code": "mni", "native": "ꯃꯩꯇꯩꯂꯣꯟ",        "english": "Manipuri (Meitei)", "script": "Mtei", "rtl": false, "locale": "mni-IN", "fallback": "bn", "status": "partial" },
+    { "code": "br",  "native": "बड़ो",              "english": "Bodo",      "script": "Deva", "rtl": false, "locale": "brx-IN", "fallback": "hi",  "status": "partial" },
+    { "code": "doi", "native": "डोगरी",             "english": "Dogri",     "script": "Deva", "rtl": false, "locale": "doi-IN", "fallback": "hi",  "status": "partial" },
+    { "code": "sat", "native": "ᱥᱟᱱᱛᱟᱲᱤ",          "english": "Santali",   "script": "Olck", "rtl": false, "locale": "sat-IN", "fallback": "hi",  "status": "partial" },
+    { "code": "mai", "native": "मैथिली",            "english": "Maithili",  "script": "Deva", "rtl": false, "locale": "mai-IN", "fallback": "hi",  "status": "partial" }
+  ]
+}
