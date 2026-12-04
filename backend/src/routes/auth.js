@@ -183,16 +183,28 @@ export default async function authRoutes(app, { db, config, cipher, mailer, sms 
     if (!b.email && !(await emailIsOptional(db))) {
       fail(503, 'SERVICE_UNAVAILABLE', 'Sign-up without an email is not available yet. Please enter an email address.');
     }
-    // Where the code goes: SMS to the phone when a provider is set up, else the email, else (phone only) SMS.
+    const verify = !!config.requireSignupVerification;
+    // Only when verification is on: where the code goes (SMS to the phone when a provider is set up, else the email, else SMS).
     const channel = pickChannel({ hasEmail: !!b.email });
     const destination = channel === 'sms' ? toE164(b.phone, config.sms?.defaultCountryCode) : b.email;
-    assertDelivery(channel);
+    if (verify) assertDelivery(channel);
     const [byEmail] = b.email ? await db.query('SELECT BIN_TO_UUID(id) id, status FROM users WHERE email = ?', [b.email]) : [[]];
     if (byEmail[0] && byEmail[0].status !== 'INACTIVE') fail(409, 'DUPLICATE', 'An account with this email already exists', { fields: { email: 'Already registered' } });
     const byPhone = await usersByPhoneKey(db, phoneKey(b.phone));
     if (byPhone.some((u) => u.status !== 'INACTIVE')) fail(409, 'DUPLICATE', 'An account with this phone number already exists', { fields: { phone: 'Already registered' } });
+    const existingId = byEmail[0]?.id ?? byPhone[0]?.id;
+    if (!verify && existingId) {
+      // An unfinished company-join sign-up has to be completed through its own link, not taken over here.
+      const [joined] = await db.query('SELECT 1 FROM organization_memberships WHERE user_id = UUID_TO_BIN(?) LIMIT 1', [existingId]);
+      if (joined.length) fail(409, 'DUPLICATE', 'An account with this email already exists', { fields: { [b.email ? 'email' : 'phone']: 'Already registered' } });
+    }
     // Unverified sign-up retried: refresh details instead of blocking the email or number forever.
-    const userId = await saveUnverifiedUser(db, config, { existingId: byEmail[0]?.id ?? byPhone[0]?.id, name: b.name, email: b.email, phone: b.phone, password: b.password });
+    const userId = await saveUnverifiedUser(db, config, { existingId, name: b.name, email: b.email, phone: b.phone, password: b.password });
+    if (!verify) {
+      // Instant sign-up: active and signed in now (no workspace yet, so the client continues to onboarding).
+      await db.query("UPDATE users SET status = 'ACTIVE' WHERE id = UUID_TO_BIN(?)", [userId]);
+      return { kind: 'session', session: await issueSession(userId, null) };
+    }
     return createOtp(userId, destination, 'VERIFY_EMAIL', channel);
   });
 

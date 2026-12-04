@@ -20,7 +20,7 @@ import retrofit2.http.Query
 
 interface AuthApi {
     @POST("auth/login") suspend fun login(@Body body: LoginRequest): AuthSession
-    @POST("auth/register") suspend fun register(@Body body: RegisterRequest): OtpChallenge
+    @POST("auth/register") suspend fun register(@Body body: RegisterRequest): RegisterResponse
     @POST("auth/otp/verify") suspend fun verifyOtp(@Body body: VerifyOtpRequest): VerifyOtpResponse
     @POST("auth/otp/resend") suspend fun resendOtp(@Body body: ResendOtpRequest): OtpChallenge
     @POST("auth/password/forgot") suspend fun forgotPassword(@Body body: ForgotPasswordRequest): OtpChallenge

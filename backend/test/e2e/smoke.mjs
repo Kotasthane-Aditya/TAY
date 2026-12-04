@@ -63,6 +63,7 @@ await step('refresh token rotation', async () => {
 });
 await step('GET /me without token → 401', () => call(null, 'GET', '/me', undefined, { expect: 401 }));
 
+// (needs the backend started with REQUIRE_SIGNUP_VERIFICATION=true: this step walks the sign-up code)
 const email = `e2e.${Date.now()}@demo.test`;
 let newUserToken;
 await step('register → OTP (devCode) → verify → onboard individual', async () => {

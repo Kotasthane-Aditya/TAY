@@ -13,6 +13,7 @@ import co.tay.app.data.remote.dto.VerifyOtpResponse
 import co.tay.app.domain.model.AccountType
 import co.tay.app.domain.model.User
 import co.tay.app.domain.repository.AuthRepository
+import co.tay.app.domain.repository.RegisterResult
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -97,15 +98,15 @@ class AuthViewModelsTest {
         val empty = RegisterViewModel.validate(RegisterUiState())
         assertEquals(setOf("name", "phone", "password", "terms"), empty.keys)
         assertEquals("Phone number is required", empty["phone"])
-        val s = RegisterUiState(name = "A", email = "bad", phone = "12", password = "weak", confirm = "different", accepted = false)
+        val s = RegisterUiState(name = "A", email = "bad", phone = "12", password = "weak", accepted = false)
         val f = RegisterViewModel.validate(s)
         assertEquals("Enter a valid email", f["email"])
         assertEquals("Enter a valid phone number", f["phone"])
         assertEquals("Password does not meet all the requirements below", f["password"])
-        assertEquals("Passwords do not match", f["confirm"])
+        assertNull(f["confirm"])
         assertEquals("Please accept the Terms of Use and Privacy Policy", f["terms"])
         assertNull(f["name"])
-        val ok = RegisterUiState(name = "Asha", email = "asha@x.in", phone = "+91 98765 43210", password = "Abcdefg1", confirm = "Abcdefg1", accepted = true)
+        val ok = RegisterUiState(name = "Asha", email = "asha@x.in", phone = "+91 98765 43210", password = "Abcdefg1", accepted = true)
         assertTrue(RegisterViewModel.validate(ok).isEmpty())
         // The email is optional: blank is fine, a typed one must still be valid.
         assertTrue(RegisterViewModel.validate(ok.copy(email = "")).isEmpty())
@@ -114,9 +115,9 @@ class AuthViewModelsTest {
 
     @Test fun `register success emits the OTP challenge and sends a trimmed payload`() = runTest {
         val challenge = OtpChallenge("c1", "email", "a***@x.in", devCode = "123456")
-        coEvery { auth.register(any(), any(), any(), any()) } returns AppResult.Success(challenge)
+        coEvery { auth.register(any(), any(), any(), any()) } returns AppResult.Success(RegisterResult.VerifyCode(challenge))
         val vm = RegisterViewModel(auth)
-        vm.onName(" Asha "); vm.onEmail(" asha@x.in "); vm.onPhone(" +91 98765 43210 "); vm.onPassword("Abcdefg1"); vm.onConfirm("Abcdefg1"); vm.onAccepted(true)
+        vm.onName(" Asha "); vm.onEmail(" asha@x.in "); vm.onPhone(" +91 98765 43210 "); vm.onPassword("Abcdefg1"); vm.onAccepted(true)
         vm.effects.test {
             vm.submit()
             val e = awaitItem() as RegisterEffect.OpenOtp
@@ -126,11 +127,24 @@ class AuthViewModelsTest {
         coVerify { auth.register("Asha", "asha@x.in", "+91 98765 43210", "Abcdefg1") }
     }
 
+    @Test fun `register that signs the user in emits no OTP step`() = runTest {
+        coEvery { auth.register(any(), any(), any(), any()) } returns AppResult.Success(RegisterResult.SignedIn)
+        val vm = RegisterViewModel(auth)
+        vm.onName("Asha"); vm.onPhone("98765 43210"); vm.onPassword("Abcdefg1"); vm.onAccepted(true)
+        vm.effects.test {
+            vm.submit()
+            expectNoEvents()
+        }
+        coVerify { auth.register("Asha", null, "98765 43210", "Abcdefg1") }
+        assertFalse(vm.state.value.busy)
+        assertNull(vm.state.value.error)
+    }
+
     @Test fun `register with only a phone number sends no email`() = runTest {
         val challenge = OtpChallenge("c1", "sms", "+••••••••3210", devCode = "123456")
-        coEvery { auth.register(any(), any(), any(), any()) } returns AppResult.Success(challenge)
+        coEvery { auth.register(any(), any(), any(), any()) } returns AppResult.Success(RegisterResult.VerifyCode(challenge))
         val vm = RegisterViewModel(auth)
-        vm.onName("Asha"); vm.onPhone("98765 43210"); vm.onPassword("Abcdefg1"); vm.onConfirm("Abcdefg1"); vm.onAccepted(true)
+        vm.onName("Asha"); vm.onPhone("98765 43210"); vm.onPassword("Abcdefg1"); vm.onAccepted(true)
         vm.effects.test {
             vm.submit()
             val e = awaitItem() as RegisterEffect.OpenOtp
@@ -143,7 +157,7 @@ class AuthViewModelsTest {
     @Test fun `register phone errors from the server land under the phone field`() = runTest {
         coEvery { auth.register(any(), any(), any(), any()) } returns fail(ErrorKind.Duplicate, "An account with this phone number already exists", 409, mapOf("phone" to "Already registered"))
         val vm = RegisterViewModel(auth)
-        vm.onName("A"); vm.onPhone("98765 43210"); vm.onPassword("Abcdefg1"); vm.onConfirm("Abcdefg1"); vm.onAccepted(true)
+        vm.onName("A"); vm.onPhone("98765 43210"); vm.onPassword("Abcdefg1"); vm.onAccepted(true)
         vm.submit()
         assertEquals("Already registered", vm.state.value.fields["phone"])
     }
@@ -151,7 +165,7 @@ class AuthViewModelsTest {
     @Test fun `register server field errors land under the right field`() = runTest {
         coEvery { auth.register(any(), any(), any(), any()) } returns fail(ErrorKind.Duplicate, "An account with this email already exists", 409, mapOf("email" to "Already registered"))
         val vm = RegisterViewModel(auth)
-        vm.onName("A"); vm.onEmail("a@b.co"); vm.onPhone("98765 43210"); vm.onPassword("Abcdefg1"); vm.onConfirm("Abcdefg1"); vm.onAccepted(true)
+        vm.onName("A"); vm.onEmail("a@b.co"); vm.onPhone("98765 43210"); vm.onPassword("Abcdefg1"); vm.onAccepted(true)
         vm.submit()
         assertEquals("Already registered", vm.state.value.fields["email"])
         assertFalse(vm.state.value.busy)
@@ -219,7 +233,7 @@ class AuthViewModelsTest {
     @Test fun `reset password without a token reports it`() = runTest {
         val vm = ResetPasswordViewModel(SavedStateHandle(), auth, messenger)
         assertFalse(vm.hasToken)
-        vm.onPassword("Abcdefg1"); vm.onConfirm("Abcdefg1"); vm.submit()
+        vm.onPassword("Abcdefg1"); vm.submit()
         coVerify(exactly = 0) { auth.resetPassword(any(), any()) }
     }
 

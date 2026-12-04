@@ -19,11 +19,19 @@ data class TaskList(val items: List<Task>, val total: Int, val fromCache: Boolea
 data class TaskDetail(val task: Task, val activity: List<ActivityEntry>, val extensions: List<ExtensionRequest>, val fromCache: Boolean)
 data class ExpenseList(val items: List<Expense>, val fromCache: Boolean)
 
+/** Outcome of creating an account. */
+sealed interface RegisterResult {
+    /** The account is active and the session is already stored: the user is signed in. */
+    data object SignedIn : RegisterResult
+    /** The server wants the phone/email verified first: a code was sent. */
+    data class VerifyCode(val challenge: OtpChallenge) : RegisterResult
+}
+
 interface AuthRepository {
     /** [identifier] is an email address or a phone number. */
     suspend fun login(identifier: String, password: String): AppResult<User>
-    /** [phone] is required; [email] is optional (null or blank = none). */
-    suspend fun register(name: String, email: String?, phone: String, password: String): AppResult<OtpChallenge>
+    /** [phone] is required; [email] is optional (null or blank = none). On [RegisterResult.SignedIn] the session is stored. */
+    suspend fun register(name: String, email: String?, phone: String, password: String): AppResult<RegisterResult>
     /** On `kind == "session"` the session is stored and the user is signed in before this returns. */
     suspend fun verifyOtp(challengeId: String, code: String): AppResult<VerifyOtpResponse>
     suspend fun resendOtp(challengeId: String): AppResult<OtpChallenge>

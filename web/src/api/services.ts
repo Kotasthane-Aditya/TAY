@@ -38,7 +38,7 @@ export type FollowUpWithTask = FollowUp & { taskTitle: string; taskNumber?: stri
 
 export const authApi = {
   login: (b: C.LoginRequest) => http.post<C.AuthSession>('/auth/login', b),
-  register: (b: C.RegisterRequest) => http.post<C.OtpChallenge>('/auth/register', b),
+  register: (b: C.RegisterRequest) => http.post<C.RegisterResponse>('/auth/register', b),
   verifyOtp: (b: C.VerifyOtpRequest) => http.post<C.VerifyOtpResponse>('/auth/otp/verify', b),
   resendOtp: (challengeId: string) => http.post<C.OtpChallenge>('/auth/otp/resend', { challengeId }),
   forgotPassword: (b: C.ForgotPasswordRequest) => http.post<C.OtpChallenge>('/auth/password/forgot', b),

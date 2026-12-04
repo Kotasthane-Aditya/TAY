@@ -1,6 +1,7 @@
 // End-to-end: phone-required / email-optional sign-up, SMS-code verification, sign-in by phone, password reset by phone.
 // Run against a PRIVATE backend (never a real database): BASE=http://127.0.0.1:3100/api/v1 node test/e2e/phone-signup.mjs
-// The backend must run without an SMS provider (codes come back as devCode) and with migration 009 applied.
+// The backend must run with REQUIRE_SIGNUP_VERIFICATION=true, without an SMS provider (codes come back as devCode) and with
+// migration 009 applied. The default (instant sign-up) is covered by test/e2e/instant-signup.mjs.
 const BASE = process.env.BASE ?? 'http://127.0.0.1:3100/api/v1';
 const call = async (path, body) => {
   const r = await fetch(`${BASE}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });

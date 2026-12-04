@@ -96,6 +96,8 @@ export interface OtpChallenge {
   /** Development backends only: the code, so testers don't need an email provider. */
   devCode?: string
 }
+/** Sign-up signs the user straight in; only when the server requires verification does it return a code challenge. */
+export type RegisterResponse = OtpChallenge | { kind: 'session'; session: AuthSession }
 export interface RefreshRequest {
   refreshToken: string
 }

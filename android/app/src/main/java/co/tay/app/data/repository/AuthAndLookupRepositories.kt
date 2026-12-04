@@ -1,8 +1,10 @@
 package co.tay.app.data.repository
 
+import co.tay.app.core.common.ApiError
 import co.tay.app.core.common.AppResult
 import co.tay.app.core.common.ApplicationScope
 import co.tay.app.core.common.asSuccess
+import co.tay.app.core.common.ErrorKind
 import co.tay.app.core.common.getOrNull
 import co.tay.app.core.i18n.I18n
 import co.tay.app.core.i18n.LanguageSync
@@ -17,6 +19,7 @@ import co.tay.app.data.remote.dto.*
 import co.tay.app.domain.model.*
 import co.tay.app.domain.repository.AuthRepository
 import co.tay.app.domain.repository.LookupRepository
+import co.tay.app.domain.repository.RegisterResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -48,8 +51,16 @@ class AuthRepositoryImpl @Inject constructor(
         }
     }
 
-    override suspend fun register(name: String, email: String?, phone: String, password: String) =
-        safeApiCall { api.register(RegisterRequest(name.trim(), email?.trim()?.lowercase()?.ifBlank { null }, phone.trim(), password)) }
+    override suspend fun register(name: String, email: String?, phone: String, password: String): AppResult<RegisterResult> {
+        val r = safeApiCall { api.register(RegisterRequest(name.trim(), email?.trim()?.lowercase()?.ifBlank { null }, phone.trim(), password)) }
+        val body = when (r) {
+            is AppResult.Failure -> return AppResult.Failure(r.error)
+            is AppResult.Success -> r.value
+        }
+        body.session?.let { session.acceptSession(it); scheduler.schedulePeriodic(); return RegisterResult.SignedIn.asSuccess() }
+        val challenge = body.otpChallenge() ?: return AppResult.Failure(ApiError(ErrorKind.Server, "Unexpected response from the server."))
+        return RegisterResult.VerifyCode(challenge).asSuccess()
+    }
 
     override suspend fun verifyOtp(challengeId: String, code: String): AppResult<VerifyOtpResponse> {
         val r = safeApiCall { api.verifyOtp(VerifyOtpRequest(challengeId, code.trim())) }

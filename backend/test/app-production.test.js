@@ -55,8 +55,8 @@ test('production: no /docs, security headers, health reports email + storage', a
   await app.close();
 });
 
-test('production without SMTP: register answers 503 SERVICE_UNAVAILABLE without writing', async () => {
-  const { app, writes } = await prodApp();
+test('production without SMTP, with sign-up verification on: register answers 503 SERVICE_UNAVAILABLE without writing', async () => {
+  const { app, writes } = await prodApp({ REQUIRE_SIGNUP_VERIFICATION: 'true' });
   const res = await app.inject({ method: 'POST', url: '/api/v1/auth/register', payload: { name: 'A', email: 'a@x.in', phone: '9876543210', password: 'Abcdefg1' } });
   assert.equal(res.statusCode, 503);
   assert.equal(res.json().error.code, 'SERVICE_UNAVAILABLE');

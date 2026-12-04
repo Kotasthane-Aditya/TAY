@@ -325,7 +325,7 @@ pub('POST', '/auth/register', ({ body }) => {
     accountType: 'individual',
     role: 'individual',
     permissions: ['task.create', 'report.view'],
-    active: false, // activated after OTP
+    active: true, // instant sign-up: no verification step
     onboarded: false,
     language: 'en-IN',
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -335,8 +335,8 @@ pub('POST', '/auth/register', ({ body }) => {
   }
   db().users.push(u)
   db().credentials.push({ userId: u.id, password: b.password })
-  // The code goes to the phone for a phone-only account (SMS), to the email otherwise.
-  return otpFor(u, 'register', email ? 'email' : 'sms')
+  persist()
+  return { kind: 'session', session: session(u) } satisfies C.RegisterResponse
 })
 
 function otpFor(u: User, purpose: 'register' | 'reset', channel: 'email' | 'sms' = 'email'): C.OtpChallenge {

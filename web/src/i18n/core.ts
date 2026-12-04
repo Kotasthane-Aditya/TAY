@@ -3,6 +3,7 @@
 //   t('{n} of {total}', { n, total })      interpolation
 //   t('{count, plural, one {# task} other {# tasks}}', { count })
 //   const { t } = useT()                   inside components: re-renders immediately when the language changes
+import { tokenStorage } from '@/lib/tokenStorage'
 import { useMemo } from 'react'
 import { create } from 'zustand'
 import { DEFAULT_LANGUAGE, intlLocaleFor, isLanguageCode, LANGUAGES, languageOf } from './languages'
@@ -92,6 +93,12 @@ export const getSavedLanguage = (): string | null => {
 
 /** Loads the saved language before the first render so there is no flash of English. Never throws. */
 export async function initI18n(): Promise<void> {
+  // The language belongs to the account. Without a session (never signed in, or signed out) the app starts in English and
+  // forgets any language left over on this device; signing in restores the account's language.
+  if (!tokenStorage.getRefresh() && !tokenStorage.getAccess()) {
+    safe.remove(STORAGE_KEY)
+    safe.remove(PENDING_KEY)
+  }
   const saved = getSavedLanguage()
   const code = saved ?? DEFAULT_LANGUAGE
   try {

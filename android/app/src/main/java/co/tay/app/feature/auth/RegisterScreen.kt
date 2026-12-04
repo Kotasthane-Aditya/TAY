@@ -35,6 +35,7 @@ import co.tay.app.core.designsystem.components.TayButton
 import co.tay.app.core.designsystem.components.TayTextField
 import co.tay.app.data.remote.dto.OtpChallenge
 import co.tay.app.domain.repository.AuthRepository
+import co.tay.app.domain.repository.RegisterResult
 import co.tay.app.feature.auth.components.AuthHeading
 import co.tay.app.feature.auth.components.AuthLink
 import co.tay.app.feature.auth.components.AuthScaffold
@@ -62,7 +63,6 @@ data class RegisterUiState(
     val email: String = "",
     val phone: String = "",
     val password: String = "",
-    val confirm: String = "",
     val accepted: Boolean = false,
     val fields: Map<String, String> = emptyMap(),
     val error: String? = null,
@@ -85,7 +85,6 @@ class RegisterViewModel @Inject constructor(private val auth: AuthRepository) : 
     fun onEmail(v: String) = _state.update { it.copy(email = v, fields = it.fields - "email") }
     fun onPhone(v: String) = _state.update { it.copy(phone = v, fields = it.fields - "phone") }
     fun onPassword(v: String) = _state.update { it.copy(password = v, fields = it.fields - "password") }
-    fun onConfirm(v: String) = _state.update { it.copy(confirm = v, fields = it.fields - "confirm") }
     fun onAccepted(v: Boolean) = _state.update { it.copy(accepted = v, fields = it.fields - "terms") }
 
     companion object {
@@ -94,7 +93,6 @@ class RegisterViewModel @Inject constructor(private val auth: AuthRepository) : 
             AuthValidation.phoneIssue(s.phone)?.let { put("phone", it) }
             if (s.email.isNotBlank() && !AuthValidation.isEmail(s.email)) put("email", tr("Enter a valid email"))
             if (!PasswordRules.isValid(s.password)) put("password", tr("Password does not meet all the requirements below"))
-            if (s.confirm != s.password) put("confirm", tr("Passwords do not match"))
             if (!s.accepted) put("terms", tr("Please accept the Terms of Use and Privacy Policy"))
         }
     }
@@ -111,7 +109,11 @@ class RegisterViewModel @Inject constructor(private val auth: AuthRepository) : 
             when (val r = auth.register(s.name.trim(), email.ifEmpty { null }, s.phone.trim(), s.password)) {
                 is AppResult.Success -> {
                     _state.update { it.copy(busy = false) }
-                    _effects.send(RegisterEffect.OpenOtp(r.value, email))
+                    // SignedIn: the session is stored, so the app root moves on by itself. Otherwise ask for the code.
+                    when (val result = r.value) {
+                        RegisterResult.SignedIn -> Unit
+                        is RegisterResult.VerifyCode -> _effects.send(RegisterEffect.OpenOtp(result.challenge, email))
+                    }
                 }
                 is AppResult.Failure -> {
                     val fe = r.error.toFormError()
@@ -150,17 +152,16 @@ private fun RegisterContent(state: RegisterUiState, vm: RegisterViewModel, onBac
             TayTextField(state.name, vm::onName, label = tr("Full name"), leadingIcon = Lucide.User, required = true, error = state.fields["name"], onImeAction = next, enabled = !state.busy)
             TayTextField(
                 state.phone, vm::onPhone, label = tr("Phone"), placeholder = "+91 98765 43210", leadingIcon = Lucide.Phone, required = true, error = state.fields["phone"],
-                hint = tr("We’ll text a verification code to this number."), keyboardType = KeyboardType.Phone, onImeAction = next, enabled = !state.busy,
+                keyboardType = KeyboardType.Phone, onImeAction = next, enabled = !state.busy,
             )
             TayTextField(
                 state.email, vm::onEmail, label = tr("Email (optional)"), leadingIcon = Lucide.Mail, error = state.fields["email"],
                 hint = tr("Optional. Use it to sign in or reset your password."), keyboardType = KeyboardType.Email, onImeAction = next, enabled = !state.busy,
             )
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                PasswordField(state.password, vm::onPassword, error = state.fields["password"], imeAction = ImeAction.Next, onImeAction = next)
+                PasswordField(state.password, vm::onPassword, error = state.fields["password"], imeAction = ImeAction.Done, onImeAction = vm::submit)
                 PasswordStrength(state.password)
             }
-            PasswordField(state.confirm, vm::onConfirm, label = tr("Confirm password"), error = state.fields["confirm"], onImeAction = vm::submit)
             TermsCheckbox(state.accepted, vm::onAccepted, onOpenLink, error = state.fields["terms"])
             TayButton(tr("Create account"), vm::submit, Modifier.fillMaxWidth(), size = ButtonSize.Lg, loading = state.busy)
         }

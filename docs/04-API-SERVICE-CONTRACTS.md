@@ -138,7 +138,11 @@ The server also accepts the value as `identifier` and decides by its shape: an `
 ```json
 { "name": "Neha Kulkarni", "phone": "+91 98220 12345", "email": "neha@example.com", "password": "Secur3Pass" }
 ```
-The **phone number is required; the email is optional** (omit it or send `""`). **Response** `OtpChallenge`
+The **phone number is required; the email is optional** (omit it or send `""`). There is **no confirm-password field and, by default, no verification step**: the account is active and signed in straight away.
+
+**Response (default, instant sign-up)** `{ "kind": "session", "session": AuthSession }` with `user.onboarded: false` (the client continues to onboarding). With `REQUIRE_SIGNUP_VERIFICATION=true` on the server the response is the `OtpChallenge` below instead (no `kind`; clients check for `kind === "session"` first) and the account is activated by `POST /auth/otp/verify`.
+
+`OtpChallenge` (verification mode)
 ```json
 { "challengeId": "otp_a1b2c3d4e5f6", "channel": "sms", "destinationMasked": "+••••••••2345", "expiresAt": "2026-10-07T12:25:00.000Z" }
 ```

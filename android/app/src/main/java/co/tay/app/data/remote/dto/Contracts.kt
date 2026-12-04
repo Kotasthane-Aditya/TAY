@@ -50,6 +50,23 @@ data class OtpChallenge(
 @Serializable data class LogoutRequest(val refreshToken: String? = null)
 @Serializable data class OkResponse(val ok: Boolean = true)
 
+/**
+ * POST /auth/register answers with either a signed-in session (`kind == "session"`, the default) or, when the server
+ * requires verification, an OTP challenge (challenge fields present, no `kind`).
+ */
+@Serializable
+data class RegisterResponse(
+    val kind: String? = null,
+    val session: AuthSession? = null,
+    val challengeId: String? = null,
+    val channel: String? = null,
+    val destinationMasked: String? = null,
+    val expiresAt: String? = null,
+    val devCode: String? = null,
+) {
+    fun otpChallenge(): OtpChallenge? = challengeId?.let { OtpChallenge(it, channel ?: "email", destinationMasked ?: "", expiresAt ?: "", devCode) }
+}
+
 /** `kind`: "session" | "reset" | "pending" (joined a company via link and waiting for admin approval). */
 @Serializable
 data class VerifyOtpResponse(
