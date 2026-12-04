@@ -6,12 +6,14 @@ import type { Priority } from '@/types/models'
 import type { CreateTaskRequest } from '@/api/contracts'
 import { dashboardApi } from '@/api/services'
 import { Badge, Button, Card, CardHeader, Checkbox, Input, PageHeader, Segmented, Select, Textarea } from '@/components/ui/primitives'
-import { fromLocalInput } from '@/lib/format'
+import { fromLocalInput, toLocalInput } from '@/lib/format'
+import type { AssignFill } from '@/lib/assignVoice'
 import { usePermission } from '@/store/authStore'
 import { useLookupStore } from '@/store/lookupStore'
 import { taskCommands } from '@/store/taskStore'
 import { toast } from '@/store/uiStore'
 import { PeoplePicker } from './components/PeoplePicker'
+import { TaskVoiceBox } from './TaskVoiceBox'
 import { errorFields, errorMessage } from './shared'
 import { useT } from '@/i18n'
 import { rich } from '@/lib/rich'
@@ -45,6 +47,8 @@ export default function AssignTaskPage() {
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const [workload, setWorkload] = useState<Record<string, number>>()
+  // 'voice' once the form was filled from dictated words, so the task shows the microphone like voice-captured tasks.
+  const [source, setSource] = useState<'form' | 'voice'>('form')
 
   useEffect(() => {
     void load()
@@ -65,6 +69,27 @@ export default function AssignTaskPage() {
   }, [teams, teamId, assignees])
 
   const set = (k: string) => setErrors((e) => (e[k] ? { ...e, [k]: '' } : e))
+
+  /** The voice box understood a sentence: put what it found into the form (the user reviews it and presses Assign). */
+  function applyFill(f: AssignFill) {
+    if (f.title) setTitle(f.title)
+    if (f.description) setDescription(f.description)
+    if (f.categoryId) setCategoryId(f.categoryId)
+    if (f.priority) setPriority(f.priority)
+    if (f.dueAt) setDue(toLocalInput(f.dueAt))
+    if (f.tags.length) setTags(f.tags.join(', '))
+    if (f.followUpDays !== undefined) {
+      setFollowUp(true)
+      setFuDays(String(f.followUpDays))
+      if (f.followUpNote) setFuNote(f.followUpNote)
+    }
+    if (f.assigneeIds.length) {
+      setAssignees(f.assigneeIds)
+      setTeamId(f.teamId)
+    }
+    if (f.viaVoice) setSource('voice')
+    setErrors((e) => ({ ...e, title: '', assigneeIds: '', dueAt: '', categoryId: '' }))
+  }
 
   function validate() {
     const e: Record<string, string> = {}
@@ -98,7 +123,7 @@ export default function AssignTaskPage() {
         .split(',')
         .map((s) => s.trim())
         .filter(Boolean),
-      source: 'form',
+      source,
       followUp:
         followUp && dueAt
           ? {
@@ -145,6 +170,7 @@ export default function AssignTaskPage() {
       <PageHeader title={t('Assign tasks')} subtitle={t('Create a task and assign it to one or more people or a whole team')} breadcrumb={t('Task manager / Assign')} />
       <form onSubmit={submit} noValidate className="grid gap-6 lg:grid-cols-5">
         <div className="flex flex-col gap-6 lg:col-span-3">
+          <TaskVoiceBox onFill={applyFill} />
           <Card>
             <CardHeader title={t('Task details')} />
             <div className="flex flex-col gap-4 p-5">

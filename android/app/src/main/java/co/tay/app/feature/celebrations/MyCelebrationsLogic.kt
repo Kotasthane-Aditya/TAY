@@ -32,6 +32,8 @@ data class CelebrationDraft(
     val source: String = "manual",
     /** What the assistant heard, shown as a quote on the review card. */
     val heard: String = "",
+    /** True when the user turned another kind of item (a task, an expense) into this date in the capture review. */
+    val converted: Boolean = false,
 )
 
 /** Today / This week / Later, like the team list. */

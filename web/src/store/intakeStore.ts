@@ -10,16 +10,20 @@
 // AI output is held as editable `CandidateDraft`s (tasks) and `ExpenseDraft`s (spending mentioned in the same
 // input); nothing is saved until the user confirms.
 import { create } from 'zustand'
+import { format } from 'date-fns'
 import type * as C from '@/api/contracts'
 import { ApiError } from '@/api/http'
 import { aiApi, celebrationsApi } from '@/api/services'
 import { expenseDraftIssues, parseAmountInput, toExpenseDraft, type ExpenseDraft, type ExpenseField } from '@/components/expenses/expenseDraft'
 import { uid } from '@/lib/id'
-import { candidateToDraft, draftIssues, joinSummary, toRequest, type CelebrationDraft, type CelebrationField } from '@/lib/celebrations'
+import { candidateToDraft, draftIssues, emptyValues, joinSummary, toRequest, type CelebrationDraft, type CelebrationField } from '@/lib/celebrations'
+import { defaultOwnership } from '@/lib/accounts'
+import { todayYmd } from '@/lib/money'
+import { dateFromSeed, moneyFromSeed, moneyKind, nextOccurrenceYmd, NOTHING_FOUND_MESSAGE, routeOfExtraction, switchMoneyType, taskFromSeed, type CaptureKind, type Seed } from '@/lib/smartCapture'
 import { extractionLanguage } from '@/lib/voice/plan'
 import { connectivity } from '@/offline/connectivity'
 import { localDb, type IntakeDraft } from '@/offline/db'
-import type { Priority } from '@/types/models'
+import type { EntryType, Ownership, Priority } from '@/types/models'
 import { useAuthStore } from './authStore'
 import { expenseCommands } from './expenseStore'
 import { taskCommands } from './taskStore'
@@ -67,6 +71,8 @@ interface IntakeState {
   durationMs: number
   audio?: Blob
   extraction?: C.ExtractResponse
+  /** The extraction was read by the built-in rules in this browser (offline / AI outage): the server has no record of it to link saves to. */
+  localOnly: boolean
   candidates: CandidateDraft[]
   expenses: ExpenseDraft[]
   /** Birthdays / anniversaries of people mentioned; saved to "My dates" (`/me/celebrations`) after confirmation. */
@@ -74,11 +80,12 @@ interface IntakeState {
   draftId?: string
   source: 'voice' | 'text'
   error?: string
-  savedTaskIds: string[]
-  savedExpenses: SavedExpense[]
-  savedCelebrations: SavedCelebration[]
+  /** Everything saved so far, in save order (the "done" screen lists these with a link each). */
+  savedItems: SavedItem[]
   /** candidateId -> saved id, so a retry after a partial failure never saves twice. */
   savedMap: Record<string, string>
+  /** candidateId -> why that one couldn't be saved. The others were saved anyway. */
+  failed: Record<string, string>
   queuedSaves: number
 
   setLanguage(l: string): void
@@ -89,6 +96,10 @@ interface IntakeState {
   setStatus(s: IntakeStatus): void
   setAudio(b: Blob | undefined, durationMs: number): void
   extract(source: 'voice' | 'text'): Promise<void>
+  /** Puts an extraction that was run elsewhere (the New task page's smart-capture box) straight into the review. */
+  applyExtraction(text: string, extraction: C.ExtractResponse, source: 'voice' | 'text', opts?: { local?: boolean }): void
+  /** Turns one draft into another kind (task / expense / income / birthday / anniversary). Saved items are locked. */
+  convertKind(candidateId: string, to: CaptureKind): void
   loadDraft(d: IntakeDraft): void
   updateCandidate(id: string, patch: Partial<CandidateDraft>, field?: EditableField): void
   updateExpense(id: string, patch: Partial<ExpenseDraft>, field?: ExpenseField): void
@@ -107,19 +118,20 @@ export function reviewSummary(tasks: number, expenses: number, celebrations = 0)
   ]) || '0 tasks'
 }
 
-export interface SavedCelebration {
+/** One saved item for the "done" screen: what it was, where it went. */
+export interface SavedItem {
   id: string
-  name: string
-  kind: 'birthday' | 'anniversary'
-  month: number
-  day: number
-}
-
-export interface SavedExpense {
-  id: string
-  description: string
-  amount: number
-  currency: string
+  candidateId: string
+  kind: CaptureKind
+  title: string
+  /** Money items. */
+  amount?: number
+  currency?: string
+  ownership?: Ownership
+  /** Birthdays and anniversaries. */
+  month?: number
+  day?: number
+  /** Created offline: it will reach the server when the connection is back. */
   queued: boolean
 }
 
@@ -146,6 +158,16 @@ function toDraft(c: C.TaskCandidate, userId: string): CandidateDraft {
   }
 }
 
+/** The editable drafts of an extraction. Money defaults to the account type's ownership unless the candidate says one. */
+function draftsOf(extraction: C.ExtractResponse, user: { id: string; accountType?: string }) {
+  return {
+    extraction,
+    candidates: extraction.candidates.map((c) => toDraft(c, user.id)),
+    expenses: (extraction.expenses ?? []).map((c) => toExpenseDraft(c, user.accountType)),
+    celebrations: (extraction.celebrations ?? []).map(candidateToDraft),
+  }
+}
+
 const initial = {
   status: 'idle' as IntakeStatus,
   transcript: '',
@@ -154,16 +176,16 @@ const initial = {
   durationMs: 0,
   audio: undefined,
   extraction: undefined,
+  localOnly: false,
   candidates: [],
   expenses: [],
   celebrations: [],
   draftId: undefined,
   source: 'voice' as 'voice' | 'text',
   error: undefined,
-  savedTaskIds: [],
-  savedExpenses: [],
-  savedCelebrations: [],
+  savedItems: [] as SavedItem[],
   savedMap: {},
+  failed: {},
   queuedSaves: 0,
 }
 
@@ -200,15 +222,85 @@ export const useIntakeStore = create<IntakeState>((set, get) => ({
     set({ status: 'extracting', error: undefined, source })
     try {
       const extraction = await aiApi.extract(req)
-      const expenses = extraction.expenses ?? []
-      const celebrations = extraction.celebrations ?? []
-      if (!extraction.candidates.length && !expenses.length && !celebrations.length) return set({ status: 'error', error: 'No task, expense, birthday or anniversary found in that. Try describing the action, e.g. “Send the report to Priya by Friday”, “Spent 450 on a cab” or “Remind me on 31 Dec to wish Aditya happy birthday”.' })
-      set({ extraction, candidates: extraction.candidates.map((c) => toDraft(c, user.id)), expenses: expenses.map(toExpenseDraft), celebrations: celebrations.map(candidateToDraft), savedMap: {}, status: 'review' })
+      if (routeOfExtraction(extraction) === 'none') return set({ status: 'error', error: NOTHING_FOUND_MESSAGE })
+      set({ ...draftsOf(extraction, user), savedMap: {}, savedItems: [], failed: {}, status: 'review' })
     } catch (e) {
       const err = e as ApiError
       if (err.retryable) return queueOffline()
       set({ status: 'error', error: err.code === 'AI_UNAVAILABLE' ? 'The AI service is unavailable. Use the form instead — your text has been kept.' : err.message })
     }
+  },
+
+  applyExtraction(text, extraction, source, opts) {
+    const user = useAuthStore.getState().user!
+    set({ ...initial, language: get().language, transcript: text, source, localOnly: !!opts?.local, ...draftsOf(extraction, user), status: 'review' })
+  },
+
+  convertKind(id, to) {
+    const s = get()
+    // Saved items are locked: converting one would make a retry save it twice.
+    if (s.savedMap[id]) return
+    const user = useAuthStore.getState().user!
+    const accountType = user.accountType
+    const today = todayYmd()
+    const org = useAuthStore.getState().organization
+    const task = s.candidates.find((c) => c.candidateId === id)
+    const money = s.expenses.find((x) => x.candidateId === id)
+    const date = s.celebrations.find((x) => x.candidateId === id)
+    const from = task ? 'task' : money ? moneyKind(money.type) : date ? date.kind : undefined
+    if (!from || from === to) return
+
+    const without = { candidates: s.candidates.filter((c) => c.candidateId !== id), expenses: s.expenses.filter((x) => x.candidateId !== id), celebrations: s.celebrations.filter((x) => x.candidateId !== id) }
+
+    // Expense <-> income and birthday <-> anniversary stay in place (same card, one field changes).
+    if (money && (to === 'expense' || to === 'income')) {
+      const next = switchMoneyType(money, to as EntryType, money.original.category.value)
+      const corrections = money.corrections.includes('type') ? money.corrections : [...money.corrections, 'type' as const]
+      return set({ expenses: s.expenses.map((x) => (x.candidateId === id ? { ...next, corrections } : x)) })
+    }
+    if (date && (to === 'birthday' || to === 'anniversary')) return set({ celebrations: s.celebrations.map((x) => (x.candidateId === id ? { ...x, kind: to } : x)) })
+
+    const include = (task ?? money ?? date)!.include
+    const dueYmd = (iso?: string) => (iso ? format(new Date(iso), 'yyyy-MM-dd') : undefined)
+    const seed: Seed = task
+      ? { sourceText: task.sourceText, text: task.title, ymd: dueYmd(task.dueAt) }
+      : money
+        ? { sourceText: money.sourceText, text: money.description, amount: money.amount, currency: money.currency, ymd: money.spentOn }
+        : { sourceText: date!.sourceText, text: date!.name, name: date!.name, ymd: nextOccurrenceYmd(Number(date!.month), Number(date!.day), today), month: Number(date!.month), day: Number(date!.day) }
+
+    if (to === 'task') {
+      const f = taskFromSeed(seed, money ? 'money' : date!.kind)
+      const cand: C.TaskCandidate = {
+        candidateId: id,
+        sourceText: seed.sourceText,
+        actionItem: { value: f.title, confidence: 0.5 },
+        description: f.description || undefined,
+        deadline: { value: f.dueYmd ? new Date(`${f.dueYmd}T09:00:00`).toISOString() : undefined, confidence: f.dueYmd ? 0.9 : 0, ambiguous: false },
+        category: { confidence: 0 },
+        tags: { value: [], confidence: 0.5 },
+        priority: { value: 'medium', confidence: 0.5 },
+        followUp: { required: false, confidence: 0 },
+      }
+      return set({ ...without, candidates: [...without.candidates, { ...toDraft(cand, user.id), include }] })
+    }
+    if (to === 'expense' || to === 'income') {
+      const f = moneyFromSeed(seed, today)
+      const cand: C.ExpenseCandidate = {
+        candidateId: id,
+        sourceText: seed.sourceText,
+        amount: { value: Number(f.amount) || 0, confidence: 0 },
+        currency: f.currency ?? org?.currency ?? 'INR',
+        category: { value: 'other', confidence: 0.5 },
+        description: { value: f.description, confidence: 0.5 },
+        spentOn: { value: f.spentOn, confidence: 0.5 },
+        type: to,
+        ownership: defaultOwnership(accountType),
+      }
+      return set({ ...without, expenses: [...without.expenses, { ...toExpenseDraft(cand, accountType), amount: f.amount, include }] })
+    }
+    const f = dateFromSeed(seed)
+    const draft: CelebrationDraft = { ...emptyValues(to), name: f.name, month: f.month, day: f.day, note: f.note, candidateId: id, include, sourceText: seed.sourceText, corrections: [] }
+    return set({ ...without, celebrations: [...without.celebrations, draft] })
   },
 
   loadDraft(d) {
@@ -218,10 +310,7 @@ export const useIntakeStore = create<IntakeState>((set, get) => ({
       ...initial,
       language: d.language,
       transcript: d.transcript,
-      extraction: d.extraction,
-      candidates: d.extraction.candidates.map((c) => toDraft(c, user.id)),
-      expenses: (d.extraction.expenses ?? []).map(toExpenseDraft),
-      celebrations: (d.extraction.celebrations ?? []).map(candidateToDraft),
+      ...draftsOf(d.extraction, user),
       draftId: d.id,
       source: d.source,
       status: 'review',
@@ -267,24 +356,37 @@ export const useIntakeStore = create<IntakeState>((set, get) => ({
   },
 
   async confirm() {
-    const { candidates, expenses, celebrations, extraction, draftId, source } = get()
-    const toSave = candidates.filter((c) => c.include)
-    const expensesToSave = expenses.filter((x) => x.include)
-    const celebrationsToSave = celebrations.filter((x) => x.include)
+    const { candidates, expenses, celebrations, draftId, source } = get()
+    // Saves link back to the extraction for accuracy tracking, unless this browser read it itself.
+    const extraction = get().localOnly ? undefined : get().extraction
+    const done = get().savedMap
+    // Anything saved by an earlier attempt is skipped: a retry never saves twice.
+    const toSave = candidates.filter((c) => c.include && !done[c.candidateId])
+    const expensesToSave = expenses.filter((x) => x.include && !done[x.candidateId])
+    const celebrationsToSave = celebrations.filter((x) => x.include && !done[x.candidateId])
     if (toSave.some((c) => !c.title.trim())) return set({ error: 'Every included task needs a title.' })
     if (toSave.some((c) => !c.deadlineConfirmed)) return set({ error: 'Confirm the highlighted deadlines before saving.' })
-    if (expensesToSave.some((x) => Object.keys(expenseDraftIssues(x)).length)) return set({ error: 'Fix the highlighted expense fields before saving.' })
+    if (expensesToSave.some((x) => Object.keys(expenseDraftIssues(x)).length)) return set({ error: 'Fix the highlighted expense and income fields before saving.' })
     if (celebrationsToSave.some((x) => Object.keys(draftIssues(x)).length)) return set({ error: 'Fix the highlighted birthday or anniversary fields before saving.' })
     // Dates are saved straight to the server (no offline outbox): say so instead of failing halfway through.
     if (celebrationsToSave.length && !connectivity.isOnline()) return set({ error: 'You’re offline, so birthdays and anniversaries can’t be saved yet. Untick them to save the rest, or try again when you’re back online.' })
-    set({ status: 'saving', error: undefined })
-    // Survives a partial failure: anything already saved is skipped on retry.
+    set({ status: 'saving', error: undefined, failed: {} })
     const savedMap = { ...get().savedMap }
-    const savedExpenses: SavedExpense[] = [...get().savedExpenses]
-    const savedCelebrations: SavedCelebration[] = [...get().savedCelebrations]
-    try {
-      for (const c of toSave) {
-        if (savedMap[c.candidateId]) continue
+    const savedItems: SavedItem[] = [...get().savedItems]
+    const failed: Record<string, string> = {}
+    // One item failing never loses the others: each is saved on its own and the failures are reported per item.
+    const attempt = async (candidateId: string, run: () => Promise<SavedItem>) => {
+      try {
+        const item = await run()
+        savedMap[candidateId] = item.id
+        savedItems.push(item)
+        set({ savedMap: { ...savedMap }, savedItems: [...savedItems] })
+      } catch (e) {
+        failed[candidateId] = (e as Error).message || 'Couldn’t save this one'
+      }
+    }
+    for (const c of toSave) {
+      await attempt(c.candidateId, async () => {
         const res = await taskCommands.create({
           title: c.title.trim(),
           description: c.description || undefined,
@@ -298,14 +400,17 @@ export const useIntakeStore = create<IntakeState>((set, get) => ({
           followUp: c.followUpEnabled && c.followUpDueAt ? { note: c.followUpNote || 'Follow up', dueAt: c.followUpDueAt, urgency: c.followUpUrgency, aiGenerated: !c.corrections.includes('followUp') } : undefined,
           extraction: extraction ? { extractionId: extraction.extractionId, candidateId: c.candidateId, corrections: c.corrections } : undefined,
         })
-        savedMap[c.candidateId] = res.data.id
-        set({ savedMap: { ...savedMap } })
-      }
-      for (const x of expensesToSave) {
-        if (savedMap[x.candidateId]) continue
-        const amount = parseAmountInput(x.amount)
+        return { id: res.data.id, candidateId: c.candidateId, kind: 'task', title: res.data.title ?? c.title.trim(), queued: res.data.id.startsWith('local_') }
+      })
+    }
+    for (const x of expensesToSave) {
+      await attempt(x.candidateId, async () => {
         const res = await expenseCommands.create({
-          amount,
+          type: x.type,
+          ownership: x.ownership,
+          // Stable per candidate: even if a reply is lost, the server hands back the same entry instead of a second one.
+          clientId: x.candidateId.slice(0, 80),
+          amount: parseAmountInput(x.amount),
           currency: x.currency,
           category: x.category,
           description: x.description.trim(),
@@ -315,31 +420,33 @@ export const useIntakeStore = create<IntakeState>((set, get) => ({
           source: source === 'voice' ? 'voice' : 'text',
           extraction: extraction ? { extractionId: extraction.extractionId, candidateId: x.candidateId, corrections: x.corrections } : undefined,
         })
-        savedMap[x.candidateId] = res.data.id
-        savedExpenses.push({ id: res.data.id, description: res.data.description, amount: res.data.amount, currency: res.data.currency, queued: res.queued })
-        set({ savedMap: { ...savedMap }, savedExpenses: [...savedExpenses] })
-      }
-      for (const x of celebrationsToSave) {
-        if (savedMap[x.candidateId]) continue
-        const res = await celebrationsApi.create(toRequest(x, 'ai'))
-        savedMap[x.candidateId] = res.id
-        savedCelebrations.push({ id: res.id, name: res.name, kind: res.kind, month: res.month, day: res.day })
-        set({ savedMap: { ...savedMap }, savedCelebrations: [...savedCelebrations] })
-      }
-      // Correction feedback powers the accuracy KPI; best effort only.
-      if (extraction && connectivity.isOnline()) {
-        for (const c of candidates) void aiApi.feedback({ extractionId: extraction.extractionId, candidateId: c.candidateId, corrections: c.corrections, accepted: c.include }).catch(() => {})
-        for (const x of expenses) void aiApi.feedback({ extractionId: extraction.extractionId, candidateId: x.candidateId, corrections: x.corrections, accepted: x.include }).catch(() => {})
-        // The feedback API only knows task / expense field names, so dates report acceptance without field corrections.
-        for (const x of celebrations) void aiApi.feedback({ extractionId: extraction.extractionId, candidateId: x.candidateId, corrections: [], accepted: x.include }).catch(() => {})
-      }
-      if (draftId) await localDb.drafts.delete(draftId)
-      const ids = toSave.map((c) => savedMap[c.candidateId])
-      const queued = ids.filter((id) => id.startsWith('local_')).length + savedExpenses.filter((x) => x.queued).length
-      set({ status: 'done', savedTaskIds: ids, savedExpenses, savedCelebrations, queuedSaves: queued })
-    } catch (e) {
-      set({ status: 'review', error: (e as Error).message })
+        return { id: res.data.id, candidateId: x.candidateId, kind: moneyKind(x.type), title: res.data.description, amount: res.data.amount, currency: res.data.currency, ownership: x.ownership, queued: res.queued }
+      })
     }
+    for (const x of celebrationsToSave) {
+      await attempt(x.candidateId, async () => {
+        const res = await celebrationsApi.create(toRequest(x, 'ai'))
+        return { id: res.id, candidateId: x.candidateId, kind: res.kind, title: res.name, month: res.month, day: res.day, queued: false }
+      })
+    }
+    const failedCount = Object.keys(failed).length
+    if (failedCount) {
+      const savedNow = savedItems.length
+      return set({
+        status: 'review',
+        failed,
+        error: `${failedCount} of ${failedCount + savedNow} couldn’t be saved${savedNow ? `; the other ${savedNow} ${savedNow === 1 ? 'was' : 'were'} saved and won’t be saved again` : ''}. Fix the highlighted items (or untick them) and press Save again.`,
+      })
+    }
+    // Correction feedback powers the accuracy KPI; best effort only.
+    if (extraction && connectivity.isOnline()) {
+      for (const c of candidates) void aiApi.feedback({ extractionId: extraction.extractionId, candidateId: c.candidateId, corrections: c.corrections, accepted: c.include }).catch(() => {})
+      for (const x of expenses) void aiApi.feedback({ extractionId: extraction.extractionId, candidateId: x.candidateId, corrections: [], accepted: x.include }).catch(() => {})
+      // The feedback API only knows task field names, so money and dates report acceptance without field corrections.
+      for (const x of celebrations) void aiApi.feedback({ extractionId: extraction.extractionId, candidateId: x.candidateId, corrections: [], accepted: x.include }).catch(() => {})
+    }
+    if (draftId) await localDb.drafts.delete(draftId)
+    set({ status: 'done', failed: {}, queuedSaves: savedItems.filter((x) => x.queued).length })
   },
 
   reset: () => set({ ...initial, language: get().language }),

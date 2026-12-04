@@ -427,7 +427,7 @@ function seed(): MockDB {
   const expenses: Expense[] = expSpecs.map(([userId, daysAgo, amount, category, description, source, merchant, paymentMethod], i) => {
     const u = users.find((x) => x.id === userId)!
     const createdAt = iso(setHours(startOfDay(subDays(now, daysAgo)), 9 + (i % 9)))
-    return { id: `exp_${i + 1}`, type: 'expense', orgId: u.orgId, userId, amount, currency: 'INR', category, description, spentOn: ymd(daysAgo), merchant, paymentMethod, source, createdAt, ...(i === 4 ? { taskId: 't_9' } : {}) }
+    return { id: `exp_${i + 1}`, type: 'expense', orgId: u.orgId, userId, amount, currency: 'INR', category, description, spentOn: ymd(daysAgo), merchant, paymentMethod, source, createdAt, ...(i === 4 ? { taskId: 't_9' } : {}), ...(i === 2 ? { ownership: 'personal' as const } : {}) }
   })
 
   // Income: [user, daysAgo, amount, category, description, source, from?, receivedVia?]

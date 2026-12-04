@@ -2,10 +2,12 @@ package co.tay.app.feature.expenses
 
 import co.tay.app.core.utilities.patch
 import co.tay.app.data.remote.dto.CreateExpenseRequest
+import co.tay.app.domain.model.AccountType
 import co.tay.app.domain.model.EntryType
 import co.tay.app.domain.model.Expense
 import co.tay.app.domain.model.ExpenseCategory
 import co.tay.app.domain.model.ExpenseSource
+import co.tay.app.domain.model.Ownership
 import kotlinx.serialization.json.JsonObject
 import java.time.LocalDate
 import co.tay.app.core.i18n.tr
@@ -23,6 +25,10 @@ data class ExpenseForm(
     val merchant: String = "",
     val paymentMethod: String = "",
     val taskId: String = "",
+    /** Personal or organizational: sent with the entry. New entries start as the account type's default. */
+    val ownership: Ownership = Ownership.Personal,
+    /** Edit mode: what the entry was, so only a real change is sent. */
+    val ownershipBefore: Ownership? = null,
     /** Field name → message (client validation and server 422 fields). */
     val errors: Map<String, String> = emptyMap(),
     val busy: Boolean = false,
@@ -46,6 +52,7 @@ data class ExpenseForm(
         merchant = merchant.trim().ifBlank { null },
         taskId = taskId.ifBlank { null },
         source = ExpenseSource.Form,
+        ownership = ownership,
     )
 
     /** Only the fields that changed (empty when nothing did). Cleared optional fields are sent as explicit values/nulls. */
@@ -61,18 +68,21 @@ data class ExpenseForm(
             if (merchant.trim() != e.merchant.orEmpty()) set("merchant", merchant.trim())
             if (paymentMethod != e.paymentMethod.orEmpty()) set("paymentMethod", paymentMethod)
             if (taskId != e.taskId.orEmpty()) set("taskId", taskId.ifBlank { null })
+            if (ownership != (ownershipBefore ?: e.ownership)) set("ownership", ownership.wire)
         }
     }
 
     companion object {
-        fun forEdit(e: Expense) = ExpenseForm(
+        /** [accountType]: what an entry without an ownership (older server or cache) counts as, so the form shows the same as the list. */
+        fun forEdit(e: Expense, accountType: AccountType? = null) = ExpenseForm(
+            ownership = e.ownershipFor(accountType), ownershipBefore = e.ownershipFor(accountType),
             type = e.type, editing = e, amount = ExpenseDraftFormat.amount(e.amount), currency = e.currency, category = e.category,
             description = e.description, spentOn = runCatching { LocalDate.parse(e.spentOn) }.getOrNull(),
             merchant = e.merchant.orEmpty(), paymentMethod = e.paymentMethod.orEmpty(), taskId = e.taskId.orEmpty(),
         )
 
-        fun forNew(currency: String, description: String = "", type: EntryType = EntryType.Expense) =
-            ExpenseForm(type = type, currency = currency, description = description)
+        fun forNew(currency: String, description: String = "", type: EntryType = EntryType.Expense, ownership: Ownership = Ownership.Personal) =
+            ExpenseForm(type = type, currency = currency, description = description, ownership = ownership)
     }
 }
 

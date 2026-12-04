@@ -4,7 +4,7 @@
 import * as chrono from 'chrono-node'
 import { addDays, addHours, endOfMonth, format, nextFriday, setHours, setMinutes, startOfDay, subDays } from 'date-fns'
 import type { CelebrationCandidate, ExpenseCandidate, ExtractRequest, ExtractResponse, PolishTaskRequest, PolishTaskResponse, TaskCandidate } from '../contracts'
-import type { Category, ExpenseCategory, Priority } from '@/types/models'
+import type { Category, EntryType, ExpenseCategory, IncomeCategory, Ownership, Priority } from '@/types/models'
 import { uid } from '@/lib/id'
 
 const FILLERS = [
@@ -256,7 +256,7 @@ export function parseCelebrations(text: string, ref: Date): CelebrationCandidate
 export function extract(req: ExtractRequest, categories: Category[], currency = 'INR'): ExtractResponse {
   const started = performance.now()
   const ref = new Date(req.referenceTime)
-  const parts = (req.multi ? req.text.split(SPLITTERS) : [req.text]).map((s) => s?.trim()).filter((s): s is string => !!s && s.length > 3)
+  const parts = expandMoneyClauses((req.multi ? req.text.split(SPLITTERS) : [req.text]).map((s) => s?.trim()).filter((s): s is string => !!s && s.length > 3))
 
   const candidates: TaskCandidate[] = []
   const expenses: ExpenseCandidate[] = []
@@ -268,6 +268,14 @@ export function extract(req: ExtractRequest, categories: Category[], currency = 
       const found = parseCelebrations(part, ref)
       if (found.length) {
         celebrations.push(...found)
+        continue
+      }
+    }
+    // Money received ("received 20000 from the client") becomes an income candidate, not a task.
+    if (isIncomeStatement(part)) {
+      const found = parseExpenses(part, ref, currency, { requireCue: false, income: true })
+      if (found.length) {
+        expenses.push(...found)
         continue
       }
     }
@@ -467,7 +475,7 @@ function merchantOf(text: string) {
 /** Splits "spent 200 on lunch and 450 on a cab" into separate phrases. */
 const EXPENSE_SPLIT = /(?:(?:(?<!\b(?:rs|no))\.(?=\s|$)|[;\n])+\s*|\s+(?:and|also|plus|then)\s+(?=(?:also\s+)?(?:₹|rs\.?\s|inr\s|\$|€|£|\d|spent|paid|bought|another)))/i
 
-export function parseExpenses(text: string, ref: Date, defaultCurrency: string, opts: { requireCue: boolean }): ExpenseCandidate[] {
+export function parseExpenses(text: string, ref: Date, defaultCurrency: string, opts: { requireCue: boolean; income?: boolean }): ExpenseCandidate[] {
   const out: ExpenseCandidate[] = []
   const parts = text.split(EXPENSE_SPLIT).map((s) => s?.trim()).filter((s): s is string => !!s && s.length > 1)
   let carryCue = false
@@ -479,24 +487,77 @@ export function parseExpenses(text: string, ref: Date, defaultCurrency: string, 
       continue
     }
     // In mixed dictation only clear spending statements become expenses ("pay 2000 rent by Friday" stays a task).
-    if (opts.requireCue && !cue && !(carryCue && /^(?:₹|rs|\$|€|£|\d|another)/i.test(part))) continue
-    if (opts.requireCue && !isExpenseStatement(part) && cue) continue
+    if (!opts.income && opts.requireCue && !cue && !(carryCue && /^(?:₹|rs|\$|€|£|\d|another)/i.test(part))) continue
+    if (!opts.income && opts.requireCue && !isExpenseStatement(part) && cue) continue
     carryCue = cue || carryCue
-    const category = guessExpenseCategory(part)
-    const merchant = merchantOf(part)
+    const type: EntryType = opts.income ? 'income' : 'expense'
+    const category = opts.income ? guessIncomeCategory(part) : guessExpenseCategory(part)
+    const merchant = merchantOf(part) ?? (opts.income ? sourceOf(part) : undefined)
     out.push({
       candidateId: uid('exc'),
       sourceText: part,
       amount: { value: amount.value, confidence: amount.confidence },
       currency: amount.currency ?? defaultCurrency,
       category,
-      description: expenseDescription(part, amount, category.value, merchant),
+      description: opts.income ? incomeDescription(category.value as IncomeCategory, merchant) : expenseDescription(part, amount, category.value as ExpenseCategory, merchant),
       spentOn: expenseDate(part, ref),
       merchant,
       paymentMethod: PAYMENT_WORDS.find(([, re]) => re.test(part))?.[0],
+      type,
+      ownership: guessOwnership(part),
     })
   }
   return out
+}
+
+
+// Income: "Received 20000 from Sharma client", "Salary credited 50,000", "Got a refund of 800".
+
+/** Money coming in. Checked before spending, so "paid me" / "was paid" read as income. */
+const INCOME_CUE = /\b(received|recieved|earned|got paid|was paid|paid me|credited|salary|refund(?:ed)?|income|payment from|collected|got\s+(?:an?\s+)?(?:payment|bonus|gift)|got\s+(?:₹|rs\.?|inr|\$|€|£)?\s?\d)/i
+
+const INCOME_CATEGORY_WORDS: [IncomeCategory, string[]][] = [
+  ['salary', ['salary', 'payroll', 'wages', 'stipend']],
+  ['refund', ['refund', 'reimburse', 'cashback', 'cash back']],
+  ['gift', ['gift', 'present', 'bonus', 'shagun']],
+  ['investment', ['dividend', 'interest', 'mutual fund', 'stocks', 'investment', 'returns', 'rent']],
+  ['freelance', ['freelance', 'gig', 'consulting', 'consultancy']],
+  ['business', ['client', 'customer', 'sale', 'sales', 'invoice', 'business', 'order']],
+]
+
+export function guessIncomeCategory(text: string): { value: IncomeCategory; confidence: number } {
+  const lower = text.toLowerCase()
+  for (const [cat, words] of INCOME_CATEGORY_WORDS) if (words.some((w) => new RegExp(`\\b${w}`, 'i').test(lower))) return { value: cat, confidence: 0.8 }
+  return { value: 'other', confidence: 0.4 }
+}
+
+/** "received 20000 from Sharma client" → "Sharma"; the first capitalised name after "from". */
+function sourceOf(text: string) {
+  return text.match(/\bfrom\s+(?:the\s+)?([A-Z][\w&'.-]*(?:\s+[A-Z][\w&'.-]*){0,2})/)?.[1]
+}
+
+function incomeDescription(category: IncomeCategory, source?: string) {
+  const base = category === 'other' ? 'Payment' : category === 'refund' || category === 'gift' ? capitalise(category) : `${capitalise(category)} income`
+  return { value: source ? `${base} from ${source}` : category === 'other' ? 'Payment received' : base, confidence: 0.6 }
+}
+
+/** Personal or organizational, only when the words say so ("for the office", "my personal"); otherwise the client decides from the account type. */
+export function guessOwnership(text: string): Ownership | undefined {
+  if (/\b(personal|personally|my own|myself|family|home|private)\b/i.test(text)) return 'personal'
+  if (/\b(organi[sz]ation(?:al)?|company|office|business|firm|official|team)\b/i.test(text)) return 'organizational'
+  return undefined
+}
+
+/** True when a dictated phrase says money came in rather than a to-do. */
+export function isIncomeStatement(text: string) {
+  return INCOME_CUE.test(text) && !!parseAmount(text) && !/\b(remind me|need to|have to|must|should|don'?t forget|by (?:mon|tue|wed|thu|fri|sat|sun|tomorrow|next|end))/i.test(text)
+}
+
+const CLAUSE_SPLIT = /,\s+(?:and\s+)?|\s+and\s+(?=(?:also\s+)?(?:i\s+)?(?:paid|spent|received|recieved|earned|bought|got|submit|send|call|email|pay|book|remind|wish|schedule|finish|prepare|review|follow|buy|meet|renew|update|complete|file|check|order|write|share)\b)/i
+
+/** "paid 450 for the cab, received 20000 from Sharma and submit the GST report by Friday" → three phrases. Only phrases with money in them are split further. */
+function expandMoneyClauses(parts: string[]): string[] {
+  return parts.flatMap((p) => (/\d/.test(p) && (INCOME_CUE.test(p) || EXPENSE_CUE.test(p)) ? p.split(CLAUSE_SPLIT).map((x) => x?.trim()).filter((x): x is string => !!x && x.length > 3) : [p]))
 }
 
 /** True when a dictated phrase is a spending statement rather than a to-do. */

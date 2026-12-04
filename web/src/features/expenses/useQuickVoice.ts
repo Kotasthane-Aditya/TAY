@@ -14,7 +14,6 @@ import { connectivity } from '@/offline/connectivity'
 import { useSyncStore } from '@/store/syncStore'
 import { useVoiceStore } from '@/store/voiceStore'
 
-const WHAT = 'the expense'
 const MAX_TEXT = 500
 
 export interface VoiceFailure {
@@ -39,7 +38,8 @@ interface Retained {
 
 type Capture = 'server' | 'on-device'
 
-export function useQuickVoice({ setText, profileLanguage }: { setText: (updater: (prev: string) => string) => void; profileLanguage?: string }) {
+/** [what] words the notices: "the expense" on Accounts, "the task" on the task pages. */
+export function useQuickVoice({ setText, profileLanguage, what = 'the expense' }: { setText: (updater: (prev: string) => string) => void; profileLanguage?: string; what?: string }) {
   const online = useSyncStore((s) => s.online)
   const voiceLanguage = useVoiceStore((s) => s.voiceLanguage)
   const speechConfig = useVoiceStore((s) => s.config)
@@ -92,7 +92,7 @@ export function useQuickVoice({ setText, profileLanguage }: { setText: (updater:
 
   const failWith = useCallback(
     (err: unknown) => {
-      const f = classifyTranscribeError(err, WHAT)
+      const f = classifyTranscribeError(err, what)
       if (f.kind === 'consent') {
         voice().markConsentMissing()
         setConsentOpen('retry')
@@ -110,7 +110,7 @@ export function useQuickVoice({ setText, profileLanguage }: { setText: (updater:
       setFailure(undefined)
       setNotice(undefined)
       if (!connectivity.isOnline()) {
-        setFailure({ message: offlineTranscribeMessage(WHAT), canRetry: true })
+        setFailure({ message: offlineTranscribeMessage(what), canRetry: true })
         return
       }
       setTranscribing(true)
@@ -120,7 +120,7 @@ export function useQuickVoice({ setText, profileLanguage }: { setText: (updater:
         const out = await aiApi.transcribe(rec.upload, hint, rec.durationMs)
         const text = (out.transcript ?? '').trim()
         if (!text) {
-          setFailure({ message: noSpeechMessage(WHAT), canRetry: false })
+          setFailure({ message: noSpeechMessage(what), canRetry: false })
           setAnnounce('No speech was detected.')
           return
         }
@@ -164,7 +164,7 @@ export function useQuickVoice({ setText, profileLanguage }: { setText: (updater:
         setAnnounce(voiceLanguage === AUTO ? 'Recording. The text appears after you stop.' : 'Recording. Press Escape to stop.')
       } else if (speech.start()) {
         setUsedVoice(true)
-        setAnnounce('Listening — say what you spent')
+        setAnnounce(what === 'the expense' ? 'Listening — say what you spent' : 'Listening — go ahead')
       }
     },
     [recorder, speech, voiceLanguage],
@@ -184,7 +184,7 @@ export function useQuickVoice({ setText, profileLanguage }: { setText: (updater:
       }
       const res = await recorder.stop()
       if (!res) {
-        setFailure({ message: nothingRecordedMessage(WHAT), canRetry: false })
+        setFailure({ message: nothingRecordedMessage(what), canRetry: false })
         return
       }
       retained.current = { blob: res.blob, durationMs: res.durationMs }
@@ -230,7 +230,7 @@ export function useQuickVoice({ setText, profileLanguage }: { setText: (updater:
     const intent = consentOpen
     setConsentOpen(null)
     voice().setConsentDeclined(true)
-    if (intent === 'retry') setFailure({ message: consentDeclinedMessage(WHAT), canRetry: false })
+    if (intent === 'retry') setFailure({ message: consentDeclinedMessage(what), canRetry: false })
     setAnnounce('Voice transcription is off. You can dictate on this device by choosing a language.')
   }
 

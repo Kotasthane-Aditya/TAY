@@ -455,6 +455,10 @@ data class ExpenseCandidate(
     val spentOn: ScoredString = ScoredString(),
     val merchant: String? = null,
     val paymentMethod: String? = null,
+    /** `expense` | `income`. Older servers only know expenses; an unknown value falls back to expense (coerceInputValues). */
+    val type: EntryType = EntryType.Expense,
+    /** `personal` | `organizational` when the sentence says so; null: the account type decides. Unknown values read as null. */
+    val ownership: Ownership? = null,
 )
 
 @Serializable
@@ -518,6 +522,8 @@ data class ExpenseQuery(
     val scope: String? = null,
     val userId: List<String> = emptyList(),
     val q: String? = null,
+    /** Narrows `scope=mine` to personal or organizational entries (the server ignores it for the team scope). Null: both. */
+    val ownership: Ownership? = null,
 )
 
 @Serializable
@@ -533,6 +539,8 @@ data class CreateExpenseRequest(
     val source: ExpenseSource = ExpenseSource.Form,
     val taskId: String? = null,
     val extraction: ExtractionLink? = null,
+    /** Omitted (null) lets the server decide by workspace, which is what older servers do anyway. */
+    val ownership: Ownership? = null,
 )
 
 @Serializable data class ExpenseByCategory(val category: ExpenseCategory = ExpenseCategory.Other, val total: Double = 0.0, val count: Int = 0)

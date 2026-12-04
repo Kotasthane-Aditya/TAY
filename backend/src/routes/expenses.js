@@ -21,13 +21,16 @@ const MAX_AMOUNT = 10_000_000;
 const AMOUNT_MSG = 'Enter an amount greater than 0';
 
 /** `entryType` is the real column once migration 007 is applied, otherwise every row is an expense. */
-const expenseColumns = (hasType) => `BIN_TO_UUID(e.id) id, BIN_TO_UUID(e.organization_id) org_id, BIN_TO_UUID(e.user_id) user_id, u.display_name user_name,
+const expenseColumns = (hasType, hasOwnership) => `BIN_TO_UUID(e.id) id, BIN_TO_UUID(e.organization_id) org_id, BIN_TO_UUID(e.user_id) user_id, u.display_name user_name,
   e.amount, e.currency, e.category, e.description, DATE_FORMAT(e.spent_on, '%Y-%m-%d') spent_on, e.payment_method, e.merchant, e.source,
-  BIN_TO_UUID(e.task_id) task_id, e.created_at, e.updated_at, o.account_type, ${hasType ? 'e.entry_type' : "'expense'"} entry_type`;
+  BIN_TO_UUID(e.task_id) task_id, e.created_at, e.updated_at, o.account_type, ${hasType ? 'e.entry_type' : "'expense'"} entry_type, ${hasOwnership ? 'e.ownership' : 'NULL'} ownership`;
 const EXPENSE_FROM = 'expenses e JOIN users u ON u.id = e.user_id JOIN organizations o ON o.id = e.organization_id';
 
 const cents = (v) => Math.round(Number(v) * 100);
 const money = (c) => Math.round(c) / 100;
+
+/** Personal or organizational: the stored choice, else decided by the workspace (business -> organizational). */
+export const ownershipOf = (row) => (row.ownership ? row.ownership.toLowerCase() : row.account_type === 'BUSINESS' ? 'organizational' : 'personal');
 
 export function mapExpense(row) {
   const type = row.entry_type === 'income' ? 'income' : 'expense';
@@ -35,6 +38,7 @@ export function mapExpense(row) {
   return {
     id: row.id,
     type,
+    ownership: ownershipOf(row),
     orgId: row.account_type === 'BUSINESS' ? row.org_id : undefined,
     userId: row.user_id,
     userName: row.user_name ?? undefined,
@@ -70,6 +74,7 @@ const descriptionSchema = (type) =>
     .min(1, `Describe the ${WORD[type]}`)
     .max(500, 'Use at most 500 characters');
 const spentOnSchema = z.string({ required_error: 'Pick the date', invalid_type_error: 'Pick the date' }).trim().refine(isYmd, 'Use a valid date (YYYY-MM-DD)');
+const ownershipSchema = z.enum(['personal', 'organizational'], { errorMap: () => ({ message: 'Choose personal or organizational' }) });
 const optText = (max) => z.string().trim().max(max, `Use at most ${max} characters`).nullish().transform((v) => v || null);
 
 export function schemasFor(type) {
@@ -86,6 +91,7 @@ export function schemasFor(type) {
   const create = z.object({
     clientId: z.string({ required_error: 'clientId is required', invalid_type_error: 'clientId is required' }).trim().min(1, 'clientId is required').max(80, 'Use at most 80 characters'),
     ...base,
+    ownership: ownershipSchema.optional(),
     source: z.enum(SOURCES, { errorMap: () => ({ message: 'Source must be text, voice or form' }) }).default('form'),
     taskId: z.string().trim().nullish().transform((v) => v || null),
     extraction: z
@@ -98,6 +104,7 @@ export function schemasFor(type) {
     category: categorySchema.optional(),
     description: base.description.optional(),
     spentOn: base.spentOn.optional(),
+    ownership: ownershipSchema.optional(),
     paymentMethod: base.paymentMethod.optional(),
     merchant: base.merchant.optional(),
     taskId: z.string().trim().nullish(),
@@ -115,18 +122,32 @@ async function hasEntryType(db) {
   }
 }
 
-export default async function expenseRoutes(app, deps) {
-  const hasType = await hasEntryType(deps.db);
-  if (!hasType) app.log.warn('expenses.entry_type is missing: income is disabled until migration 007_accounts_income.sql is applied');
-  registerLedger(app, deps, { type: 'expense', prefix: '/expenses', hasType });
-  registerLedger(app, deps, { type: 'income', prefix: '/income', hasType });
+/** Does the expenses table have the ownership column (migration 012)? Without it the workspace decides (business -> organizational). */
+async function hasOwnershipColumn(db) {
+  try {
+    const [rows] = await db.query("SELECT 1 FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'expenses' AND column_name = 'ownership'");
+    return rows.length > 0;
+  } catch {
+    return false;
+  }
 }
 
-function registerLedger(app, deps, { type, prefix, hasType }) {
+export default async function expenseRoutes(app, deps) {
+  const hasType = await hasEntryType(deps.db);
+  const hasOwnership = await hasOwnershipColumn(deps.db);
+  if (!hasType) app.log.warn('expenses.entry_type is missing: income is disabled until migration 007_accounts_income.sql is applied');
+  if (!hasOwnership) app.log.warn('expenses.ownership is missing: entries stay personal/organizational by workspace until migration 012_entry_ownership.sql is applied');
+  registerLedger(app, deps, { type: 'expense', prefix: '/expenses', hasType, hasOwnership });
+  registerLedger(app, deps, { type: 'income', prefix: '/income', hasType, hasOwnership });
+}
+
+function registerLedger(app, deps, { type, prefix, hasType, hasOwnership }) {
   const { db } = deps;
   const categories = type === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
   const { create: createSchema, update: updateSchema } = schemasFor(type);
-  const COLUMNS = expenseColumns(hasType);
+  const COLUMNS = expenseColumns(hasType, hasOwnership);
+  /** SQL for an entry's ownership: the stored value, else decided by the workspace. */
+  const OWNERSHIP_SQL = `${hasOwnership ? 'COALESCE(e.ownership, ' : '('}IF(o.account_type = 'BUSINESS', 'ORGANIZATIONAL', 'PERSONAL'))`;
   /** Income needs the migration; refuse cleanly (never save an income entry as an expense). */
   const ready = async () => {
     if (type === 'income' && !hasType) fail(503, 'FEATURE_UNAVAILABLE', 'Income tracking is not available on this server yet');
@@ -186,7 +207,12 @@ function registerLedger(app, deps, { type, prefix, hasType }) {
     const t = typeWhere();
     const where = ['e.organization_id = UUID_TO_BIN(?)', t.sql];
     const params = [orgId, ...t.params];
+    if (q.ownership !== undefined && q.ownership !== '' && !['personal', 'organizational'].includes(q.ownership)) {
+      fail(422, 'VALIDATION_FAILED', 'Please fix the highlighted fields', { fields: { ownership: 'Ownership must be personal or organizational' } });
+    }
     if (scope === 'team') {
+      // The team never sees a colleague's personal entries.
+      where.push(`${OWNERSHIP_SQL} = 'ORGANIZATIONAL'`);
       if (a.accountType !== 'business') forbidden('Business account required');
       if (!a.can('expense.view_all')) forbidden('Missing permission: expense.view_all');
       const userIds = asArray(q.userId);
@@ -201,6 +227,7 @@ function registerLedger(app, deps, { type, prefix, hasType }) {
     } else {
       where.push('e.user_id = UUID_TO_BIN(?)');
       params.push(a.userId);
+      if (q.ownership) where.push(`${OWNERSHIP_SQL} = '${q.ownership.toUpperCase()}'`);
     }
     const fieldErrors = {};
     if (q.from !== undefined && q.from !== '') {
@@ -313,9 +340,9 @@ function registerLedger(app, deps, { type, prefix, hasType }) {
     const id = newId();
     try {
       await db.query(
-        `INSERT INTO expenses (id, organization_id, user_id, ${hasType ? 'entry_type, ' : ''}amount, currency, category, description, spent_on, payment_method, merchant, source, task_id, client_id, ai_intake_run_id)
-         VALUES (UUID_TO_BIN(?), UUID_TO_BIN(?), UUID_TO_BIN(?), ${hasType ? '?, ' : ''}?, ?, ?, ?, ?, ?, ?, ?, UUID_TO_BIN(?), ?, UUID_TO_BIN(?))`,
-        [id, orgId, a.userId, ...(hasType ? [type] : []), b.amount.toFixed(2), b.currency ?? currencyOf(a), b.category, b.description, b.spentOn, b.paymentMethod, b.merchant, b.source, b.taskId, b.clientId, runId],
+        `INSERT INTO expenses (id, organization_id, user_id, ${hasType ? 'entry_type, ' : ''}${hasOwnership ? 'ownership, ' : ''}amount, currency, category, description, spent_on, payment_method, merchant, source, task_id, client_id, ai_intake_run_id)
+         VALUES (UUID_TO_BIN(?), UUID_TO_BIN(?), UUID_TO_BIN(?), ${hasType ? '?, ' : ''}${hasOwnership ? '?, ' : ''}?, ?, ?, ?, ?, ?, ?, ?, UUID_TO_BIN(?), ?, UUID_TO_BIN(?))`,
+        [id, orgId, a.userId, ...(hasType ? [type] : []), ...(hasOwnership ? [(b.ownership ?? (a.accountType === 'business' ? 'organizational' : 'personal')).toUpperCase()] : []), b.amount.toFixed(2), b.currency ?? currencyOf(a), b.category, b.description, b.spentOn, b.paymentMethod, b.merchant, b.source, b.taskId, b.clientId, runId],
       );
     } catch (error) {
       if (error?.code === 'ER_DUP_ENTRY') {
@@ -349,6 +376,7 @@ function registerLedger(app, deps, { type, prefix, hasType }) {
     if (b.spentOn !== undefined) set('spent_on', b.spentOn);
     if (b.paymentMethod !== undefined) set('payment_method', b.paymentMethod);
     if (b.merchant !== undefined) set('merchant', b.merchant);
+    if (b.ownership !== undefined && hasOwnership) set('ownership', b.ownership.toUpperCase());
     if (b.taskId !== undefined) sets.push('task_id = UUID_TO_BIN(?)') && params.push(b.taskId || null);
     if (sets.length) {
       sets.push('updated_at = UTC_TIMESTAMP()');

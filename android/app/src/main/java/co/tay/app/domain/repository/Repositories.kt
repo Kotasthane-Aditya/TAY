@@ -4,6 +4,7 @@ import co.tay.app.core.common.AppResult
 import co.tay.app.core.sync.OutboxItem
 import co.tay.app.data.local.DraftEntity
 import co.tay.app.data.remote.dto.*
+import co.tay.app.domain.model.Designation
 import co.tay.app.domain.model.*
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -173,6 +174,8 @@ interface LookupRepository {
     val categories: StateFlow<List<Category>>
     val people: StateFlow<List<DirectoryEntry>>
     val teams: StateFlow<List<Team>>
+    /** The organisation's posts (hierarchy), so "all the Operations Executives" can be turned into the people who hold that post. */
+    val designations: StateFlow<List<Designation>>
     suspend fun load(force: Boolean = false)
     fun category(id: String?): Category?
     fun person(id: String?): DirectoryEntry?

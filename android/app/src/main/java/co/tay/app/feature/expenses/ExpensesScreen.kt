@@ -100,6 +100,7 @@ import co.tay.app.core.voice.rememberMicPermission
 import co.tay.app.domain.model.EntryType
 import co.tay.app.domain.model.Expense
 import co.tay.app.domain.model.ExpenseCategory
+import co.tay.app.domain.model.Ownership
 import com.composables.icons.lucide.CircleAlert
 import com.composables.icons.lucide.CloudOff
 import com.composables.icons.lucide.Download
@@ -176,7 +177,7 @@ fun ExpensesScreen(onOpenTask: (String) -> Unit, vm: ExpensesViewModel = hiltVie
         },
         actions = ExpensesActions(
             setView = vm::setView, setPreset = vm::setPreset, setCustomFrom = vm::setCustomFrom, setCustomTo = vm::setCustomTo,
-            setCategories = vm::setCategories, setMembers = vm::setMembers, setQuery = vm::setQuery, clearFilters = vm::clearFilters,
+            setCategories = vm::setCategories, setMembers = vm::setMembers, setQuery = vm::setQuery, clearFilters = vm::clearFilters, setOwnership = vm::setOwnership,
             refresh = vm::refresh, export = vm::exportCsv, edit = vm::openEdit, askDelete = vm::askDelete, openTask = onOpenTask,
             confirmDelete = vm::confirmDelete, cancelDelete = vm::cancelDelete, closeForm = vm::closeForm,
             editForm = vm::editForm, submitForm = vm::submitForm, openNew = { vm.openNew() },
@@ -193,6 +194,7 @@ data class ExpensesActions(
     val setMembers: (Set<String>) -> Unit,
     val setQuery: (String) -> Unit,
     val clearFilters: () -> Unit,
+    val setOwnership: (Ownership?) -> Unit = {},
     val refresh: () -> Unit,
     val export: () -> Unit,
     val edit: (Expense) -> Unit,
@@ -310,7 +312,7 @@ fun ExpensesContent(state: ExpensesUiState, quickAdd: @Composable () -> Unit, ac
 
     sheetExpense?.let { e ->
         ExpenseSheet(
-            e, canEdit = isEditable(e, state),
+            e, canEdit = isEditable(e, state), ownership = e.ownershipFor(state.accountType),
             onDismiss = { selected = null },
             onEdit = { selected = null; actions.edit(e) },
             onDelete = { selected = null; actions.askDelete(e) },
@@ -366,6 +368,14 @@ private fun FiltersCard(state: ExpensesUiState, a: ExpensesActions) {
                 DateField(f.customTo, a.setCustomTo, label = tr("To"), minDate = f.customFrom, maxDate = java.time.LocalDate.now())
             }
             SearchField(f.query, a.setQuery, placeholder = AccountsCopy.searchHint(state.type))
+            if (state.showOwnershipFilter) {
+                // "My …" views only: the team views hold organizational entries only, so there is nothing to filter there.
+                ChoiceChips(
+                    options = listOf(Option<Ownership?>(null, tr("All")), Option(Ownership.Personal, Ownership.Personal.label()), Option(Ownership.Organizational, Ownership.Organizational.label())),
+                    selected = setOf(f.ownership), onToggle = a.setOwnership,
+                    modifier = Modifier.semantics { contentDescription = tr("Personal or organizational") },
+                )
+            }
             TayPickerField(
                 options = categoryOptions(state.type), selected = f.categories, onChange = a.setCategories,
                 label = tr("Categories"), placeholder = tr("All categories"), sheetTitle = tr("Categories"),
@@ -469,7 +479,7 @@ private fun DayGroup(day: String, items: List<Expense>, state: ExpensesUiState, 
             }
             items.forEachIndexed { i, e ->
                 if (i > 0) TayDivider()
-                ExpenseRow(e, state.team, editable = isEditable(e, state), onClick = { onClick(e) })
+                ExpenseRow(e, state.team, editable = isEditable(e, state), ownership = e.ownershipFor(state.accountType), onClick = { onClick(e) })
             }
         }
     }
@@ -477,7 +487,7 @@ private fun DayGroup(day: String, items: List<Expense>, state: ExpensesUiState, 
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ExpenseRow(e: Expense, team: Boolean, editable: Boolean, onClick: () -> Unit) {
+private fun ExpenseRow(e: Expense, team: Boolean, editable: Boolean, ownership: Ownership, onClick: () -> Unit) {
     val c = TayTheme.colors
     Row(
         Modifier.fillMaxWidth().clickable(onClickLabel = tr("Show details for {description}", "description" to e.description), role = Role.Button, onClick = onClick)
@@ -494,6 +504,7 @@ private fun ExpenseRow(e: Expense, team: Boolean, editable: Boolean, onClick: ()
                 e.paymentMethod?.takeIf { it.isNotBlank() }?.let { Text("· $it", style = MaterialTheme.typography.bodySmall, color = c.subtle) }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                TayBadge(ownership.label(), tone = if (ownership == Ownership.Organizational) Tone.Info else Tone.Neutral)
                 TayBadge(e.source.label())
                 if (e.pendingSync) TayBadge(tr("Waiting to sync"), tone = Tone.Warning, icon = Lucide.CloudOff)
                 if (e.taskId != null && !e.taskId!!.startsWith("local_")) TayBadge(tr("Linked task"), tone = Tone.Brand, icon = Lucide.Link2)
@@ -504,13 +515,13 @@ private fun ExpenseRow(e: Expense, team: Boolean, editable: Boolean, onClick: ()
 }
 
 @Composable
-private fun ExpenseSheet(e: Expense, canEdit: Boolean, onDismiss: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit, onOpenTask: (String) -> Unit) {
+private fun ExpenseSheet(e: Expense, canEdit: Boolean, ownership: Ownership, onDismiss: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit, onOpenTask: (String) -> Unit) {
     val c = TayTheme.colors
     TayBottomSheet(onDismiss, title = e.description) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(AccountsCopy.money(e.type, e.amount, e.currency), style = MaterialTheme.typography.headlineMedium, color = if (e.type == EntryType.Income) c.success else c.fg)
             Text(tr("{category} · {day}", "category" to e.category.fullLabel(), "day" to ExpenseStats.dayLabel(e.spentOn)), style = MaterialTheme.typography.bodyMedium, color = c.muted)
-            listOfNotNull(e.merchant?.takeIf { it.isNotBlank() }?.let { tr("{label}: {value}", "label" to AccountsCopy.partyLabel(e.type), "value" to it) }, e.paymentMethod?.takeIf { it.isNotBlank() }?.let { tr("{label}: {value}", "label" to AccountsCopy.methodLabel(e.type), "value" to tr(it)) }, tr("Added by: {label}", "label" to e.source.label()))
+            listOfNotNull(e.merchant?.takeIf { it.isNotBlank() }?.let { tr("{label}: {value}", "label" to AccountsCopy.partyLabel(e.type), "value" to it) }, e.paymentMethod?.takeIf { it.isNotBlank() }?.let { tr("{label}: {value}", "label" to AccountsCopy.methodLabel(e.type), "value" to tr(it)) }, tr("Added by: {label}", "label" to e.source.label()), tr("{label}: {value}", "label" to tr("Belongs to"), "value" to ownership.label()))
                 .forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = c.subtle) }
             if (e.pendingSync) InfoBanner(tr("Waiting to sync. It will be saved when you're back online. You can delete it, but not edit it yet."), tone = Tone.Warning, icon = Lucide.CloudOff)
             e.taskId?.takeIf { !it.startsWith("local_") }?.let { id ->
@@ -547,6 +558,10 @@ private fun ExpenseFormDialog(form: ExpenseForm, state: ExpensesUiState, a: Expe
         )
         TayDropdown(EXPENSE_CURRENCIES.map { Option(it, it) }, form.currency, { v -> upd("currency") { it.copy(currency = v) } }, label = tr("Currency"), error = form.errors["currency"])
         TayDropdown(categoryOptions(form.type), form.category, { v -> upd("category") { it.copy(category = v) } }, label = tr("Category"), error = form.errors["category"])
+        TayDropdown(
+            listOf(Option(Ownership.Personal, Ownership.Personal.label()), Option(Ownership.Organizational, Ownership.Organizational.label())), form.ownership,
+            { v -> upd("ownership") { it.copy(ownership = v) } }, label = tr("Personal or organizational"), error = form.errors["ownership"],
+        )
         TayTextField(
             form.description, { v -> upd("description") { it.copy(description = v) } }, label = tr("Description"), required = true, maxLength = 200,
             placeholder = AccountsCopy.descriptionPlaceholder(form.type), error = form.errors["description"],

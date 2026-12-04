@@ -362,7 +362,7 @@ export default async function authRoutes(app, { db, config, cipher, mailer, sms 
       return [{ id: u.id, name: u.name, email: u.email, avatarColor: u.avatarColor, active: true, role: u.role }];
     }
     const users = await listOrgUsers(db, req.auth.orgId);
-    return users.map((u) => ({ id: u.id, name: u.name, email: u.email, avatarColor: u.avatarColor, active: u.active, role: u.role, departmentId: u.departmentId }));
+    return users.map((u) => ({ id: u.id, name: u.name, email: u.email, avatarColor: u.avatarColor, active: u.active, role: u.role, departmentId: u.departmentId, designationId: u.designationId }));
   });
 
   // ---------- support ----------

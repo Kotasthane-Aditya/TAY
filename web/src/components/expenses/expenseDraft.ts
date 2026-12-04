@@ -1,18 +1,24 @@
-// Editable expense suggestion model shared by the intake review and the expenses quick-add.
+// Editable money suggestion model (an expense OR income) shared by the intake review and the expenses quick-add.
 import type { ExpenseCandidate } from '@/api/contracts'
+import { categoryFor, moneyDraftIssues, parseAmountInput as parseAmount, readOwnership, readType } from '@/lib/smartCapture'
 import { todayYmd } from '@/lib/money'
-import type { ExpenseCategory } from '@/types/models'
+import type { EntryCategory, EntryType, Ownership } from '@/types/models'
 
-export type ExpenseField = 'amount' | 'category' | 'description' | 'spentOn' | 'merchant'
+export type ExpenseField = 'amount' | 'category' | 'description' | 'spentOn' | 'merchant' | 'type' | 'ownership'
 
 export interface ExpenseDraft {
   candidateId: string
   include: boolean
   sourceText: string
+  /** Expense (money out) or income (money in). Missing on drafts saved before income existed: an expense. */
+  type: EntryType
+  /** Whose money it is. Defaults from what was said, else from the account type. */
+  ownership: Ownership
   /** Kept as text so the user can type freely; parsed on save. */
   amount: string
   currency: string
-  category: ExpenseCategory
+  /** An expense category for expenses, an income category for income. */
+  category: EntryCategory
   description: string
   spentOn: string
   merchant: string
@@ -22,14 +28,18 @@ export interface ExpenseDraft {
   original: ExpenseCandidate
 }
 
-export function toExpenseDraft(c: ExpenseCandidate): ExpenseDraft {
+/** `accountType` decides the ownership when the candidate doesn't say (business -> organizational, individual -> personal). */
+export function toExpenseDraft(c: ExpenseCandidate, accountType?: string): ExpenseDraft {
+  const type = readType(c.type)
   return {
     candidateId: c.candidateId,
     include: true,
     sourceText: c.sourceText,
+    type,
+    ownership: readOwnership(c.ownership, accountType),
     amount: String(c.amount.value),
     currency: c.currency,
-    category: c.category.value,
+    category: categoryFor(type, c.category.value) as EntryCategory,
     description: c.description.value,
     spentOn: c.spentOn.value,
     merchant: c.merchant ?? '',
@@ -40,18 +50,10 @@ export function toExpenseDraft(c: ExpenseCandidate): ExpenseDraft {
 }
 
 /** "1,250.50" → 1250.5; NaN when not a positive number. */
-export function parseAmountInput(v: string) {
-  const n = Number(v.replace(/[,\s]/g, ''))
-  return isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : NaN
-}
+export const parseAmountInput = parseAmount
 
 export function expenseDraftIssues(d: Pick<ExpenseDraft, 'amount' | 'description' | 'spentOn'>): Partial<Record<ExpenseField, string>> {
-  const e: Partial<Record<ExpenseField, string>> = {}
-  if (isNaN(parseAmountInput(d.amount))) e.amount = 'Enter an amount greater than 0'
-  if (!d.description.trim()) e.description = 'Add a short description'
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(d.spentOn)) e.spentOn = 'Pick a date'
-  else if (d.spentOn > todayYmd()) e.spentOn = 'The date can’t be in the future'
-  return e
+  return moneyDraftIssues(d, todayYmd())
 }
 
 export const expenseFieldId = (candidateId: string, field: ExpenseField) => `exp-${candidateId}-${field}`

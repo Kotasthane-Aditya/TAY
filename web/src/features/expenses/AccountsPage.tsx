@@ -28,12 +28,16 @@ import {
   inCurrency,
   keepCategories,
   onlyType,
+  OWNERSHIP_LABEL,
+  ownershipOf,
+  parseOwnershipFilter,
   otherCurrencyTotals,
   parseView,
   sumAmounts,
   toCsv,
   viewInfo,
   type AccountView,
+  type OwnershipFilter,
 } from '@/lib/accounts'
 import { cn, fmtPattern } from '@/lib/format'
 import { fmtMoney, fmtMoneyCompact, fmtYmd, todayYmd } from '@/lib/money'
@@ -149,8 +153,25 @@ export default function AccountsPage() {
     if (canTeam) void useLookupStore.getState().load()
   }, [canTeam])
 
+  // Personal / organizational filter: "My ..." views only (the team views only ever hold the organization's money). Kept in the URL too.
+  const ownershipFilter: OwnershipFilter = team ? 'all' : parseOwnershipFilter(params.get('ownership'))
+  const changeOwnership = (o: OwnershipFilter) =>
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        if (o === 'all') next.delete('ownership')
+        else next.set('ownership', o)
+        return next
+      },
+      { replace: true },
+    )
+
   const changeView = (v: AccountView) => {
-    setParams(v === DEFAULT_VIEW ? {} : { view: v }, { replace: true })
+    const keep = parseOwnershipFilter(params.get('ownership'))
+    const next: Record<string, string> = {}
+    if (v !== DEFAULT_VIEW) next.view = v
+    if (viewInfo(v).scope === 'mine' && keep !== 'all') next.ownership = keep
+    setParams(next, { replace: true })
     setCats([]) // expense and income categories are different lists
     if (!viewInfo(v).scope.startsWith('team')) setMembers([])
   }
@@ -165,6 +186,7 @@ export default function AccountsPage() {
     category: catFilter.length ? catFilter : undefined,
     userId: team && members.length ? members : undefined,
     q: q || undefined,
+    ownership: ownershipFilter === 'all' ? undefined : ownershipFilter,
   }
   const queryKey = JSON.stringify(query)
 
@@ -175,7 +197,7 @@ export default function AccountsPage() {
   // Overview (summary cards + 30-day trend) is independent of the filters.
   const today = new Date()
   const overviewFrom = ymd(new Date(Math.min(+startOfWeek(today, { weekStartsOn: 1 }), +startOfMonth(today), +subDays(today, 29))))
-  const overview = useAsync(async () => ({ ...(await fetchEntries(type, { scope, from: overviewFrom, to: ymd(endOfDay(today)) })), viewKey }), [viewKey, revision, overviewFrom])
+  const overview = useAsync(async () => ({ ...(await fetchEntries(type, { scope, from: overviewFrom, to: ymd(endOfDay(today)), ownership: ownershipFilter === 'all' ? undefined : ownershipFilter })), viewKey }), [viewKey, revision, overviewFrom, ownershipFilter])
 
   // Team: per-member totals come from the server summary for the filtered range.
   const teamSummary = useAsync(
@@ -254,7 +276,7 @@ export default function AccountsPage() {
   // One complete sentence per type and period (word order differs between languages: never glue a period phrase into a sentence).
   const rangeVars = { from: fmtYmd(range.from, 'd MMM'), to: fmtYmd(range.to, 'd MMM yyyy') }
   const per = (keys: [string, string, string, string], extra?: Record<string, string>) => t(({ week: keys[0], month: keys[1], '30d': keys[2], custom: keys[3] })[preset], { ...rangeVars, ...extra })
-  const filtered = !!(q || catFilter.length || members.length)
+  const filtered = !!(q || catFilter.length || members.length || ownershipFilter !== 'all')
   const nothingReceived = filtered ? '' : `${per([tx('Nothing received this week.'), tx('Nothing received this month.'), tx('Nothing received in the last 30 days.'), tx('Nothing received {from} – {to}.')])} `
   const emptyBody = team ? t(copy.emptyTeamHint) : income ? nothingReceived + t(copy.emptyHint) : t(copy.emptyHint)
   const Icon = income ? HandCoins : Wallet
@@ -279,6 +301,22 @@ export default function AccountsPage() {
       />
 
       <ViewTabs value={view} onChange={changeView} views={availableViews(canTeam)} />
+
+      {!team && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-medium text-subtle">{t('Show')}</span>
+          <Segmented
+            label={t('Personal or organizational')}
+            value={ownershipFilter}
+            onChange={changeOwnership}
+            options={[
+              { value: 'all', label: t('All') },
+              { value: 'personal', label: t(OWNERSHIP_LABEL.personal) },
+              { value: 'organizational', label: t(OWNERSHIP_LABEL.organizational) },
+            ]}
+          />
+        </div>
+      )}
 
       {!team && !income && <QuickAddExpense currency={currency} onManual={(prefill) => setModal({ prefill })} />}
       {team && !unavailable && <p className="rounded-lg bg-info-soft px-3 py-2 text-sm text-info">{t(copy.teamNote)}</p>}
@@ -491,6 +529,8 @@ function ExpenseRow({ e, type, team, mine, onEdit, onDelete }: { e: Expense; typ
   const { t } = useT()
   const income = type === 'income'
   const meta = categoryMeta(type, e.category)
+  const accountType = useAuthStore((s) => s.user?.accountType)
+  const ownership = ownershipOf(e, accountType)
   const editable = mine && !team
   return (
     <li className="flex items-start gap-3 px-4 py-3">
@@ -502,6 +542,9 @@ function ExpenseRow({ e, type, team, mine, onEdit, onDelete }: { e: Expense; typ
           <span>{t(meta.label)}</span>
           {e.merchant && <span>· {income ? t('from {merchant}', { merchant: e.merchant }) : e.merchant}</span>}
           {e.paymentMethod && <span>· {income ? t('via {paymentMethod}', { paymentMethod: t(e.paymentMethod) }) : t(e.paymentMethod)}</span>}
+          <Badge tone={ownership === 'organizational' ? 'info' : 'neutral'} className="py-0" data-ownership={ownership}>
+            {t(OWNERSHIP_LABEL[ownership])}
+          </Badge>
           <Badge className="py-0">{t(SOURCE_LABEL[e.source])}</Badge>
           {e.pendingSync && (
             <Badge tone="warning" className="py-0">

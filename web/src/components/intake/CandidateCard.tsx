@@ -4,6 +4,7 @@ import { Badge, ConfidencePill, Input, Segmented, Select, Switch, Textarea } fro
 import { cn, fromLocalInput, toLocalInput } from '@/lib/format'
 import { usePermission, useAuthStore } from '@/store/authStore'
 import { useT } from '@/i18n'
+import type { CaptureKind } from '@/lib/smartCapture'
 import { TASK_KIND_LABEL, TASK_KINDS, type TaskKind } from '@/lib/taskKind'
 import { useIntakeStore, type CandidateDraft, type EditableField } from '@/store/intakeStore'
 import { useLookupStore } from '@/store/lookupStore'
@@ -11,6 +12,7 @@ import type { Priority } from '@/types/models'
 import { AssigneePicker } from './AssigneePicker'
 import { DeadlineField } from './DeadlineField'
 import { candidateColor, CandidateMarker } from './highlight'
+import { KindSwitcher } from './KindSwitcher'
 import { TagInput } from './TagInput'
 
 export const PRIORITY_OPTIONS: { value: Priority; label: string }[] = [
@@ -89,9 +91,11 @@ export interface CandidateCardProps {
   total: number
   active?: boolean
   onActivate?: (id: string | undefined) => void
+  /** The kind badge becomes a switch (task / expense / income / birthday / anniversary). */
+  onKindChange?: (kind: CaptureKind) => void
 }
 
-export function CandidateCard({ draft: c, index, total, active, onActivate }: CandidateCardProps) {
+export function CandidateCard({ draft: c, index, total, active, onActivate, onKindChange }: CandidateCardProps) {
   const update = useIntakeStore((s) => s.updateCandidate)
   const categories = useLookupStore((s) => s.categories)
   const canAssign = usePermission('task.assign')
@@ -139,6 +143,7 @@ export function CandidateCard({ draft: c, index, total, active, onActivate }: Ca
         <h2 id={`${uid}-heading`} className="flex items-center gap-2 text-sm font-semibold text-fg">
           <CandidateMarker index={index} />
           Task {index + 1} of {total}
+          {onKindChange && <KindSwitcher kind="task" onChange={onKindChange} />}
         </h2>
         <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-fg">
           <input

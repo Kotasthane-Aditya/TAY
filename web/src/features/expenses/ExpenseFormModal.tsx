@@ -6,13 +6,14 @@ import { CategoryIcon } from '@/components/expenses/CategoryIcon'
 import { categoryOptions } from '@/components/expenses/categoryMeta'
 import { expenseDraftIssues, parseAmountInput } from '@/components/expenses/expenseDraft'
 import { Modal } from '@/components/ui/Modal'
-import { Button, Input, Select } from '@/components/ui/primitives'
+import { Button, Input, Segmented, Select } from '@/components/ui/primitives'
 import { CURRENCIES, currencySymbol, todayYmd } from '@/lib/money'
 import { expenseCommands } from '@/store/expenseStore'
 import { fetchTasks } from '@/store/taskStore'
 import { toast } from '@/store/uiStore'
-import { ENTRY_COPY, entryType } from '@/lib/accounts'
-import type { EntryCategory, EntryType, Expense, Task } from '@/types/models'
+import { defaultOwnership, ENTRY_COPY, entryType, OWNERSHIP_LABEL, OWNERSHIPS, ownershipOf } from '@/lib/accounts'
+import { useAuthStore } from '@/store/authStore'
+import type { EntryCategory, EntryType, Expense, Ownership, Task } from '@/types/models'
 import { tx, useT } from '@/i18n'
 
 // The stored value stays the English name (it is sent to the API); only the label shown is translated.
@@ -31,9 +32,11 @@ interface FormState {
   merchant: string
   paymentMethod: string
   taskId: string
+  /** Whose money it is: defaults from the account type (business -> organizational, individual -> personal). */
+  ownership: Ownership
 }
 
-function initial(e: Expense | undefined, currency: string, prefill?: Partial<FormState>): FormState {
+function initial(e: Expense | undefined, currency: string, accountType: string | undefined, prefill?: Partial<FormState>): FormState {
   if (e) {
     return {
       amount: String(e.amount),
@@ -44,9 +47,10 @@ function initial(e: Expense | undefined, currency: string, prefill?: Partial<For
       merchant: e.merchant ?? '',
       paymentMethod: e.paymentMethod ?? '',
       taskId: e.taskId ?? '',
+      ownership: ownershipOf(e, accountType),
     }
   }
-  return { amount: '', currency, category: 'other', description: '', spentOn: todayYmd(), merchant: '', paymentMethod: '', taskId: '', ...prefill }
+  return { amount: '', currency, category: 'other', description: '', spentOn: todayYmd(), merchant: '', paymentMethod: '', taskId: '', ownership: defaultOwnership(accountType), ...prefill }
 }
 
 export function ExpenseFormModal({
@@ -70,14 +74,15 @@ export function ExpenseFormModal({
   const type = expense ? entryType(expense) : typeProp
   const income = type === 'income'
   const copy = ENTRY_COPY[type]
-  const [f, setF] = useState<FormState>(() => initial(expense, defaultCurrency, prefill))
+  const accountType = useAuthStore((s) => s.user?.accountType)
+  const [f, setF] = useState<FormState>(() => initial(expense, defaultCurrency, accountType, prefill))
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const [tasks, setTasks] = useState<Task[]>([])
 
   useEffect(() => {
     if (!open) return
-    setF(initial(expense, defaultCurrency, prefill))
+    setF(initial(expense, defaultCurrency, accountType, prefill))
     setErrors({})
     // Linking to a task is optional; load open tasks lazily (cached when offline).
     if (income) setTasks([])
@@ -113,6 +118,7 @@ export function ExpenseFormModal({
         if (f.spentOn !== expense.spentOn) patch.spentOn = f.spentOn
         if (f.merchant.trim() !== (expense.merchant ?? '')) patch.merchant = f.merchant.trim()
         if (f.paymentMethod !== (expense.paymentMethod ?? '')) patch.paymentMethod = f.paymentMethod
+        if (f.ownership !== ownershipOf(expense, accountType)) patch.ownership = f.ownership
         if (!income && f.taskId !== (expense.taskId ?? '')) patch.taskId = f.taskId || undefined
         if (Object.keys(patch).length) {
           await expenseCommands.update(expense, patch)
@@ -129,6 +135,7 @@ export function ExpenseFormModal({
           merchant: f.merchant.trim() || undefined,
           paymentMethod: f.paymentMethod || undefined,
           taskId: income ? undefined : f.taskId || undefined,
+          ownership: f.ownership,
           source: 'form',
         })
         toast(res.queued ? { kind: 'warning', title: t('Saved offline'), body: income ? t('The income entry will sync when you’re back online.') : t('The expense entry will sync when you’re back online.') } : { kind: 'success', title: income ? t('Income added') : t('Expense added') })
@@ -196,6 +203,12 @@ export function ExpenseFormModal({
           error={errors.description}
           placeholder={income ? t('e.g. October salary') : t('e.g. Cab to the client office')}
         />
+        <div className="flex flex-col gap-1.5 sm:col-span-2">
+          <span className="text-sm font-medium text-fg">{t('Whose is it?')}</span>
+          <div>
+            <Segmented<Ownership> label={t('Personal or organizational')} value={f.ownership} onChange={(v) => upd('ownership', v)} options={OWNERSHIPS.map((o) => ({ value: o, label: t(OWNERSHIP_LABEL[o]) }))} />
+          </div>
+        </div>
         <Input id="expense-form-spentOn" type="date" label={income ? t('Received on') : t('Spent on')} required max={todayYmd()} value={f.spentOn} onChange={(e) => upd('spentOn', e.target.value)} error={errors.spentOn} />
         <Input label={income ? t('Source') : t('Merchant')} maxLength={120} value={f.merchant} onChange={(e) => upd('merchant', e.target.value)} error={errors.merchant} placeholder={income ? t('e.g. Acme Corp (optional)') : t('Optional')} />
         <Select label={income ? t('Received via') : t('Paid by')} value={f.paymentMethod} onChange={(e) => upd('paymentMethod', e.target.value)} placeholder={t('Not specified')} options={PAYMENT_METHODS.map((p) => ({ value: p, label: t(PAYMENT_LABELS[p]) }))} />

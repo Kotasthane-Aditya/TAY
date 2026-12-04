@@ -15,13 +15,16 @@ import {
 } from '../lib/timezone.js';
 import { celebrationsFrom } from './celebration.js';
 import {
+  INCOME_CATEGORY_LIST, asciiDigits, defaultOwnership, incomeCategory, incomeCue, gaveOut, incomeStrength, isFutureAsk, nativeExpenseCategory, nativeExpenseCue, ownershipOf, parseNativeAmount,
+} from './money.js';
+import {
   INDIC_CATEGORY_KEYWORDS, INDIC_EXPENSE_NOISE, INDIC_FILLER, INDIC_PAYMENT_METHODS, INDIC_SMALL_TALK, INDIC_SPLIT,
   digitsToAscii, hasIndic, indicExpenseCategory, indicExpenseCue, indicPriority, indicSpentOn, isFutureObligation,
   parseIndicAmount, removePhrases, resolveIndicDeadline,
 } from './indic.js';
 
 export const HEURISTIC_MODEL_VERSION = 'heuristic-2026.10';
-export const HEURISTIC_PROMPT_VERSION = 'extract-v4';
+export const HEURISTIC_PROMPT_VERSION = 'extract-v5';
 
 const FILLERS = [
   /^(um+|uh+|so|okay|ok|well|hey|hi|right|alright|and|also|then|next)[,\s]+/i,
@@ -253,16 +256,21 @@ export class HeuristicAiProvider {
    *           categories?: { id: string, name: string, prefix: string }[] }} input
    * @returns ExtractResponse without extractionId/latencyMs
    */
-  async extract({ text, language = 'en-IN', timezone = 'UTC', referenceTime, multi = false, categories = [], currency = 'INR' }) {
+  async extract({ text, language = 'en-IN', timezone = 'UTC', referenceTime, multi = false, categories = [], currency = 'INR', accountType }) {
     const ref = referenceTime && !Number.isNaN(Date.parse(referenceTime)) ? new Date(referenceTime) : new Date();
     const tz = isValidTimezone(timezone) ? timezone : 'UTC';
-    const parts = (multi ? String(text).split(SPLITTERS) : [String(text)]).map((s) => s?.trim()).filter((s) => !!s && s.length > 3);
+    const celebrationCtx = celebrationContext(ref, tz, language);
+    // One utterance can hold several different things ("paid 450 for the cab, received 20000 from a client, wish Priya on her birthday 14 Feb
+    // and submit the GST report by Friday"): after the sentence split, clauses that are money or a birthday are cut apart from their neighbours.
+    const parts = (multi ? String(text).split(SPLITTERS) : [String(text)])
+      .flatMap((s) => splitClauses(s?.trim() ?? '', celebrationCtx))
+      .map((s) => s?.trim())
+      .filter((s) => !!s && s.length > 3);
 
     const candidates = [];
     const expenses = [];
     const celebrations = [];
     const discarded = [];
-    const celebrationCtx = celebrationContext(ref, tz, language);
     for (const part of parts) {
       // Pure chit-chat ("thanks", "that's it") is discarded instead of becoming a task.
       if (isSmallTalk(part)) {
@@ -275,13 +283,13 @@ export class HeuristicAiProvider {
         celebrations.push(...found);
         continue;
       }
-      // "Spent 450 on a taxi" is an expense, not a task.
-      // (Hindi / Marathi: "... द्यायचे आहेत" is something still to do, so it stays a task even with ₹ or an amount.)
-      const indic = hasIndic(part);
-      if ((EXPENSE_CUE.test(part) || (indic && indicExpenseCue(part))) && !(indic && isFutureObligation(part))) {
-        const expense = expenseFrom(part, { ref, tz, language, currency });
-        if (expense) {
-          expenses.push(expense);
+      // "Spent 450 on a taxi" is an expense and "received 20000 from a client" is income, not tasks. "I will pay 5000 by Friday",
+      // "pay the electricity bill tomorrow" and (Hindi / Marathi) "... द्यायचे आहेत" are things still to do, so they stay tasks.
+      const kind = moneyKind(part);
+      if (kind) {
+        const entry = expenseFrom(part, { ref, tz, language, currency, type: kind, accountType });
+        if (entry) {
+          expenses.push(entry);
           continue;
         }
       }
@@ -385,19 +393,23 @@ export class HeuristicAiProvider {
    * "I had an expense of 450 for a taxi yesterday" → ExpenseCandidate[] (one per sentence with an amount).
    * @returns { provider, modelVersion, promptVersion, expenses }
    */
-  async parseExpense({ text, language = 'en-IN', timezone = 'UTC', referenceTime, currency = 'INR' }) {
+  async parseExpense({ text, language = 'en-IN', timezone = 'UTC', referenceTime, currency = 'INR', accountType }) {
     const ref = referenceTime && !Number.isNaN(Date.parse(referenceTime)) ? new Date(referenceTime) : new Date();
     const tz = isValidTimezone(timezone) ? timezone : 'UTC';
+    const ctx = celebrationContext(ref, tz, language);
     const parts = String(text ?? '')
-      .split(new RegExp(`(?:\\.\\s+|;\\s+|\\n+|\\s+(?:and then|also|after that|plus)\\s+|,?\\s+and\\s+(?=(?:i\\s+|we\\s+)?(?:also\\s+)?(?:spent|paid|bought|gave)\\b)|${INDIC_SPLIT})`, 'i'))
+      .split(new RegExp(`(?:\\.\\s+|;\\s+|\\n+|\\s+(?:and then|also|after that|plus)\\s+|,?\\s+and\\s+(?=(?:i\\s+|we\\s+)?(?:also\\s+)?(?:spent|paid|bought|gave|received|got|earned|sold)\\b)|${INDIC_SPLIT})`, 'i'))
+      .flatMap((p) => splitClauses(p?.trim() ?? '', ctx))
       .map((p) => p?.trim())
       .filter(Boolean);
     const expenses = [];
     for (const part of parts) {
-      const e = expenseFrom(part, { ref, tz, language, currency });
+      if (celebrationsFrom(part, ctx).length) continue; // "wish Priya on her birthday 14 Feb" is not an amount
+      // Here the user said "this is money": a sentence without an income cue is an expense, as before.
+      const e = expenseFrom(part, { ref, tz, language, currency, type: incomeCue(part) && !isFutureAsk(part) ? 'income' : 'expense', accountType });
       if (e) expenses.push(e);
     }
-    return { provider: 'heuristic', modelVersion: this.modelVersion, promptVersion: 'expense-v1', expenses };
+    return { provider: 'heuristic', modelVersion: this.modelVersion, promptVersion: 'expense-v2', expenses };
   }
 }
 
@@ -416,10 +428,11 @@ function celebrationContext(ref, tz, language) {
 // ---------------------------------------------------------------------------
 // Expenses (rough book)
 
+export const INCOME_CATEGORIES = INCOME_CATEGORY_LIST;
 export const EXPENSE_CATEGORIES = ['travel', 'food', 'fuel', 'office', 'utilities', 'client', 'medical', 'shopping', 'other'];
 
 /** A sentence that is clearly about money already spent. */
-const EXPENSE_CUE = /\b(spent|spend|paid|expense|expenses|expenditure|bought|purchased|cost me|kharcha)\b|₹|\brs\.?\s*\d|\binr\s*\d/i;
+const EXPENSE_CUE = /\b(spent|spend|paid|expense|expenses|expenditure|bought|purchased|cost me|kharcha|kharche|kharch)\b|₹|\brs\.?\s*\d|\binr\s*\d/i;
 
 const CURRENCY_WORDS = [
   [/^(₹|rs\.?|inr|rupees?|rupaye|rupay)$/i, 'INR'],
@@ -440,7 +453,7 @@ const AMOUNT_PATTERNS = [
   { re: new RegExp(`\\b${NUM}\\s?${MULT}?\\s?(${CUR_WORD})(?![a-z])`, 'i'), num: 1, mult: 2, cur: 3, confidence: 0.93 },
   // spent 450 · paid 1.5k · expense of 2,500 · cost 300 · bought medicines for 300
   {
-    re: new RegExp(`\\b(?:spent|spend|paid|pay|expenses? of|expenditure of|cost(?: me)?|worth|of|for|total|was|is)\\s+(?:about |around |roughly |approx\\.? |nearly )?${NUM}\\s?${MULT}?\\b${NOT_QTY}`, 'i'),
+    re: new RegExp(`\\b(?:spent|spend|paid|pay|received|receive|got|earned|credited|deposited|sold|refund(?:ed)?|salary|bonus|income|expenses? of|expenditure of|cost(?: me)?|worth|of|for|total|was|is)\\s+(?:about |around |roughly |approx\\.? |nearly )?${NUM}\\s?${MULT}?\\b${NOT_QTY}`, 'i'),
     num: 1, mult: 2, confidence: 0.85,
   },
   // any other standalone number (not a time, date, ordinal or quantity)
@@ -449,23 +462,27 @@ const AMOUNT_PATTERNS = [
 const MULTIPLIERS = { k: 1000, thousand: 1000, lakh: 100000, lakhs: 100000, lac: 100000, lacs: 100000 };
 
 /** Finds the amount and currency in free text → { amount, currency?, confidence, match } or null. */
-export function parseAmount(text) {
+export function parseAmount(text, { allowYear = false } = {}) {
   const original = String(text ?? '');
-  const s = digitsToAscii(original); // Devanagari digits → ASCII (same length, so `match` maps back)
+  const s = asciiDigits(original); // native digits (Devanagari, Bengali, Tamil, Arabic-Indic ...) → ASCII, same length, so `match` maps back
   const indic = hasIndic(original) ? parseIndicAmount(original) : null;
-  const english = parseEnglishAmount(s);
+  // A round number that looks like a year ("received 2000") is only an amount when the sentence is known to be about money.
+  const english = parseEnglishAmount(s) ?? (allowYear ? parseEnglishAmount(s, true) : null);
   if (english) english.match = original.slice(s.indexOf(english.match), s.indexOf(english.match) + english.match.length);
-  // "prefer the more specific": the higher-confidence reading wins, Indic on a tie.
-  return indic && (!english || indic.confidence >= english.confidence) ? { amount: indic.amount, currency: indic.currency, confidence: indic.confidence, match: indic.match } : english;
+  // Gujarati, Bengali, Tamil, Telugu, Kannada, Malayalam, Punjabi, Urdu currency / multiplier words ("௫௦௦௦ ரூபாய்", "రూ. 2,000", "5 হাজার টাকা").
+  const native = parseNativeAmount(original);
+  // "prefer the more specific": the higher-confidence reading wins, Indic then native on a tie.
+  const best = [indic, native, english].filter(Boolean).reduce((a, b) => (b.confidence > a.confidence ? b : a), { confidence: -1 });
+  return best.confidence < 0 ? null : { amount: best.amount, currency: best.currency, confidence: best.confidence, match: best.match };
 }
 
-function parseEnglishAmount(s) {
+function parseEnglishAmount(s, allowYear = false) {
   for (const p of AMOUNT_PATTERNS) {
     const m = s.match(p.re);
     if (!m) continue;
     const digits = m[p.num];
     // A bare year ("in 2025") is not an amount.
-    if (p.confidence < 0.9 && /^(19|20)\d{2}$/.test(digits) && !(p.mult && m[p.mult])) continue;
+    if (!allowYear && p.confidence < 0.9 && /^(19|20)\d{2}$/.test(digits) && !(p.mult && m[p.mult])) continue;
     let amount = Number(digits.replace(/,/g, ''));
     const mult = p.mult ? MULTIPLIERS[(m[p.mult] ?? '').toLowerCase()] : undefined;
     if (mult) amount *= mult;
@@ -501,7 +518,7 @@ export function expenseCategory(text) {
     const hits = words.filter((w) => new RegExp(`\\b${escapeRe(w)}(?:e?s)?\\b`).test(lower)).length;
     if (hits) return { value: category, confidence: Math.min(0.7 + hits * 0.1, 0.9) };
   }
-  return (hasIndic(lower) && indicExpenseCategory(text)) || { value: 'other', confidence: 0.4 };
+  return (hasIndic(lower) && indicExpenseCategory(text)) || nativeExpenseCategory(text) || { value: 'other', confidence: 0.4 };
 }
 
 const PAYMENT_METHODS = [
@@ -539,6 +556,9 @@ function spentOnFrom(text, ref, tz, language) {
   return { value: today, confidence: 0.6 };
 }
 
+const NATIVE_CURRENCY_WORDS = /(?<![\p{L}\p{M}])(?:રૂપિયા|રૂપિયાં|টাকা|রুপি|ரூபாய்|రూపాయలు|రూపాయి|ರೂಪಾಯಿ|രൂപ|ਰੁਪਏ|ਰੁਪਈਏ|روپے|روپیہ|روپیے)(?![\p{L}\p{M}])/gu;
+const INCOME_NOISE = /(?<![a-z])(?:credited|deposited|received|came in|got paid|paid me)(?![a-z])/gi;
+
 const EXPENSE_LEADS = [
   /^(?:um+|uh+|so|okay|ok|well|hey|hi|also|and|then)[,\s]+/i,
   /^(?:please\s+)?(?:log|add|note|record)\s+(?:an?\s+)?(?:expenses?\s+)?(?:of\s+|for\s+)?/i,
@@ -546,9 +566,10 @@ const EXPENSE_LEADS = [
   /^(?:my\s+|an?\s+)?(?:expenses?|expenditure)\s*(?:of|for|on|:|-)?\s*/i,
   /^(?:i\s+|we\s+)?(?:just\s+|also\s+)?(?:spent|spend|paid|bought|purchased|gave)\s+/i,
   /^(?:it\s+)?cost(?:\s+me)?\s+/i,
+  /^(?:i\s+|we\s+)?(?:just\s+|also\s+)?(?:received|receive|earned|got paid|got|sold)\s+/i,
 ];
 
-function describeExpense(text, amountMatch, dateStrip) {
+function describeExpense(text, amountMatch, dateStrip, type = 'expense') {
   let t = ` ${String(text).trim().replace(/\s+/g, ' ')} `;
   if (amountMatch) t = t.replace(amountMatch, ' ');
   if (dateStrip) t = t.replace(dateStrip, ' ');
@@ -557,6 +578,8 @@ function describeExpense(text, amountMatch, dateStrip) {
     .replace(/[₹$€£]/g, ' ')
     .replace(PAYMENT_PHRASE, ' ')
     .replace(INDIC_EXPENSE_NOISE, ' ')
+    .replace(NATIVE_CURRENCY_WORDS, ' ')
+    .replace(type === 'income' ? INCOME_NOISE : /(?!)/, ' ')
     .replace(/\s{2,}/g, ' ')
     .trim();
   if (hasIndic(t)) {
@@ -569,7 +592,7 @@ function describeExpense(text, amountMatch, dateStrip) {
   for (let i = 0; i < 4; i++) for (const re of EXPENSE_LEADS) t = t.replace(re, '');
   for (let i = 0; i < 2; i++) {
     t = t
-      .replace(/^(?:on|for|to|towards|at|of|in|was|is)\s+/i, '')
+      .replace(type === 'income' ? /^(?:on|for|to|towards|at|of|in|was|is|from|by)\s+/i : /^(?:on|for|to|towards|at|of|in|was|is)\s+/i, '')
       .replace(/^(?:a|an|the|my|some)\s+/i, '')
       .replace(/\s+(?:on|for|to|at|of|and|in|by|via|was|is|spent|paid)$/i, '')
       .replace(/^[\s,.;:!-]+|[\s,.;:!-]+$/g, '')
@@ -578,20 +601,91 @@ function describeExpense(text, amountMatch, dateStrip) {
   return t;
 }
 
-/** Builds one ExpenseCandidate from a sentence, or null when it has no amount. */
-function expenseFrom(sourceText, { ref, tz, language, currency }) {
-  const amount = parseAmount(sourceText);
+/**
+ * 'income' | 'expense' | null: is this sentence money that already moved (and not a task about money)?
+ * "Spent 450 on a taxi" → expense, "received 20000 from the client" → income, "I will pay 5000 by Friday" / "pay the bill tomorrow" → null (a task).
+ */
+function moneyKind(part) {
+  const indic = hasIndic(part);
+  const strength = incomeStrength(part);
+  const expense = EXPENSE_CUE.test(part) || (indic && indicExpenseCue(part)) || nativeExpenseCue(part);
+  const gave = !strength && !expense && gaveOut(part);
+  if (!strength && !expense && !gave) return null;
+  if (indic && isFutureObligation(part)) return null;
+  if (isFutureAsk(part)) return null;
+  const amount = parseAmount(part, { allowYear: true });
+  if (!amount || (gave && amount.confidence < 0.85)) return null;
+  if (strength) {
+    // A bare income noun ("process refund of order 1234") needs a clearly marked amount to be money.
+    if (strength === 2 || amount.confidence >= 0.85) return 'income';
+    if (!expense) return null;
+  }
+  return 'expense';
+}
+
+// Clause splitting for mixed utterances ------------------------------------
+
+const CLAUSE_BOUNDARY = /\s*[,،]\s+(?:(?:and|then|also)\s+)?|\s+(?:and then|and also|and|plus|&|aur|और|आणि|तथा|અને|এবং|மற்றும்|మరియు|ಮತ್ತು|ഒപ്പം|ਅਤੇ|اور)\s+|\s*[,،]\s*(?:और|आणि|aur)\s+/giu;
+const STANDALONE_START = /^(?:(?:i|we|also|then)\s+)*(?:spent|paid|received|got|earned|sold|bought|purchased|credited|deposited|gave|wish|remember|remind|call|email|mail|send|submit|file|prepare|schedule|book|pay|buy|follow|finish|complete|review|update|write|draft|fix|check|meet|visit|collect|order|renew|arrange|plan|make|set|clean|pick|drop|text|message|ping|discuss|confirm|cancel|print|upload|share|organi[sz]e|pack|return|ask|tell|take|bring|deliver|invoice|add|note|save|record|create|my\s+\S+\s+(?:birthday|anniversary)|\S+['’]s\s+(?:birthday|anniversary))(?![\p{L}])/iu;
+const words = (t) => t.split(/\s+/).filter(Boolean).length;
+const isLatinText = (t) => (t.match(/\p{Script=Latin}/gu)?.length ?? 0) >= (t.match(/\p{L}/gu)?.length ?? 0) / 2;
+
+/**
+ * Cuts a sentence into clauses where a money clause or a birthday / anniversary clause meets its neighbour:
+ * "paid 450 for the cab, received 20000 from Sharma client, wish Priya on her birthday 14 Feb and submit the GST report by Friday" → 4.
+ * Lists ("spent 300 on pens, pencils and paper") and sentences without any money or celebration clause are left whole.
+ */
+function splitClauses(text, celebrationCtx) {
+  if (text.length < 14 || !/[\p{L}]/u.test(text)) return [text];
+  const cuts = [...text.matchAll(CLAUSE_BOUNDARY)].filter((m) => m.index > 0);
+  if (!cuts.length) return [text];
+  const pieces = [];
+  let from = 0;
+  for (const m of cuts) {
+    pieces.push({ text: text.slice(from, m.index), next: m[0] });
+    from = m.index + m[0].length;
+  }
+  pieces.push({ text: text.slice(from), next: '' });
+  const classify = (t) => (t.trim().length < 4 ? 'plain' : moneyKind(t) ? 'money' : celebrationsFrom(t, celebrationCtx).length ? 'celebration' : 'plain');
+  const kinds = pieces.map((p) => classify(p.text));
+  if (kinds.every((k) => k === 'plain')) return [text];
+
+  const groups = [{ text: pieces[0].text, kind: kinds[0] }];
+  for (let i = 1; i < pieces.length; i++) {
+    const g = groups[groups.length - 1];
+    const sep = pieces[i - 1].next;
+    const p = pieces[i].text;
+    const kind = kinds[i];
+    let split;
+    if (kind !== 'plain' && g.kind !== 'plain') split = true;
+    else if (kind !== 'plain') split = isLatinText(p) ? STANDALONE_START.test(p.trim()) && STANDALONE_START.test(g.text.trim()) : words(g.text) >= 3;
+    else if (g.kind !== 'plain') split = isLatinText(p) ? STANDALONE_START.test(p.trim()) : words(p) >= 3;
+    else split = false;
+    if (split) groups.push({ text: p, kind });
+    else {
+      g.text += sep + p;
+      if (g.kind === 'plain') g.kind = kind;
+    }
+  }
+  return groups.map((g) => g.text);
+}
+
+/** Builds one ExpenseCandidate (expense or income) from a sentence, or null when it has no amount. */
+function expenseFrom(sourceText, { ref, tz, language, currency, type = 'expense', accountType }) {
+  const amount = parseAmount(sourceText, { allowYear: true });
   if (!amount) return null;
   const spentOn = spentOnFrom(sourceText, ref, tz, language);
-  const category = expenseCategory(sourceText);
+  const category = type === 'income' ? incomeCategory(sourceText) : expenseCategory(sourceText);
   const merchant = sourceText.match(/\b(?:at|from)\s+([A-Z][\w&'.-]*(?:\s+[A-Z][\w&'.-]*){0,3})/)?.[1];
   const paymentMethod = (PAYMENT_METHODS.find(([re]) => re.test(sourceText)) ?? INDIC_PAYMENT_METHODS.find(([re]) => re.test(sourceText)))?.[1];
-  let description = describeExpense(sourceText, amount.match, spentOn.strip);
+  let description = describeExpense(sourceText, amount.match, spentOn.strip, type);
   const descConfidence = description.split(' ').length >= 2 ? 0.75 : description ? 0.65 : 0.4;
-  if (!description) description = category.value === 'other' ? 'Expense' : capitalise(category.value);
+  if (!description) description = category.value === 'other' ? (type === 'income' ? 'Income' : 'Expense') : capitalise(category.value);
   const out = {
     candidateId: uid('exp'),
     sourceText,
+    type,
+    ownership: ownershipOf(sourceText, { type }) ?? defaultOwnership(accountType),
     amount: { value: amount.amount, confidence: amount.confidence },
     currency: amount.currency ?? (/^[A-Z]{3}$/.test(currency ?? '') ? currency : 'INR'),
     category,

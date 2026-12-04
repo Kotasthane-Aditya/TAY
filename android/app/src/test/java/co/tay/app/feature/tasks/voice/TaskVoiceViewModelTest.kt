@@ -66,6 +66,7 @@ class TaskVoiceViewModelTest {
     private val lookup = mockk<LookupRepository>(relaxed = true) {
         every { people } returns MutableStateFlow(listOf(DirectoryEntry("karan", "Karan Mehta"), DirectoryEntry("sneha", "Sneha Iyer"), DirectoryEntry("anita", "Anita Desai")))
         every { teams } returns MutableStateFlow(emptyList<Team>())
+        every { designations } returns MutableStateFlow(emptyList<co.tay.app.domain.model.Designation>())
         every { categories } returns MutableStateFlow(listOf(Category("cat-fin", name = "Finance", prefix = "FIN")))
     }
     private val session = mockk<SessionManager> { every { currentUser } returns User(id = "me", name = "Me", email = "m@x.in", language = "hi-IN") }

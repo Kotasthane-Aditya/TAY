@@ -5,7 +5,7 @@ import { classifyLoginIdentifier, maskPhone, phoneKey } from '@/lib/loginIdentif
 import { addMinutes, differenceInHours, eachDayOfInterval, endOfDay, format, startOfDay, startOfWeek, subDays } from 'date-fns'
 import type { HttpMethod, MockHandler } from '../http'
 import type * as C from '../contracts'
-import type { ActivityEntry, ActivityType, AppNotification, Category, Designation, EntryCategory, EntryType, Expense, OrgInvite, Permission, Priority, RoleDef, Task, TaskStatus, User } from '@/types/models'
+import type { ActivityEntry, ActivityType, AppNotification, Category, Designation, EntryCategory, EntryType, Expense, OrgInvite, Ownership, Permission, Priority, RoleDef, Task, TaskStatus, User } from '@/types/models'
 import { categoriesFor as entryCategoriesFor, isCategoryOf, onlyType } from '@/lib/accounts'
 import { db, persist, type StoredCelebration, type StoredDesignation, type StoredInvite, type StoredJoinRequest } from './db'
 import { extract, parseCelebrations, parseExpenses, polishTask } from './nlp'
@@ -481,7 +481,7 @@ route('POST', '/me/onboarding', ({ user, body }) => {
 route('GET', '/directory', ({ user }) => {
   // People awaiting approval (or rejected) aren't assignable and don't appear in pickers.
   const list = user.orgId ? db().users.filter((u) => u.orgId === user.orgId && u.membershipStatus !== 'pending' && u.membershipStatus !== 'rejected') : [user]
-  return list.map((u) => ({ id: u.id, name: u.name, email: u.email, avatarColor: u.avatarColor, active: u.active, role: u.role, departmentId: u.departmentId }))
+  return list.map((u) => ({ id: u.id, name: u.name, email: u.email, avatarColor: u.avatarColor, active: u.active, role: u.role, departmentId: u.departmentId, designationId: u.designationId }))
 })
 
 // ----- Tasks -----
@@ -1661,11 +1661,17 @@ function expenseIssues(b: Partial<C.CreateExpenseRequest>, partial: boolean, typ
     spentOn: has('spentOn') && (!isValidYmd(b.spentOn) ? 'Pick a valid date' : isFutureYmd(b.spentOn) && 'The date can’t be in the future'),
     currency: b.currency !== undefined && !CURRENCY_CODES.includes(b.currency) && 'Unsupported currency',
     merchant: b.merchant !== undefined && b.merchant.length > 120 && 'Keep it under 120 characters',
+    ownership: b.ownership !== undefined && b.ownership !== 'personal' && b.ownership !== 'organizational' && 'Choose personal or organizational',
   })
 }
 
+/** The stored ownership, else decided by the owner's workspace (business -> organizational), like the real server. */
+function entryOwnership(e: Expense): Ownership {
+  return e.ownership ?? (db().users.find((u) => u.id === e.userId)?.accountType === 'business' ? 'organizational' : 'personal')
+}
+
 function withUserName(e: Expense): Expense {
-  return { ...e, userName: db().users.find((u) => u.id === e.userId)?.name }
+  return { ...e, ownership: entryOwnership(e), userName: db().users.find((u) => u.id === e.userId)?.name }
 }
 
 /**
@@ -1691,9 +1697,14 @@ function queryEntries(user: User, q: Record<string, unknown>, type: EntryType) {
     const orgId = requireOrg(user)
     requirePerm(user, 'expense.view_all')
     list = onlyType(db().expenses, type).filter((e) => e.orgId === orgId)
+    // The team never sees a colleague's personal entries (not even admins).
+    list = list.filter((e) => entryOwnership(e) === 'organizational')
     const users = asArray(q.userId)
     if (users) list = list.filter((e) => users.includes(e.userId))
-  } else list = onlyType(db().expenses, type).filter((e) => e.userId === user.id)
+  } else {
+    list = onlyType(db().expenses, type).filter((e) => e.userId === user.id)
+    if (q.ownership === 'personal' || q.ownership === 'organizational') list = list.filter((e) => entryOwnership(e) === q.ownership)
+  }
   if (q.from) list = list.filter((e) => e.spentOn >= String(q.from).slice(0, 10))
   if (q.to) list = list.filter((e) => e.spentOn <= String(q.to).slice(0, 10))
   const cats = asArray(q.category)
@@ -1793,6 +1804,7 @@ function registerEntryRoutes(type: EntryType, prefix: '/expenses' | '/income') {
       merchant: b.merchant?.trim() || undefined,
       source: ['text', 'voice', 'form'].includes(b.source) ? b.source : 'form',
       taskId: b.taskId,
+      ownership: b.ownership ?? (user.accountType === 'business' ? 'organizational' : 'personal'),
       createdAt: nowIso(),
     }
     db().expenses.push(e)
@@ -1811,6 +1823,7 @@ function registerEntryRoutes(type: EntryType, prefix: '/expenses' | '/income') {
     if (b.merchant !== undefined) e.merchant = b.merchant.trim() || undefined
     if (b.paymentMethod !== undefined) e.paymentMethod = b.paymentMethod.trim() || undefined
     for (const k of ['currency', 'category', 'spentOn', 'taskId'] as const) if (b[k] !== undefined) (e as any)[k] = b[k] || undefined
+    if (b.ownership !== undefined) e.ownership = b.ownership
     e.updatedAt = nowIso()
     return withUserName(e)
   })

@@ -108,7 +108,7 @@ export class AiIntakeService {
       text: req.text,
       source: req.source,
       meta,
-      input: { text: req.text, language: req.language, timezone: req.timezone, referenceTime: req.referenceTime, multi: req.multi, categories: cats, currency },
+      input: { text: req.text, language: req.language, timezone: req.timezone, referenceTime: req.referenceTime, multi: req.multi, categories: cats, currency, accountType: auth.accountType },
     });
     const response = {
       extractionId: id,
@@ -156,7 +156,7 @@ export class AiIntakeService {
       text: req.text,
       source: req.source,
       meta,
-      input: { text: req.text, language: req.language, timezone: req.timezone, referenceTime: req.referenceTime, currency },
+      input: { text: req.text, language: req.language, timezone: req.timezone, referenceTime: req.referenceTime, currency, accountType: auth.accountType },
     });
     const response = { extractionId: id, provider: providerLabel(result.provider), expenses: result.expenses ?? [] };
     await save(response, averageConfidence([], response.expenses));

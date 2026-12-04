@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import co.tay.app.core.designsystem.TayTheme
 import co.tay.app.domain.model.ExpenseCategory
 import co.tay.app.domain.model.ExpenseSource
+import co.tay.app.domain.model.Ownership
 import com.composables.icons.lucide.Banknote
 import com.composables.icons.lucide.Briefcase
 import com.composables.icons.lucide.Coins
@@ -74,6 +75,9 @@ fun ExpenseCategory.icon(): ImageVector = when (this) {
 
 @Composable
 fun ExpenseCategory.color(): Color = TayTheme.colors.expense[wire] ?: TayTheme.colors.muted
+
+/** "Personal" / "Organizational": the badge on every Accounts row and the choice in the add/edit form. */
+fun Ownership.label(): String = when (this) { Ownership.Personal -> tr("Personal"); Ownership.Organizational -> tr("Organizational") }
 
 fun ExpenseSource.label(): String = when (this) { ExpenseSource.Voice -> tr("Voice"); ExpenseSource.Text -> tr("Text"); ExpenseSource.Form -> tr("Form") }
 

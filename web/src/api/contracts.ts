@@ -17,7 +17,8 @@ import type {
   Designation,
   Expense,
   EntryCategory,
-  ExpenseCategory,
+  EntryType,
+  Ownership,
   Task,
   TaskStatus,
   Team,
@@ -454,12 +455,17 @@ export interface ExpenseCandidate {
   sourceText: string
   amount: Scored<number>
   currency: string
-  category: Scored<ExpenseCategory>
+  /** An income category when `type` is 'income' (the client re-validates it against the type). */
+  category: Scored<EntryCategory>
   description: Scored<string>
   /** YYYY-MM-DD in the user's timezone */
   spentOn: Scored<string>
   merchant?: string
   paymentMethod?: string
+  /** 'income' when the user received money; missing = expense. Plain value, or `{ value, confidence }` from some providers. */
+  type?: EntryType | Scored<EntryType>
+  /** Personal or organizational, when the speaker said so. Missing: the client decides from the account type. */
+  ownership?: Ownership | Scored<Ownership>
 }
 
 /**
@@ -561,6 +567,8 @@ export interface ExpenseQuery {
   scope?: 'mine' | 'team'
   userId?: string[]
   q?: string
+  /** 'mine' scope only: narrow to personal or organizational entries (the team view only ever has organizational ones). */
+  ownership?: Ownership
 }
 export interface CreateExpenseRequest {
   /** Idempotency key (offline queue retries). */
@@ -575,6 +583,8 @@ export interface CreateExpenseRequest {
   merchant?: string
   source: Expense['source']
   taskId?: string
+  /** Optional: the workspace decides when omitted (business -> organizational, individual -> personal). */
+  ownership?: Ownership
   extraction?: { extractionId: string; candidateId: string; corrections: string[] }
 }
 export type UpdateExpenseRequest = Partial<Omit<CreateExpenseRequest, 'clientId' | 'source' | 'extraction'>>

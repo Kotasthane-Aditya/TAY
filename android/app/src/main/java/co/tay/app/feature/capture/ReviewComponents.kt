@@ -321,7 +321,7 @@ fun CandidateCard(
             if (sourceQuote && draft.sourceText.isNotBlank()) Text("Heard: “${draft.sourceText}”", style = MaterialTheme.typography.bodySmall, color = c.subtle)
             serverErrors.filterKeys { it !in HANDLED_FIELDS }.values.firstOrNull()?.let { InfoBanner(it, tone = Tone.Danger) }
 
-            AiField("Action item", draft.edited(EditableField.Title), confidence = o.actionItem.confidence, onReset = { onReset(EditableField.Title) }) {
+            AiField("Action item", draft.edited(EditableField.Title), confidence = o.actionItem.confidence.takeIf { !draft.converted }, aiSuggested = !draft.converted, onReset = { onReset(EditableField.Title) }) {
                 TayTextField(
                     draft.title, { v -> onEdit(EditableField.Title) { it.copy(title = v) } }, required = true, enabled = fieldsEnabled, maxLength = ReviewLogic.MAX_TITLE,
                     error = if (titleMissing) "A title is required" else serverErrors["title"],
@@ -355,7 +355,7 @@ fun CandidateCard(
                         Text("Suggested: “${o.category.label}”. No matching category.", style = MaterialTheme.typography.bodySmall, color = c.subtle)
                 }
             }
-            AiField("Priority", draft.edited(EditableField.Priority), confidence = o.priority.confidence, onReset = { onReset(EditableField.Priority) }) {
+            AiField("Priority", draft.edited(EditableField.Priority), confidence = o.priority.confidence.takeIf { !draft.converted }, aiSuggested = !draft.converted, onReset = { onReset(EditableField.Priority) }) {
                 PrioritySelector(draft.priority, fieldsEnabled, "Priority") { p -> onEdit(EditableField.Priority) { it.copy(priority = p) } }
             }
             AiField(
