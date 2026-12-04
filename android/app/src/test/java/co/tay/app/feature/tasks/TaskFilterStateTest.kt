@@ -13,10 +13,10 @@ import java.time.ZoneId
 class TaskFilterStateTest {
     private val utc = ZoneId.of("UTC")
 
-    @Test fun defaultQueryWithoutKindIsMineSortedByDueDate() {
+    @Test fun defaultQueryWithoutKindIsMineNewestFirst() {
         val q = TaskFilterState().toQuery(zone = utc)
         assertEquals("mine", q.scope); assertNull(q.kind) // individual accounts / no choice: nothing new is sent
-        assertEquals("dueAt", q.sort)
+        assertEquals("-createdAt", q.sort) // newest task first; due-date sort is still one tap away
         assertNull(q.q)
         assertTrue(q.status.isEmpty() && q.priority.isEmpty() && q.categoryId.isEmpty() && q.assigneeId.isEmpty())
         assertNull(q.dueFrom); assertNull(q.dueTo)

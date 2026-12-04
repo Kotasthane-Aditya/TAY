@@ -296,6 +296,7 @@ internal fun filterLocally(tasks: List<Task>, q: TaskQuery, userId: String?): Li
         "-updatedAt" -> list.sortedByDescending { it.updatedAt }
         "-dueAt" -> list.sortedByDescending { it.dueAt ?: "" }
         "createdAt" -> list.sortedBy { it.createdAt }
+        "-createdAt" -> list.sortedByDescending { it.createdAt }
         else -> list.sortedBy { it.dueAt ?: "9" }
     }
 }

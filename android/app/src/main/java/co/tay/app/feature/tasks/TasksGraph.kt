@@ -17,7 +17,7 @@ fun NavGraphBuilder.tasksGraph(nav: NavHostController) {
     val openTask: (String) -> Unit = { nav.navigate(TaskDetail(it)) }
 
     composable<Tasks> {
-        TasksScreen(onOpenTask = openTask, onNewTask = { nav.navigate(TaskNew) }, onVoice = { nav.navigateTopLevel(Capture) })
+        TasksScreen(onOpenTask = openTask, onNewTask = { nav.navigate(TaskNew) })
     }
     composable<TaskNew> {
         TaskFormScreen(

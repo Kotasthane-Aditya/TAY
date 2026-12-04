@@ -17,6 +17,7 @@ const SORTS = {
   priority: "FIELD(t.priority, 'URGENT', 'HIGH', 'MEDIUM', 'LOW'), t.due_at IS NULL, t.due_at ASC, t.id",
   '-updatedAt': 't.updated_at DESC, t.id',
   createdAt: 't.created_at ASC, t.id',
+  '-createdAt': 't.created_at DESC, t.id',
 };
 const CLIENT_STATUSES = ['pending', 'in_progress', 'completed', 'overdue'];
 const FU_STATUSES = ['pending', 'done', 'rescheduled'];

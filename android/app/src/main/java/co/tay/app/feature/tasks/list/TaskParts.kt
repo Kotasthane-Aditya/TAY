@@ -82,13 +82,13 @@ private fun statusLook(s: TaskStatus): StatusLook {
  * with its own status icon (Overdue is derived by the server, so it is never offered).
  */
 @Composable
-fun MoveToMenu(task: Task, busy: Boolean, onMove: (TaskStatus) -> Unit, modifier: Modifier = Modifier) {
+fun MoveToMenu(task: Task, busy: Boolean, onMove: (TaskStatus) -> Unit, modifier: Modifier = Modifier, showCurrent: Boolean = false) {
     var open by remember { mutableStateOf(false) }
     val c = TayTheme.colors
     val chevron by animateFloatAsState(if (open) 180f else 0f, label = "moveToChevron")
     Box(modifier) {
         Row(
-            Modifier.heightIn(min = 32.dp)
+            Modifier.heightIn(min = if (showCurrent) 28.dp else 32.dp)
                 .clip(AppShapes.chip)
                 .background(c.brandSoftOpaque)
                 .border(1.dp, c.brand.copy(alpha = 0.35f), AppShapes.chip)
@@ -99,7 +99,8 @@ fun MoveToMenu(task: Task, busy: Boolean, onMove: (TaskStatus) -> Unit, modifier
         ) {
             if (busy) CircularProgressIndicator(Modifier.size(14.dp), color = c.brandStrong, strokeWidth = 2.dp)
             else Icon(Lucide.ArrowRightLeft, null, Modifier.size(14.dp), tint = c.brandStrong)
-            Text(if (busy) tr("Updating…") else tr("Move to…"), style = MaterialTheme.typography.labelMedium, color = c.brandStrong)
+            // showCurrent (dense list): the pill names the current status and still opens the "Move to" menu, so one control does both jobs.
+            Text(if (busy) tr("Updating…") else if (showCurrent) task.status.label else tr("Move to…"), style = MaterialTheme.typography.labelMedium, color = c.brandStrong, maxLines = 1)
             Icon(Lucide.ChevronDown, null, Modifier.size(16.dp).rotate(chevron), tint = c.brandStrong)
         }
         DropdownMenu(
@@ -147,8 +148,14 @@ fun TaskRowCard(
     compact: Boolean = false,
     /** True: the list groups by day, so the card shows only the time (left of the priority). */
     timeOnly: Boolean = false,
+    /** True: the space-saving two-row card (see [TaskCard]); the status and "Move to" control share one pill. */
+    dense: Boolean = false,
 ) {
-    val footer: (@Composable () -> Unit)? = if (showStatus || canChangeStatus) {
+    val footer: (@Composable () -> Unit)? = if (dense && showStatus) {
+        {
+            if (canChangeStatus) MoveToMenu(task, busy, onMove, showCurrent = true) else StatusBadge(task.status)
+        }
+    } else if (showStatus || canChangeStatus) {
         {
             // Day lists give the footer its own full-width line: status on the left, the "Move to…" pill on the right.
             Row(
@@ -164,6 +171,6 @@ fun TaskRowCard(
         task, onOpen, modifier.fillMaxWidth().semantics { contentDescription = "${task.title}, ${task.status.label}" },
         category = lookups.category(task.categoryId), assignees = avatarPeople(task, lookups, meId, meName), compact = compact, footer = footer,
         // Task ids are for organisational tasks; a personal to-do (made by me, for me alone) has no id on screen.
-        showNumber = meId == null || !TaskKind.isIndividual(task, meId), timeOnly = timeOnly,
+        showNumber = meId == null || !TaskKind.isIndividual(task, meId), timeOnly = timeOnly, dense = dense,
     )
 }

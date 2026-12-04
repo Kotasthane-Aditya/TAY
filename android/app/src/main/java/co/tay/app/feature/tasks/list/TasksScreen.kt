@@ -35,6 +35,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.size
+import com.composables.icons.lucide.Check
+import com.composables.icons.lucide.Eye
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -87,7 +95,6 @@ import com.composables.icons.lucide.Columns3
 import com.composables.icons.lucide.List
 import com.composables.icons.lucide.ListChecks
 import com.composables.icons.lucide.Lucide
-import com.composables.icons.lucide.Mic
 import com.composables.icons.lucide.Plus
 import com.composables.icons.lucide.SlidersHorizontal
 import com.composables.icons.lucide.X
@@ -97,14 +104,13 @@ import co.tay.app.core.i18n.tr
 fun TasksScreen(
     onOpenTask: (String) -> Unit,
     onNewTask: () -> Unit,
-    onVoice: () -> Unit,
     vm: TasksViewModel = hiltViewModel(),
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val lookups by vm.lookups.collectAsStateWithLifecycle()
     // A dashboard tile can ask for a filtered list while this screen is open (only the live screen may take the request).
     LaunchedEffect(vm) { vm.collectHandoff() }
-    TasksContent(state, lookups, LocalCurrentUser.current, vm, onOpenTask, onNewTask, onVoice)
+    TasksContent(state, lookups, LocalCurrentUser.current, vm, onOpenTask, onNewTask)
 }
 
 @Composable
@@ -115,7 +121,6 @@ fun TasksContent(
     actions: TasksActions,
     onOpenTask: (String) -> Unit,
     onNewTask: () -> Unit,
-    onVoice: () -> Unit,
 ) {
     val c = TayTheme.colors
     var filterSheet by rememberSaveable { mutableStateOf(false) }
@@ -123,7 +128,13 @@ fun TasksContent(
     ScreenScaffold(
         title = tr("Tasks"),
         actions = {
-            TayIconButton(Lucide.Mic, tr("Capture a task by voice"), onVoice)
+            // Multi-select ("double tick") lives in the top bar; it only applies to the list view.
+            if (list && state.items.isNotEmpty()) {
+                TayIconButton(
+                    if (state.selecting) Lucide.X else Lucide.CheckCheck, if (state.selecting) tr("Cancel selection") else tr("Select tasks"),
+                    { actions.setSelecting(!state.selecting) }, tint = if (state.selecting) c.brand else c.muted,
+                )
+            }
         },
         floatingActionButton = {
             if (!state.selecting) {
@@ -184,24 +195,12 @@ fun TasksHeader(state: TasksUiState, lookups: Lookups, user: User?, actions: Tas
                 onSelect = actions::setKind, modifier = Modifier.padding(bottom = 2.dp),
             )
         }
-        // Search stays on one slim line; the filters button is as tall as the box.
+        // One slim line: a small search box, the filters button and the view menu (List / Board / Calendar).
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             CompactSearchField(state.filters.q, actions::setSearch, Modifier.weight(1f), placeholder = tr("Search tasks"))
             val n = state.filters.sheetCount
             TayButton(if (n > 0) tr("Filters ({n})", "n" to n) else tr("Filters"), onOpenFilters, Modifier.height(40.dp), variant = ButtonVariant.Secondary, size = ButtonSize.Sm, leadingIcon = Lucide.SlidersHorizontal)
-        }
-        // How to look at the tasks; the multi-select (double tick) button sits at the right end of the same row.
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ChoiceChips(
-                options = listOf(Option(TaskViewMode.List, tr("List")), Option(TaskViewMode.Board, tr("Board")), Option(TaskViewMode.Calendar, tr("Calendar"))),
-                selected = setOf(state.view), onToggle = actions::setView, modifier = Modifier.weight(1f), scrollable = true,
-            )
-            if (state.view == TaskViewMode.List && state.items.isNotEmpty()) {
-                TayIconButton(
-                    if (state.selecting) Lucide.X else Lucide.CheckCheck, if (state.selecting) tr("Cancel selection") else tr("Select tasks"),
-                    { actions.setSelecting(!state.selecting) }, tint = if (state.selecting) c.brand else c.muted,
-                )
-            }
+            ViewMenu(state.view, actions::setView)
         }
         val active = state.filters.activeCount
         if (state.view == TaskViewMode.List || active > 0) {
@@ -218,6 +217,35 @@ fun TasksHeader(state: TasksUiState, lookups: Lookups, user: User?, actions: Tas
             InfoBanner(tr("Tick the tasks you want to complete. Tasks that are already completed can't be selected."), tone = Tone.Info, icon = Lucide.CheckCheck)
         }
         if (state.loading && state.items.isNotEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth(), color = c.brand, trackColor = c.surface3)
+    }
+}
+
+/** "View" dropdown: List, Board or Calendar (replaces the row of chips). */
+@Composable
+private fun ViewMenu(selected: TaskViewMode, onSelect: (TaskViewMode) -> Unit) {
+    val c = TayTheme.colors
+    var open by remember { mutableStateOf(false) }
+    Box {
+        TayButton(tr("View"), { open = true }, Modifier.height(40.dp), variant = ButtonVariant.Secondary, size = ButtonSize.Sm, leadingIcon = Lucide.Eye)
+        DropdownMenu(
+            expanded = open, onDismissRequest = { open = false }, shape = RoundedCornerShape(14.dp), containerColor = c.surface,
+            tonalElevation = 0.dp, shadowElevation = 8.dp, border = BorderStroke(1.dp, c.border),
+        ) {
+            listOf(
+                Triple(TaskViewMode.List, tr("List"), Lucide.List),
+                Triple(TaskViewMode.Board, tr("Board"), Lucide.Columns3),
+                Triple(TaskViewMode.Calendar, tr("Calendar"), Lucide.CalendarDays),
+            ).forEach { (mode, label, icon) ->
+                val on = mode == selected
+                DropdownMenuItem(
+                    text = { Text(label, style = MaterialTheme.typography.bodyMedium, color = if (on) c.brandStrong else c.fg) },
+                    leadingIcon = { Icon(icon, null, Modifier.size(18.dp), tint = if (on) c.brandStrong else c.muted) },
+                    trailingIcon = { if (on) Icon(Lucide.Check, null, Modifier.size(18.dp), tint = c.brandStrong) },
+                    onClick = { open = false; onSelect(mode) },
+                    modifier = Modifier.widthIn(min = 160.dp),
+                )
+            }
+        }
     }
 }
 
@@ -241,7 +269,7 @@ private fun TaskListPane(
         LazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = 320.dp), state = gridState, modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = AppDimensions.gutter, end = AppDimensions.gutter, top = 8.dp, bottom = 96.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             item(span = { GridItemSpan(maxLineSpan) }, key = "header") { header() }
             when {
@@ -288,7 +316,7 @@ private fun TaskListItem(t: Task, state: TasksUiState, lookups: Lookups, user: U
             task = t, lookups = lookups, canChangeStatus = !state.selecting && TaskPermissions.canChangeStatus(user, t), busy = t.id in state.busyIds,
             meId = user?.id, meName = user?.name,
             onOpen = { if (state.selecting) actions.toggleSelected(t.id) else onOpenTask(t.id) },
-            onMove = { actions.moveTo(t, it) }, modifier = Modifier.weight(1f), timeOnly = state.filters.sort == TaskSort.DueDate,
+            onMove = { actions.moveTo(t, it) }, modifier = Modifier.weight(1f), timeOnly = state.filters.sort == TaskSort.DueDate, dense = true,
         )
     }
 }
@@ -297,10 +325,10 @@ private fun TaskListItem(t: Task, state: TasksUiState, lookups: Lookups, user: U
 @Composable
 private fun DayHeading(h: TaskDateGroups.Header) {
     val c = TayTheme.colors
-    Box(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.Center) {
         Text(
             h.label,
-            Modifier.clip(AppShapes.chip).background(if (h.isToday) c.brandSoftOpaque else c.surface3).padding(horizontal = 14.dp, vertical = 5.dp).semantics { heading() },
+            Modifier.clip(AppShapes.chip).background(if (h.isToday) c.brandSoftOpaque else c.surface3).padding(horizontal = 12.dp, vertical = 3.dp).semantics { heading() },
             style = MaterialTheme.typography.labelMedium, color = if (h.isToday) c.brandStrong else c.muted,
         )
     }

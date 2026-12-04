@@ -61,13 +61,13 @@ fun CategoryChip(category: Category?, modifier: Modifier = Modifier) {
 
 /** The deadline ("Today, 5:00 pm"). With [timeOnly] just the clock time ("5:00 pm"), for lists that already group by day. */
 @Composable
-fun DueLabel(dueAt: String?, status: TaskStatus, modifier: Modifier = Modifier, timeOnly: Boolean = false) {
+fun DueLabel(dueAt: String?, status: TaskStatus, modifier: Modifier = Modifier, timeOnly: Boolean = false, compactYear: Boolean = false) {
     val c = TayTheme.colors
     if (dueAt == null) { Text(tr("No deadline"), modifier, style = MaterialTheme.typography.bodySmall, color = c.subtle); return }
     val color = when (Format.dueTone(dueAt, status)) { Format.DueTone.Danger -> c.danger; Format.DueTone.Warning -> c.warning; Format.DueTone.Muted -> c.muted }
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Icon(if (timeOnly) Lucide.Clock else Lucide.CalendarClock, null, Modifier.size(14.dp), tint = color)
-        Text(if (timeOnly) Format.time(dueAt) else Format.date(dueAt, withTime = true), style = MaterialTheme.typography.bodySmall, color = color, maxLines = 1)
+        Text(if (timeOnly) Format.time(dueAt) else Format.date(dueAt, withTime = true, compactYear = compactYear), style = MaterialTheme.typography.bodySmall, color = color, maxLines = 1)
     }
 }
 
@@ -109,10 +109,43 @@ fun TaskCard(
     showNumber: Boolean = true,
     /** True drops the date and puts just the time left of the priority badge (the list shows the day as a heading above). */
     timeOnly: Boolean = false,
+    /** True: two tight rows (title + priority, then deadline, id, category, flags, people and the footer) so a screen holds 5-6 tasks. */
+    dense: Boolean = false,
 ) {
     val c = TayTheme.colors
     val showCategory = !compact && category != null
     val number = task.number?.takeIf { showNumber }
+    if (dense) {
+        TayCard(modifier, onClick = onClick, contentPadding = 8.dp) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+                    Text(
+                        task.title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
+                        color = if (task.status == TaskStatus.Completed) c.muted else c.fg,
+                        textDecoration = if (task.status == TaskStatus.Completed) TextDecoration.LineThrough else null,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    )
+                    PriorityBadge(task.priority)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        DueLabel(task.dueAt, task.status, timeOnly = timeOnly, compactYear = true)
+                        number?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = c.subtle, maxLines = 1) }
+                        if (showCategory && category != null) {
+                            Row(Modifier.weight(1f, fill = false), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(6.dp).clip(CircleShape).background(parseHexColor(category.color)))
+                                Text(category.name, style = MaterialTheme.typography.labelSmall, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        TaskFlags(task)
+                    }
+                    if (!compact && assignees.isNotEmpty()) AvatarStack(assignees, size = 22.dp)
+                    footer?.invoke()
+                }
+            }
+        }
+        return
+    }
     TayCard(modifier, onClick = onClick, contentPadding = 10.dp) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
