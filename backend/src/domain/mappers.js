@@ -18,7 +18,7 @@ export function effectiveStatus(status, dueAt, now = new Date()) {
 export const TASK_COLUMNS = `BIN_TO_UUID(t.id) id, t.task_number, t.title, t.description_encrypted, BIN_TO_UUID(t.category_id) category_id,
   t.tags, t.priority, t.status, t.due_at, t.reminder_at, t.snoozed_until, t.source, t.created_at, t.updated_at,
   BIN_TO_UUID(t.owner_user_id) owner_user_id, BIN_TO_UUID(t.team_id) team_id, BIN_TO_UUID(t.organization_id) organization_id,
-  t.carry_forward_count, t.escalated, t.completed_at, t.completion_note_encrypted, t.version, o.account_type org_account_type,
+  t.carry_forward_count, t.kind, t.escalated, t.completed_at, t.completion_note_encrypted, t.version, o.account_type org_account_type,
   (SELECT GROUP_CONCAT(BIN_TO_UUID(ta.user_id) ORDER BY ta.assigned_at) FROM task_assignees ta WHERE ta.task_id = t.id) assignee_ids`;
 
 export const TASK_FROM = 'tasks t JOIN organizations o ON o.id = t.organization_id';
@@ -46,6 +46,8 @@ export function mapTask(row, { cipher, followUp, attachments = [] } = {}) {
     // Personal-workspace tasks have no orgId in the contract.
     orgId: row.org_account_type === 'BUSINESS' ? row.organization_id : undefined,
     source: row.source,
+    // Individual accounts store the choice; business accounts derive it client-side (created by me and assigned to nobody else).
+    kind: row.org_account_type === 'BUSINESS' ? undefined : row.kind === 'ORGANIZATIONAL' ? 'organizational' : 'individual',
     followUp: followUp ?? undefined,
     carryForwardCount: Number(row.carry_forward_count ?? 0),
     attachments,

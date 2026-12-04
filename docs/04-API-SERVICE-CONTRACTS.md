@@ -282,7 +282,7 @@ Auth required. **Response** `{ "ok": true }`. **Server notes.** Revoke the acces
 | `categoryId` | `string[]` | |
 | `assigneeId` | `string[]` | any-of |
 | `scope` | `mine` (default) \| `assigned` \| `org` | `mine` = created by **or** assigned to me; `assigned` = assigned to me; `org` = all visible (403 without `task.view_all`) |
-| `kind` | `individual` \| `organizational` | Optional, **replaces `scope` when present** (clients still send a legacy `scope` too so older servers keep working: `individual` → `mine`; `organizational` → `org` with `task.view_all`, otherwise `mine`, never `assigned`, because `assigned` hides the tasks a person created for others; clients then narrow the superset with the same rule). `individual` = created by me and assigned to nobody but me (a personal to-do). `organizational` = every other task I can see: tasks others assigned to me or I delegated, and the whole organisation for callers with `task.view_all`. Unknown value → 422 `fields.kind`. Individual accounts have no organisation and do not use it |
+| `kind` | `individual` \| `organizational` | Optional, **replaces `scope` when present** (clients still send a legacy `scope` too so older servers keep working: `individual` → `mine`; `organizational` → `org` with `task.view_all`, otherwise `mine`, never `assigned`, because `assigned` hides the tasks a person created for others; clients then narrow the superset with the same rule). `individual` = created by me and assigned to nobody but me (a personal to-do). `organizational` = every other task I can see: tasks others assigned to me or I delegated, and the whole organisation for callers with `task.view_all`. Unknown value → 422 `fields.kind`. **Individual accounts** (a one-person workspace) use the same two lists, but there the kind is *stored* on the task (`Task.kind`; a task made before migration 010 counts as `individual`): `individual` = tasks filed as individual, `organizational` = tasks filed as organizational. Both are still assigned to the owner only |
 | `dueFrom`, `dueTo` | ISO | inclusive, compared to `dueAt` |
 | `tag` | string | exact tag |
 | `sort` | `dueAt` (default; no-due last) \| `-dueAt` \| `priority` (high first) \| `-updatedAt` \| `createdAt` | |
@@ -314,6 +314,8 @@ Auth required. **Response** `{ "ok": true }`. **Server notes.** Revoke the acces
 
 **Permission**: none for self-assigned tasks. `task.assign` when any assignee isn't the caller, or when `numberOverride` is set.
 
+**`kind`** (`individual` | `organizational`, optional) is stored for **individual accounts** only (default `individual`; unknown value → 422 `fields.kind`). Business accounts ignore it: their kind is derived from the assignees. The `Task` response carries `kind` for individual accounts and omits it for business accounts.
+
 **Request** `CreateTaskRequest`
 ```json
 {
@@ -326,6 +328,7 @@ Auth required. **Response** `{ "ok": true }`. **Server notes.** Revoke the acces
   "dueAt": "2026-10-09T12:30:00.000Z",
   "reminderAt": "2026-10-09T08:30:00.000Z",
   "assigneeIds": ["u_emp2"],
+  "kind": "individual",
   "teamId": "team_core",
   "source": "voice",
   "followUp": { "note": "Confirm with finance that the report was received", "dueAt": "2026-10-08T04:30:00.000Z", "urgency": "medium", "aiGenerated": true },
@@ -398,7 +401,7 @@ Auth required. **Response** `{ "ok": true }`. **Server notes.** Revoke the acces
   "dueAt": "2026-10-09T12:30:00.000Z", "changeReason": "Candidate asked to reschedule", "assigneeIds": ["u_emp1", "u_emp3"],
   "categoryId": "cat_hr", "tags": ["hiring", "interview"], "status": "in_progress", "reminderAt": null }
 ```
-Fields that are `null` clear the value (`categoryId`, `dueAt`, `reminderAt`). Omitted fields are left unchanged.
+Fields that are `null` clear the value (`categoryId`, `dueAt`, `reminderAt`). Omitted fields are left unchanged. `kind` (`individual` | `organizational`) moves a task between the two lists for individual accounts; business accounts ignore it; unknown value → 422 `fields.kind`.
 
 **Response** `Task` (`version` + 1).
 
