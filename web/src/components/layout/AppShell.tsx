@@ -281,7 +281,8 @@ function OfflineBanner() {
 function MobileTabs() {
   const { t } = useT()
   const user = useAuthStore((s) => s.user)
-  const items = WORKSPACE_NAV.items.filter((i) => MOBILE_TABS.includes(i.to))
+  // The bar keeps its own order (Home, Tasks, ...) whatever order the sidebar lists the items in.
+  const items = WORKSPACE_NAV.items.filter((i) => MOBILE_TABS.includes(i.to)).sort((a, b) => MOBILE_TABS.indexOf(a.to) - MOBILE_TABS.indexOf(b.to))
   void user
   return (
     <nav aria-label={t('Primary')} className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
