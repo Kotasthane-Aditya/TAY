@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import co.tay.app.core.i18n.tr
 
 data class TeamEditor(
     val target: Team?,
@@ -79,14 +80,14 @@ class TeamsViewModel @Inject constructor(
             val result = if (e.target == null) org.createTeam(TeamRules.request(e.name, e.memberIds)) else org.updateTeam(e.target.id, TeamRules.updatePatch(e.name, e.memberIds))
             when (result) {
                 is AppResult.Success -> {
-                    messenger.success(if (e.isNew) "Team created" else "Team updated")
+                    messenger.success(if (e.isNew) tr("Team created") else tr("Team updated"))
                     _state.update { it.copy(editor = null) }
                     refresh()
                     lookup.load(true)
                 }
                 is AppResult.Failure -> {
                     _state.update { s -> s.copy(editor = s.editor?.copy(saving = false, errors = result.error.fields)) }
-                    messenger.error("Could not save team", result.error.message)
+                    messenger.error(tr("Could not save team"), result.error.message)
                 }
             }
         }
@@ -102,13 +103,13 @@ class TeamsViewModel @Inject constructor(
         viewModelScope.launch {
             when (val r = org.deleteTeam(t.id)) {
                 is AppResult.Success -> {
-                    messenger.success("Team \"${t.name}\" deleted")
+                    messenger.success(tr("Team \"{name}\" deleted", "name" to t.name))
                     _state.update { it.copy(deleting = null, deleteBusy = false) }
                     refresh()
                     lookup.load(true)
                 }
                 is AppResult.Failure -> {
-                    messenger.error("Could not delete team", r.error.message)
+                    messenger.error(tr("Could not delete team"), r.error.message)
                     _state.update { it.copy(deleteBusy = false) }
                 }
             }

@@ -65,6 +65,7 @@ import com.composables.icons.lucide.UserPlus
 import com.composables.icons.lucide.UserX
 import com.composables.icons.lucide.Users
 import java.time.LocalDate
+import co.tay.app.core.i18n.tr
 
 @Composable
 fun EmployeesScreen(nav: NavHostController, vm: EmployeesViewModel = hiltViewModel()) {
@@ -99,12 +100,12 @@ fun EmployeesContent(state: EmployeesUiState, departments: List<Category>, meId:
     val c = TayTheme.colors
     val data = state.data
     ScreenScaffold(
-        title = "Employees",
+        title = tr("Employees"),
         floatingActionButton = {
             if (data != null && data.roles.isNotEmpty()) {
                 ExtendedFloatingActionButton(
                     onClick = actions.onAdd, containerColor = c.brand, contentColor = c.brandFg,
-                    icon = { Icon(Lucide.UserPlus, null) }, text = { Text("Add employee") },
+                    icon = { Icon(Lucide.UserPlus, null) }, text = { Text(tr("Add employee")) },
                 )
             }
         },
@@ -119,18 +120,18 @@ fun EmployeesContent(state: EmployeesUiState, departments: List<Category>, meId:
                     horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        Text("Invite people, set their post, role, department and manager", style = MaterialTheme.typography.bodyMedium, color = c.muted)
+                        Text(tr("Invite people, set their post, role, department and manager"), style = MaterialTheme.typography.bodyMedium, color = c.muted)
                     }
                     if (pending > 0) item(span = { GridItemSpan(maxLineSpan) }) {
                         InfoBanner(
-                            text = "${if (pending == 1) "1 person joined" else "$pending people joined"} with your link and ${if (pending == 1) "is" else "are"} waiting for approval.",
+                            text = tr("{count, plural, one {# person joined with your link and is waiting for approval.} other {# people joined with your link and are waiting for approval.}}", "count" to pending),
                             tone = Tone.Warning,
-                            action = { TayButton("Review", actions.onReview, variant = ButtonVariant.Ghost, size = ButtonSize.Sm) },
+                            action = { TayButton(tr("Review"), actions.onReview, variant = ButtonVariant.Ghost, size = ButtonSize.Sm) },
                         )
                     }
                     item(span = { GridItemSpan(maxLineSpan) }) { Filters(state, d.roles, actions) }
                     if (list.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-                        TayCard { EmptyState("No employees match", body = "Try a different search or filter.", icon = Lucide.Users) }
+                        TayCard { EmptyState(tr("No employees match"), body = tr("Try a different search or filter."), icon = Lucide.Users) }
                     }
                     items(list, key = { it.id }) { u ->
                         EmployeeCard(u, d, departments, meId, actions)
@@ -152,10 +153,10 @@ fun EmployeesContent(state: EmployeesUiState, departments: List<Category>, meId:
     }
     state.toggling?.let { u ->
         ConfirmDialog(
-            title = if (u.active) "Deactivate ${u.name}?" else "Reactivate ${u.name}?",
-            message = if (u.active) "Deactivated users can't sign in and can't receive new assignments. Their existing tasks and history are kept — reassign open tasks from the Task manager."
-            else "They will be able to sign in again and receive new assignments.",
-            confirmLabel = if (u.active) "Deactivate" else "Reactivate",
+            title = if (u.active) tr("Deactivate {name}?", "name" to u.name) else tr("Reactivate {name}?", "name" to u.name),
+            message = if (u.active) tr("Deactivated users can't sign in and can't receive new assignments. Their existing tasks and history are kept — reassign open tasks from the Task manager.")
+            else tr("They will be able to sign in again and receive new assignments."),
+            confirmLabel = if (u.active) tr("Deactivate") else tr("Reactivate"),
             onConfirm = actions.onConfirmToggle, onDismiss = actions.onCancelToggle,
             destructive = u.active, loading = state.toggleBusy,
         )
@@ -166,10 +167,10 @@ fun EmployeesContent(state: EmployeesUiState, departments: List<Category>, meId:
 private fun Filters(state: EmployeesUiState, roles: List<RoleDef>, actions: EmployeesActions) {
     TayCard {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SearchField(state.query, actions.onQuery, placeholder = "Search name or email")
+            SearchField(state.query, actions.onQuery, placeholder = tr("Search name or email"))
             TayDropdown(
-                options = listOf(Option("", "All roles")) + roles.map { Option(it.id, it.name) },
-                selected = state.roleFilter, onSelected = actions.onRoleFilter, label = "Role",
+                options = listOf(Option("", tr("All roles"))) + roles.map { Option(it.id, it.name) },
+                selected = state.roleFilter, onSelected = actions.onRoleFilter, label = tr("Role"),
             )
             ChoiceChips(
                 options = listOf(RowStatus.Active, RowStatus.Pending, RowStatus.Inactive).map { Option(it, it.label) },
@@ -196,7 +197,7 @@ private fun EmployeeCard(u: User, data: EmployeesData, departments: List<Categor
                 Avatar(u.name, u.avatarColor, size = 40.dp)
                 Column(Modifier.weight(1f)) {
                     Text(
-                        if (u.id == meId) "${u.name} (you)" else u.name,
+                        if (u.id == meId) tr("{name} (you)", "name" to u.name) else u.name,
                         style = MaterialTheme.typography.titleSmall, color = if (dim) c.muted else c.fg, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     )
                     Text(u.email, style = MaterialTheme.typography.bodySmall, color = c.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -207,25 +208,25 @@ private fun EmployeeCard(u: User, data: EmployeesData, departments: List<Categor
                 )
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (status == RowStatus.Pending) TayBadge("Role set on approval")
+                if (status == RowStatus.Pending) TayBadge(tr("Role set on approval"))
                 else TayBadge(roleName, tone = u.role.tone())
                 u.designationName?.let { TayBadge(it, tone = Tone.Brand) }
-                if (post?.status == DesignationStatus.PendingReview) TayBadge("New post", tone = Tone.Warning)
+                if (post?.status == DesignationStatus.PendingReview) TayBadge(tr("New post"), tone = Tone.Warning)
                 dept?.let { TayBadge(it.name, dot = parseHexColor(it.color)) }
             }
             val facts = buildList {
-                manager?.let { add("Reports to ${it.name}") }
-                u.joinedOn?.let { parseYmd(it) }?.let { add("Joined ${Format.dateOnly(it)}") }
+                manager?.let { add(tr("Reports to {name}", "name" to it.name)) }
+                u.joinedOn?.let { parseYmd(it) }?.let { add(tr("Joined {dateOnly}", "dateOnly" to Format.dateOnly(it))) }
             }
             if (facts.isNotEmpty()) Text(facts.joinToString("  ·  "), style = MaterialTheme.typography.bodySmall, color = c.muted)
             if (status == RowStatus.Pending) {
-                TayButton("Review request", actions.onReview, variant = ButtonVariant.Secondary, size = ButtonSize.Sm, leadingIcon = Lucide.ClipboardCheck)
+                TayButton(tr("Review request"), actions.onReview, variant = ButtonVariant.Secondary, size = ButtonSize.Sm, leadingIcon = Lucide.ClipboardCheck)
             } else if (status != RowStatus.Rejected) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TayButton("Edit", { actions.onEdit(u) }, variant = ButtonVariant.Ghost, size = ButtonSize.Sm, leadingIcon = Lucide.Pencil)
+                    TayButton(tr("Edit"), { actions.onEdit(u) }, variant = ButtonVariant.Ghost, size = ButtonSize.Sm, leadingIcon = Lucide.Pencil)
                     if (u.id != meId) {
                         TayButton(
-                            if (u.active) "Deactivate" else "Reactivate", { actions.onToggle(u) }, variant = ButtonVariant.Ghost, size = ButtonSize.Sm,
+                            if (u.active) tr("Deactivate") else tr("Reactivate"), { actions.onToggle(u) }, variant = ButtonVariant.Ghost, size = ButtonSize.Sm,
                             leadingIcon = if (u.active) Lucide.UserX else Lucide.UserCheck,
                         )
                     }
@@ -249,48 +250,48 @@ private fun EmployeeDialog(
     val today = LocalDate.now()
     val role = roles.firstOrNull { it.id == f.roleId }
     TayDialog(
-        title = if (editor.isNew) "Add employee" else "Edit employee",
+        title = if (editor.isNew) tr("Add employee") else tr("Edit employee"),
         onDismiss = actions.onCloseEditor,
-        confirmLabel = if (editor.isNew) "Send invitation" else "Save changes",
+        confirmLabel = if (editor.isNew) tr("Send invitation") else tr("Save changes"),
         onConfirm = actions.onSave,
         loading = editor.saving,
         modifier = Modifier.padding(16.dp),
     ) {
         Text(
-            if (editor.isNew) "They will get an email invitation to join your organisation." else editor.target?.email.orEmpty(),
+            if (editor.isNew) tr("They will get an email invitation to join your organisation.") else editor.target?.email.orEmpty(),
             style = MaterialTheme.typography.bodySmall, color = TayTheme.colors.subtle,
         )
-        TayTextField(f.name, { v -> actions.onForm({ it.copy(name = v) }, "name") }, label = "Full name", required = true, error = err["name"], maxLength = 160)
+        TayTextField(f.name, { v -> actions.onForm({ it.copy(name = v) }, "name") }, label = tr("Full name"), required = true, error = err["name"], maxLength = 160)
         if (editor.isNew) {
-            TayTextField(f.email, { v -> actions.onForm({ it.copy(email = v) }, "email") }, label = "Work email", required = true, error = err["email"], keyboardType = androidx.compose.ui.text.input.KeyboardType.Email)
+            TayTextField(f.email, { v -> actions.onForm({ it.copy(email = v) }, "email") }, label = tr("Work email"), required = true, error = err["email"], keyboardType = androidx.compose.ui.text.input.KeyboardType.Email)
         }
-        TayTextField(f.phone, { v -> actions.onForm({ it.copy(phone = v) }, "phone") }, label = "Phone", error = err["phone"], keyboardType = androidx.compose.ui.text.input.KeyboardType.Phone, maxLength = 40)
+        TayTextField(f.phone, { v -> actions.onForm({ it.copy(phone = v) }, "phone") }, label = tr("Phone"), error = err["phone"], keyboardType = androidx.compose.ui.text.input.KeyboardType.Phone, maxLength = 40)
         if (designations.isNotEmpty()) {
             DesignationPickerField(
-                posts = designations, value = f.designationId, onChange = actions.onPost, label = "Post", noneLabel = "No post", error = err["designationId"],
-                hint = if (editor.isNew) "Picking a post pre-selects its mapped access role." else null,
+                posts = designations, value = f.designationId, onChange = actions.onPost, label = tr("Post"), noneLabel = tr("No post"), error = err["designationId"],
+                hint = if (editor.isNew) tr("Picking a post pre-selects its mapped access role.") else null,
             )
         }
         TayDropdown(
             options = roles.map { Option(it.id, it.name) }, selected = f.roleId.ifEmpty { null }, onSelected = actions.onRole,
-            label = "Role", required = true, placeholder = "Select a role", error = err["roleId"], hint = role?.description,
+            label = tr("Role"), required = true, placeholder = tr("Select a role"), error = err["roleId"], hint = role?.description,
         )
         TayDropdown(
-            options = listOf(Option("", "None")) + departments.map { Option(it.id, it.name) }, selected = f.departmentId,
-            onSelected = { v -> actions.onForm({ it.copy(departmentId = v) }, "departmentId") }, label = "Department", error = err["departmentId"],
+            options = listOf(Option("", tr("None"))) + departments.map { Option(it.id, it.name) }, selected = f.departmentId,
+            onSelected = { v -> actions.onForm({ it.copy(departmentId = v) }, "departmentId") }, label = tr("Department"), error = err["departmentId"],
         )
         TayPickerField(
-            options = listOf(Option("", "None")) + managers.map { Option(it.id, it.name, hint = it.email) },
+            options = listOf(Option("", tr("None"))) + managers.map { Option(it.id, it.name, hint = it.email) },
             selected = setOf(f.managerId), onChange = { v -> actions.onForm({ it.copy(managerId = v.firstOrNull().orEmpty()) }, "managerId") },
-            label = "Manager", multi = false, error = err["managerId"],
+            label = tr("Manager"), multi = false, error = err["managerId"],
         )
         DateField(
-            f.dateOfBirth, { v -> actions.onForm({ it.copy(dateOfBirth = v) }, "dateOfBirth") }, label = "Date of birth", maxDate = today,
-            error = err["dateOfBirth"], hint = "Optional. Colleagues only see the day and month.",
+            f.dateOfBirth, { v -> actions.onForm({ it.copy(dateOfBirth = v) }, "dateOfBirth") }, label = tr("Date of birth"), maxDate = today,
+            error = err["dateOfBirth"], hint = tr("Optional. Colleagues only see the day and month."),
         )
         DateField(
-            f.joinedOn, { v -> actions.onForm({ it.copy(joinedOn = v) }, "joinedOn") }, label = "Date of joining", maxDate = today,
-            error = err["joinedOn"], hint = "Used for work anniversaries.",
+            f.joinedOn, { v -> actions.onForm({ it.copy(joinedOn = v) }, "joinedOn") }, label = tr("Date of joining"), maxDate = today,
+            error = err["joinedOn"], hint = tr("Used for work anniversaries."),
         )
     }
 }

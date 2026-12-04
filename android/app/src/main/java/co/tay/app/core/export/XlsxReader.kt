@@ -7,6 +7,7 @@ import java.math.MathContext
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.util.zip.ZipInputStream
+import co.tay.app.core.i18n.tr
 
 class XlsxFormatException(message: String) : IllegalArgumentException(message)
 
@@ -38,7 +39,7 @@ object XlsxReader {
                 }
                 entry = zip.nextEntry
             }
-            throw XlsxFormatException("The workbook has no worksheet data")
+            throw XlsxFormatException(tr("The workbook has no worksheet data"))
         }
     }
 
@@ -87,7 +88,7 @@ object XlsxReader {
                 entry = zip.nextEntry
             }
         }
-        if (!sawZipEntry) throw XlsxFormatException("This is not a valid .xlsx file")
+        if (!sawZipEntry) throw XlsxFormatException(tr("This is not a valid .xlsx file"))
         val sheets = workbookSheets.mapNotNull { (n, rid) ->
             val target = rels[rid] ?: return@mapNotNull null
             val path = if (target.startsWith("/")) normalize(target) else normalize("xl/$target")
@@ -100,7 +101,7 @@ object XlsxReader {
         if (book.sheets.isNotEmpty()) {
             return book.sheets.firstOrNull { preferred != null && it.name.equals(preferred, ignoreCase = true) } ?: book.sheets.first()
         }
-        val path = book.fallbackSheetPath ?: throw XlsxFormatException("The workbook has no worksheets")
+        val path = book.fallbackSheetPath ?: throw XlsxFormatException(tr("The workbook has no worksheets"))
         return SheetRef("Sheet1", path)
     }
 
@@ -342,12 +343,12 @@ object XlsxReader {
         private var count = 0L
         override fun read(): Int {
             val b = super.read()
-            if (b >= 0 && ++count > limit) throw XlsxFormatException("This spreadsheet is too large to import")
+            if (b >= 0 && ++count > limit) throw XlsxFormatException(tr("This spreadsheet is too large to import"))
             return b
         }
         override fun read(b: ByteArray, off: Int, len: Int): Int {
             val n = super.read(b, off, len)
-            if (n > 0) { count += n; if (count > limit) throw XlsxFormatException("This spreadsheet is too large to import") }
+            if (n > 0) { count += n; if (count > limit) throw XlsxFormatException(tr("This spreadsheet is too large to import")) }
             return n
         }
         override fun close() { /* keep the underlying zip stream open */ }

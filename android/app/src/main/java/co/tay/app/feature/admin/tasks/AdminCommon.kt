@@ -51,17 +51,21 @@ import co.tay.app.domain.model.SystemRole
 import co.tay.app.domain.model.Team
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.UsersRound
+import co.tay.app.core.i18n.tr
 
 // Pieces shared by the admin screens (dashboard, task manager, assign, reports).
 
 /** `onTimeRate`, `completionRate` etc. arrive as whole percentages from the server (web `pct`). */
 fun pct(n: Double): String = "${Math.round(n)}%"
 
+/** A rate that only means something when there is something to measure it on (e.g. on-time % needs completed tasks): "—" otherwise. */
+fun pctOrDash(n: Double, basis: Int): String = if (basis <= 0) "—" else pct(n)
+
 /** Web `fmtHours`: "—" for zero, days beyond 48 h, one decimal under 10 h. */
 fun fmtHours(h: Double): String = when {
     h == 0.0 || h.isNaN() -> "—"
-    h > 48 -> String.format(java.util.Locale.US, "%.1f days", h / 24)
-    else -> String.format(java.util.Locale.US, "%.${if (h < 10) 1 else 0}f h", h)
+    h > 48 -> tr("{value} days", "value" to String.format(java.util.Locale.US, "%.1f", h / 24))
+    else -> tr("{value} h", "value" to String.format(java.util.Locale.US, if (h < 10) "%.1f" else "%.0f", h))
 }
 
 /** Pure selection logic for assignee pickers (web `PeoplePicker`). */
@@ -109,8 +113,6 @@ suspend fun <T> runBulk(items: List<T>, op: suspend (T) -> AppResult<Boolean>): 
     return BulkOutcome(ok, failed, first, queued)
 }
 
-fun plural(n: Int, singular: String, plural: String = singular + "s") = "$n ${if (n == 1) singular else plural}"
-
 /** Rows of [columns] equally wide cells (an adaptive card grid inside a scrolling column / LazyColumn item). */
 @Composable
 fun <T> GridRows(items: List<T>, columns: Int, modifier: Modifier = Modifier, spacing: Dp = 12.dp, itemContent: @Composable (T) -> Unit) {
@@ -137,7 +139,7 @@ fun SectionCard(title: String, modifier: Modifier = Modifier, subtitle: String? 
 }
 
 private fun roleLabel(r: SystemRole) = when (r) {
-    SystemRole.Admin -> "Admin"; SystemRole.Manager -> "Manager"; SystemRole.Employee -> "Employee"; SystemRole.Individual -> "Individual"
+    SystemRole.Admin -> tr("Admin"); SystemRole.Manager -> tr("Manager"); SystemRole.Employee -> tr("Employee"); SystemRole.Individual -> tr("Individual")
 }
 
 /**
@@ -157,9 +159,9 @@ fun PeoplePickerSheet(
     workload: Map<String, Int> = emptyMap(),
     single: Boolean = false,
     filter: ((DirectoryEntry) -> Boolean)? = null,
-    confirmLabel: String = "Done",
+    confirmLabel: String = tr("Done"),
     destructiveConfirm: Boolean = false,
-    emptySelectionError: String = "Pick at least one person",
+    emptySelectionError: String = tr("Pick at least one person"),
     noteLabel: String? = null,
     notePlaceholder: String? = null,
     initialTeamId: String? = null,
@@ -175,10 +177,10 @@ fun PeoplePickerSheet(
 
     TayBottomSheet(onDismiss = onDismiss, title = title) {
         subtitle?.let { Text(it, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = c.muted) }
-        SearchField(query, { query = it }, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), placeholder = "Search by name or email")
+        SearchField(query, { query = it }, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), placeholder = tr("Search by name or email"))
         if (teams.isNotEmpty() && !single) {
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Add team", style = MaterialTheme.typography.labelSmall, color = c.subtle)
+                Text(tr("Add team"), style = MaterialTheme.typography.labelSmall, color = c.subtle)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     teams.forEach { t ->
                         androidx.compose.material3.AssistChip(
@@ -191,11 +193,11 @@ fun PeoplePickerSheet(
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("${draft.size} selected", style = MaterialTheme.typography.bodySmall, color = c.subtle)
-            if (!single && draft.isNotEmpty()) TayButton("Clear", { draft = emptySet(); teamId = null }, variant = ButtonVariant.Ghost, size = co.tay.app.core.designsystem.components.ButtonSize.Sm)
+            Text(tr("{count} selected", "count" to draft.size), style = MaterialTheme.typography.bodySmall, color = c.subtle)
+            if (!single && draft.isNotEmpty()) TayButton(tr("Clear"), { draft = emptySet(); teamId = null }, variant = ButtonVariant.Ghost, size = co.tay.app.core.designsystem.components.ButtonSize.Sm)
         }
         LazyColumn(Modifier.weight(1f, fill = false)) {
-            if (shown.isEmpty()) item { Text("No people match.", Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium, color = c.muted) }
+            if (shown.isEmpty()) item { Text(tr("No people match."), Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium, color = c.muted) }
             items(shown, key = { it.id }) { p ->
                 val checked = p.id in draft
                 val open = workload[p.id]
@@ -214,7 +216,7 @@ fun PeoplePickerSheet(
                         if (p.email.isNotBlank()) Text(p.email, style = MaterialTheme.typography.bodySmall, color = c.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             TayBadge(roleLabel(p.role), tone = when (p.role) { SystemRole.Admin -> Tone.Brand; SystemRole.Manager -> Tone.Info; else -> Tone.Neutral })
-                            if (open != null) Text("$open open", style = MaterialTheme.typography.bodySmall, color = if (open >= 8) c.danger else if (open >= 5) c.warning else c.muted)
+                            if (open != null) Text(tr("{count} open", "count" to open), style = MaterialTheme.typography.bodySmall, color = if (open >= 8) c.danger else if (open >= 5) c.warning else c.muted)
                         }
                     }
                 }
@@ -224,7 +226,7 @@ fun PeoplePickerSheet(
             if (noteLabel != null) TayTextField(note, { note = it }, label = noteLabel, placeholder = notePlaceholder, singleLine = false, minLines = 2, maxLines = 4)
             error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.danger) }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TayButton("Cancel", onDismiss, Modifier.weight(1f), variant = ButtonVariant.Outline, enabled = !busy)
+                TayButton(tr("Cancel"), onDismiss, Modifier.weight(1f), variant = ButtonVariant.Outline, enabled = !busy)
                 TayButton(
                     confirmLabel,
                     { if (draft.isEmpty() && noteLabel != null) error = emptySelectionError else onConfirm(draft, AssigneeSelection.effectiveTeamId(teamId, teams, draft), note.trim()) },
@@ -251,18 +253,18 @@ fun AssignActionSheet(
     val escalate = action.escalate
     val plural = action.taskIds.size > 1
     PeoplePickerSheet(
-        title = (if (escalate) "Escalate task" else "Reassign task") + if (plural) "s" else "",
-        subtitle = (action.subject ?: "${action.taskIds.size} task${if (plural) "s" else ""} selected") +
-            if (escalate) "\nEscalated tasks are flagged and handed to a manager or admin, who is notified immediately." else "",
+        title = if (escalate) (if (plural) tr("Escalate tasks") else tr("Escalate task")) else (if (plural) tr("Reassign tasks") else tr("Reassign task")),
+        subtitle = (action.subject ?: tr("{count, plural, one {# task selected} other {# tasks selected}}", "count" to action.taskIds.size)) +
+            if (escalate) tr("\nEscalated tasks are flagged and handed to a manager or admin, who is notified immediately.") else "",
         people = people,
         selected = emptySet(),
         teams = if (escalate) emptyList() else teams,
         filter = if (escalate) { p -> p.role == SystemRole.Admin || p.role == SystemRole.Manager } else null,
-        confirmLabel = if (escalate) "Escalate" else "Reassign",
+        confirmLabel = if (escalate) tr("Escalate") else tr("Reassign"),
         destructiveConfirm = escalate,
-        emptySelectionError = if (escalate) "Pick a manager or admin" else "Pick at least one person",
-        noteLabel = "Note (optional)",
-        notePlaceholder = if (escalate) "Why is this being escalated?" else "Context for the new assignee",
+        emptySelectionError = if (escalate) tr("Pick a manager or admin") else tr("Pick at least one person"),
+        noteLabel = tr("Note (optional)"),
+        notePlaceholder = if (escalate) tr("Why is this being escalated?") else tr("Context for the new assignee"),
         busy = busy,
         onDismiss = onDismiss,
         onConfirm = { ids, _, note -> onSubmit(ids.toList(), note.ifBlank { null }) },

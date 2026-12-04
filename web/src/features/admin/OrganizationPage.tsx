@@ -11,9 +11,11 @@ import { CURRENCIES, currencyLabel } from '@/lib/money'
 import { useAuthStore, usePermission } from '@/store/authStore'
 import { toast } from '@/store/uiStore'
 import { errorFields, errorMessage } from './shared'
+import { tx, useT } from '@/i18n'
 
 type Tab = 'profile' | 'branding' | 'whitelist' | 'carry'
-const INDUSTRIES = ['Manufacturing', 'Information Technology', 'Financial Services', 'Healthcare', 'Retail', 'Education', 'Logistics', 'Professional Services', 'Government', 'Other']
+// The English name is the stored value (sent to the API); only the label shown is translated.
+const INDUSTRIES = [tx('Manufacturing'), tx('Information Technology'), tx('Financial Services'), tx('Healthcare'), tx('Retail'), tx('Education'), tx('Logistics'), tx('Professional Services'), tx('Government'), tx('Other')]
 const SWATCHES = ['#4f46e5', '#2563eb', '#0891b2', '#0d9488', '#059669', '#65a30d', '#d97706', '#ea580c', '#dc2626', '#db2777', '#7c3aed', '#111827']
 const MAX_LOGO = 200 * 1024
 const HEX = /^#[0-9a-f]{6}$/i
@@ -29,18 +31,19 @@ function luminance(hex: string) {
 const textOn = (hex: string) => (luminance(hex) > 0.4 ? '#111827' : '#ffffff')
 
 export default function OrganizationPage() {
+  const { t } = useT()
   const canOrg = usePermission('org.manage')
   const canBrand = usePermission('branding.manage')
   const { data, error, reload, setData } = useAsync(() => orgApi.get(), [])
   const tabs = useMemo(
     () =>
       [
-        canOrg && { value: 'profile' as Tab, label: 'Profile' },
-        canBrand && { value: 'branding' as Tab, label: 'Branding' },
-        canBrand && { value: 'whitelist' as Tab, label: 'Application whitelist' },
-        canOrg && { value: 'carry' as Tab, label: 'Carry-forward & aging' },
-      ].filter((t): t is { value: Tab; label: string } => !!t),
-    [canOrg, canBrand],
+        canOrg && { value: 'profile' as Tab, label: t('Profile') },
+        canBrand && { value: 'branding' as Tab, label: t('Branding') },
+        canBrand && { value: 'whitelist' as Tab, label: t('Application whitelist') },
+        canOrg && { value: 'carry' as Tab, label: t('Carry-forward & aging') },
+      ].filter((x): x is { value: Tab; label: string } => !!x),
+    [canOrg, canBrand, t],
   )
   const [tab, setTab] = useState<Tab>(tabs[0]?.value ?? 'profile')
 
@@ -52,7 +55,7 @@ export default function OrganizationPage() {
 
   return (
     <div>
-      <PageHeader title="Organisation & branding" subtitle="Profile, white-label branding, integrations and carry-forward rules" />
+      <PageHeader title={t('Organisation & branding')} subtitle={t('Profile, white-label branding, integrations and carry-forward rules')} />
       {error && !data ? (
         <ErrorState error={error} onRetry={reload} />
       ) : !data ? (
@@ -61,10 +64,10 @@ export default function OrganizationPage() {
         <>
           <Tabs value={tab} onChange={setTab} tabs={tabs} />
           <div className="mt-6">
-            {tab === 'profile' && canOrg && <ProfileTab org={data} onSaved={(o) => applied(o, 'Organisation profile saved')} />}
-            {tab === 'branding' && canBrand && <BrandingTab org={data} onSaved={(o) => applied(o, 'Branding updated')} />}
-            {tab === 'whitelist' && canBrand && <WhitelistTab org={data} onSaved={(o) => applied(o, 'Application whitelist saved')} />}
-            {tab === 'carry' && canOrg && <CarryTab org={data} onSaved={(o) => applied(o, 'Carry-forward settings saved')} />}
+            {tab === 'profile' && canOrg && <ProfileTab org={data} onSaved={(o) => applied(o, t('Organisation profile saved'))} />}
+            {tab === 'branding' && canBrand && <BrandingTab org={data} onSaved={(o) => applied(o, t('Branding updated'))} />}
+            {tab === 'whitelist' && canBrand && <WhitelistTab org={data} onSaved={(o) => applied(o, t('Application whitelist saved'))} />}
+            {tab === 'carry' && canOrg && <CarryTab org={data} onSaved={(o) => applied(o, t('Carry-forward settings saved'))} />}
           </div>
         </>
       )}
@@ -73,15 +76,14 @@ export default function OrganizationPage() {
 }
 
 function SaveBar({ dirty, busy, onSave, onReset }: { dirty: boolean; busy: boolean; onSave: () => void; onReset: () => void }) {
+  const { t } = useT()
   return (
     <div className="flex items-center justify-end gap-2 border-t border-border px-5 py-3">
-      {dirty && <Badge tone="warning" className="mr-auto">Unsaved changes</Badge>}
+      {dirty && <Badge tone="warning" className="mr-auto">{t('Unsaved changes')}</Badge>}
       <Button variant="ghost" disabled={!dirty || busy} onClick={onReset}>
-        Reset
-      </Button>
+        {t('Reset')}</Button>
       <Button disabled={!dirty} loading={busy} onClick={onSave}>
-        Save changes
-      </Button>
+        {t('Save changes')}</Button>
     </div>
   )
 }
@@ -89,6 +91,7 @@ function SaveBar({ dirty, busy, onSave, onReset }: { dirty: boolean; busy: boole
 // ---------- Profile ----------
 
 function ProfileTab({ org, onSaved }: { org: Organization; onSaved: (o: Organization) => void }) {
+  const { t } = useT()
   const [name, setName] = useState(org.name)
   const [industry, setIndustry] = useState(org.industry ?? '')
   const [timezone, setTimezone] = useState(org.timezone)
@@ -114,13 +117,13 @@ function ProfileTab({ org, onSaved }: { org: Organization; onSaved: (o: Organiza
   }
 
   async function save() {
-    if (!name.trim()) return setErrors({ name: 'Name is required' })
+    if (!name.trim()) return setErrors({ name: t('Name is required') })
     setBusy(true)
     try {
       onSaved(await orgApi.update({ name: name.trim(), industry: industry || undefined, timezone, currency }))
     } catch (e) {
       setErrors(errorFields(e))
-      toast({ kind: 'error', title: 'Could not save profile', body: errorMessage(e) })
+      toast({ kind: 'error', title: t('Could not save profile'), body: errorMessage(e) })
     } finally {
       setBusy(false)
     }
@@ -129,18 +132,18 @@ function ProfileTab({ org, onSaved }: { org: Organization; onSaved: (o: Organiza
   const industries = industry && !INDUSTRIES.includes(industry) ? [industry, ...INDUSTRIES] : INDUSTRIES
   return (
     <Card className="max-w-2xl">
-      <CardHeader title="Organisation profile" />
+      <CardHeader title={t('Organisation profile')} />
       <div className="grid gap-4 p-5 sm:grid-cols-2">
-        <Input label="Organisation name" required value={name} onChange={(e) => { setName(e.target.value); setErrors({}) }} error={errors.name} wrapperClassName="sm:col-span-2" />
-        <Select label="Industry" value={industry} onChange={(e) => setIndustry(e.target.value)} placeholder="Not set" options={industries.map((i) => ({ value: i, label: i }))} error={errors.industry} />
-        <Select label="Timezone" value={timezone} onChange={(e) => setTimezone(e.target.value)} options={zones.map((z) => ({ value: z, label: z.replace(/_/g, ' ') }))} error={errors.timezone} hint="Used for deadlines, digests and carry-forward." />
+        <Input label={t('Organisation name')} required value={name} onChange={(e) => { setName(e.target.value); setErrors({}) }} error={errors.name} wrapperClassName="sm:col-span-2" />
+        <Select label={t('Industry')} value={industry} onChange={(e) => setIndustry(e.target.value)} placeholder={t('Not set')} options={industries.map((i) => ({ value: i, label: t(i) }))} error={errors.industry} />
+        <Select label={t('Timezone')} value={timezone} onChange={(e) => setTimezone(e.target.value)} options={zones.map((z) => ({ value: z, label: z.replace(/_/g, ' ') }))} error={errors.timezone} hint={t('Used for deadlines, digests and carry-forward.')} />
         <Select
-          label="Currency"
+          label={t('Currency')}
           value={currency}
           onChange={(e) => setCurrency(e.target.value)}
           options={CURRENCIES.map((c) => ({ value: c, label: currencyLabel(c) }))}
           error={errors.currency}
-          hint="Default currency for expense entries."
+          hint={t('Default currency for expense and income entries.')}
         />
       </div>
       <SaveBar dirty={dirty} busy={busy} onSave={save} onReset={reset} />
@@ -151,6 +154,7 @@ function ProfileTab({ org, onSaved }: { org: Organization; onSaved: (o: Organiza
 // ---------- Branding ----------
 
 function BrandingTab({ org, onSaved }: { org: Organization; onSaved: (o: Organization) => void }) {
+  const { t } = useT()
   const [appName, setAppName] = useState(org.branding.appName)
   const [color, setColor] = useState(org.branding.primaryColor)
   const [hexText, setHexText] = useState(org.branding.primaryColor)
@@ -179,22 +183,22 @@ function BrandingTab({ org, onSaved }: { org: Organization; onSaved: (o: Organiz
 
   function onFile(file?: File) {
     if (!file) return
-    if (!['image/png', 'image/svg+xml', 'image/jpeg'].includes(file.type)) return setErrors((e) => ({ ...e, logo: 'Use a PNG, SVG or JPG image' }))
-    if (file.size > MAX_LOGO) return setErrors((e) => ({ ...e, logo: `Logo is ${fmtBytes(file.size)}. The limit is 200 KB.` }))
+    if (!['image/png', 'image/svg+xml', 'image/jpeg'].includes(file.type)) return setErrors((e) => ({ ...e, logo: t('Use a PNG, SVG or JPG image') }))
+    if (file.size > MAX_LOGO) return setErrors((e) => ({ ...e, logo: t('Logo is {size}. The limit is 200 KB.', { size: fmtBytes(file.size) }) }))
     const reader = new FileReader()
     reader.onload = () => {
       setLogo(String(reader.result))
       setErrors((e) => ({ ...e, logo: '' }))
     }
-    reader.onerror = () => setErrors((e) => ({ ...e, logo: 'Could not read the file' }))
+    reader.onerror = () => setErrors((e) => ({ ...e, logo: t('Could not read the file') }))
     reader.readAsDataURL(file)
     if (fileRef.current) fileRef.current.value = ''
   }
 
   async function save() {
     const e: Record<string, string> = {}
-    if (!appName.trim()) e.appName = 'App name is required'
-    if (!valid) e.primaryColor = 'Use a hex colour like #4f46e5'
+    if (!appName.trim()) e.appName = t('App name is required')
+    if (!valid) e.primaryColor = t('Use a hex colour like #4f46e5')
     setErrors(e)
     if (Object.keys(e).filter((k) => e[k]).length) return
     setBusy(true)
@@ -204,7 +208,7 @@ function BrandingTab({ org, onSaved }: { org: Organization; onSaved: (o: Organiz
     } catch (err) {
       const f = errorFields(err)
       setErrors({ ...f, primaryColor: f['branding.primaryColor'] ?? f.primaryColor ?? '' })
-      toast({ kind: 'error', title: 'Could not save branding', body: errorMessage(err) })
+      toast({ kind: 'error', title: t('Could not save branding'), body: errorMessage(err) })
     } finally {
       setBusy(false)
     }
@@ -213,18 +217,18 @@ function BrandingTab({ org, onSaved }: { org: Organization; onSaved: (o: Organiz
   return (
     <div className="grid items-start gap-6 lg:grid-cols-5">
       <Card className="lg:col-span-3">
-        <CardHeader title="White-label branding" subtitle="Applied across the app for everyone in your organisation" />
+        <CardHeader title={t('White-label branding')} subtitle={t('Applied across the app for everyone in your organisation')} />
         <div className="flex flex-col gap-5 p-5">
-          <Input label="App name" required value={appName} maxLength={40} onChange={(e) => { setAppName(e.target.value); setErrors((x) => ({ ...x, appName: '' })) }} error={errors.appName} hint="Shown in the sidebar and browser tab." />
+          <Input label={t('App name')} required value={appName} maxLength={40} onChange={(e) => { setAppName(e.target.value); setErrors((x) => ({ ...x, appName: '' })) }} error={errors.appName} hint={t('Shown in the sidebar and browser tab.')} />
 
           <div className="flex flex-col gap-2">
-            <span className="text-sm font-medium text-fg">Primary colour</span>
+            <span className="text-sm font-medium text-fg">{t('Primary colour')}</span>
             <div className="flex flex-wrap items-center gap-2">
               {SWATCHES.map((s) => (
                 <button
                   key={s}
                   type="button"
-                  aria-label={`Use ${s}`}
+                  aria-label={t('Use {s}', { s: s })}
                   aria-pressed={color.toLowerCase() === s}
                   onClick={() => pick(s)}
                   className={cn('h-8 w-8 rounded-full ring-offset-2 ring-offset-surface transition', color.toLowerCase() === s ? 'ring-2 ring-fg' : 'hover:scale-110')}
@@ -233,16 +237,16 @@ function BrandingTab({ org, onSaved }: { org: Organization; onSaved: (o: Organiz
               ))}
             </div>
             <div className="flex flex-wrap items-start gap-3">
-              <input type="color" value={previewColor} onChange={(e) => pick(e.target.value)} aria-label="Pick a custom colour" className="h-10 w-14 cursor-pointer rounded-lg border border-border bg-surface" />
+              <input type="color" value={previewColor} onChange={(e) => pick(e.target.value)} aria-label={t('Pick a custom colour')} className="h-10 w-14 cursor-pointer rounded-lg border border-border bg-surface" />
               <Input
-                aria-label="Hex colour"
+                aria-label={t('Hex colour')}
                 value={hexText}
                 onChange={(e) => {
                   const v = e.target.value.trim()
                   setHexText(v)
                   const withHash = v.startsWith('#') ? v : `#${v}`
                   setColor(withHash)
-                  setErrors((x) => ({ ...x, primaryColor: HEX.test(withHash) ? '' : 'Use a hex colour like #4f46e5' }))
+                  setErrors((x) => ({ ...x, primaryColor: HEX.test(withHash) ? '' : t('Use a hex colour like #4f46e5') }))
                 }}
                 error={errors.primaryColor}
                 className="w-32 font-mono"
@@ -252,35 +256,34 @@ function BrandingTab({ org, onSaved }: { org: Organization; onSaved: (o: Organiz
             {valid && (lum > 0.6 || contrastWithWhite < 3) && (
               <p className="flex gap-2 rounded-lg bg-warning-soft p-2.5 text-xs text-warning" role="status">
                 <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden />
-                This colour is very light (contrast {contrastWithWhite.toFixed(1)}:1 against white). Links and highlights may be hard to read — pick a darker shade for accessibility.
+                {t('This colour is very light (contrast {ratio}:1 against white). Links and highlights may be hard to read — pick a darker shade for accessibility.', { ratio: contrastWithWhite.toFixed(1) })}
               </p>
             )}
           </div>
 
           <div className="flex flex-col gap-2">
-            <span className="text-sm font-medium text-fg">Logo</span>
+            <span className="text-sm font-medium text-fg">{t('Logo')}</span>
             <div className="flex flex-wrap items-center gap-3">
               <div className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-xl border border-border bg-surface-2">
-                {logo ? <img src={logo} alt="Logo preview" className="max-h-full max-w-full object-contain" /> : <ImagePlus className="h-6 w-6 text-subtle" aria-hidden />}
+                {logo ? <img src={logo} alt={t('Logo preview')} className="max-h-full max-w-full object-contain" /> : <ImagePlus className="h-6 w-6 text-subtle" aria-hidden />}
               </div>
               <Button variant="secondary" size="sm" onClick={() => fileRef.current?.click()}>
-                {logo ? 'Replace logo' : 'Upload logo'}
+                {logo ? t('Replace logo') : t('Upload logo')}
               </Button>
               {logo && (
                 <Button variant="ghost" size="sm" icon={<Trash2 className="h-4 w-4" />} onClick={() => setLogo(undefined)}>
-                  Remove
-                </Button>
+                  {t('Remove')}</Button>
               )}
-              <input ref={fileRef} type="file" accept="image/png,image/svg+xml,image/jpeg" className="sr-only" aria-label="Upload logo" onChange={(e) => onFile(e.target.files?.[0])} />
+              <input ref={fileRef} type="file" accept="image/png,image/svg+xml,image/jpeg" className="sr-only" aria-label={t('Upload logo')} onChange={(e) => onFile(e.target.files?.[0])} />
             </div>
-            {errors.logo ? <p className="text-xs text-danger" role="alert">{errors.logo}</p> : <p className="text-xs text-subtle">PNG, SVG or JPG up to 200 KB. A square image works best.</p>}
+            {errors.logo ? <p className="text-xs text-danger" role="alert">{errors.logo}</p> : <p className="text-xs text-subtle">{t('PNG, SVG or JPG up to 200 KB. A square image works best.')}</p>}
           </div>
         </div>
         <SaveBar dirty={dirty} busy={busy} onSave={save} onReset={reset} />
       </Card>
 
       <Card className="lg:col-span-2">
-        <CardHeader title="Live preview" subtitle="How the app will look after saving" />
+        <CardHeader title={t('Live preview')} subtitle={t('How the app will look after saving')} />
         <div className="p-5">
           <div className="overflow-hidden rounded-xl border border-border bg-bg">
             <div className="flex items-center gap-2.5 border-b border-border bg-surface px-4 py-3">
@@ -291,27 +294,24 @@ function BrandingTab({ org, onSaved }: { org: Organization; onSaved: (o: Organiz
                   {(appName.trim()[0] ?? 'A').toUpperCase()}
                 </span>
               )}
-              <span className="truncate text-sm font-semibold text-fg">{appName.trim() || 'App name'}</span>
+              <span className="truncate text-sm font-semibold text-fg">{appName.trim() || t('App name')}</span>
             </div>
             <div className="flex">
               <nav className="flex w-36 shrink-0 flex-col gap-1 border-r border-border bg-surface p-2 text-xs" aria-hidden>
                 <span className="flex items-center gap-2 rounded-md px-2 py-1.5 font-medium" style={{ background: `color-mix(in oklab, ${previewColor} 14%, transparent)`, color: previewColor }}>
-                  <CheckSquare className="h-3.5 w-3.5" /> Tasks
+                  <CheckSquare className="h-3.5 w-3.5" /> {t('Tasks')}
                 </span>
                 <span className="flex items-center gap-2 rounded-md px-2 py-1.5 text-muted">
-                  <Bell className="h-3.5 w-3.5" /> Notifications
+                  <Bell className="h-3.5 w-3.5" /> {t('Notifications')}
                 </span>
               </nav>
               <div className="flex flex-1 flex-col items-start gap-3 p-4">
                 <span className="inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium" style={{ background: `color-mix(in oklab, ${previewColor} 14%, transparent)`, color: previewColor }}>
-                  3 new
-                </span>
+                  {t('3 new')}</span>
                 <span className="inline-flex h-8 items-center rounded-lg px-3 text-xs font-medium shadow-sm" style={{ background: previewColor, color: textOn(previewColor) }}>
-                  Create task
-                </span>
+                  {t('Create task')}</span>
                 <span className="text-xs" style={{ color: previewColor }}>
-                  View all tasks →
-                </span>
+                  {t('View all tasks →')}</span>
               </div>
             </div>
           </div>
@@ -324,6 +324,7 @@ function BrandingTab({ org, onSaved }: { org: Organization; onSaved: (o: Organiz
 // ---------- Whitelist ----------
 
 function WhitelistTab({ org, onSaved }: { org: Organization; onSaved: (o: Organization) => void }) {
+  const { t } = useT()
   const [list, setList] = useState<WhitelistEntry[]>(org.whitelist)
   const [name, setName] = useState('')
   const [identifier, setIdentifier] = useState('')
@@ -337,9 +338,9 @@ function WhitelistTab({ org, onSaved }: { org: Organization; onSaved: (o: Organi
   function add() {
     const e: Record<string, string> = {}
     const id = identifier.trim()
-    if (!name.trim()) e.name = 'Name is required'
-    if (!/^[a-z0-9][a-z0-9.\-_]{1,99}$/i.test(id)) e.identifier = 'Use an app/package identifier like com.example.app'
-    else if (list.some((x) => x.identifier.toLowerCase() === id.toLowerCase())) e.identifier = 'Already on the list'
+    if (!name.trim()) e.name = t('Name is required')
+    if (!/^[a-z0-9][a-z0-9.\-_]{1,99}$/i.test(id)) e.identifier = t('Use an app/package identifier like com.example.app')
+    else if (list.some((x) => x.identifier.toLowerCase() === id.toLowerCase())) e.identifier = t('Already on the list')
     setErrors(e)
     if (Object.keys(e).length) return
     setList([...list, { id: uid('wl'), name: name.trim(), identifier: id, enabled: true }])
@@ -352,7 +353,7 @@ function WhitelistTab({ org, onSaved }: { org: Organization; onSaved: (o: Organi
     try {
       onSaved(await orgApi.update({ whitelist: list }))
     } catch (e) {
-      toast({ kind: 'error', title: 'Could not save whitelist', body: errorMessage(e) })
+      toast({ kind: 'error', title: t('Could not save whitelist'), body: errorMessage(e) })
     } finally {
       setBusy(false)
     }
@@ -360,21 +361,21 @@ function WhitelistTab({ org, onSaved }: { org: Organization; onSaved: (o: Organi
 
   return (
     <Card>
-      <CardHeader title="Application whitelist" subtitle="Source applications allowed to push tasks into your organisation" />
+      <CardHeader title={t('Application whitelist')} subtitle={t('Source applications allowed to push tasks into your organisation')} />
       <div className="flex flex-col gap-4 p-5">
         <p className="flex gap-2 rounded-lg bg-info-soft p-3 text-xs text-info">
           <Info className="h-4 w-4 shrink-0" aria-hidden />
-          Only enabled apps on this list can create tasks through integrations (e.g. from email or chat). The exact whitelist behaviour — such as whether it also limits voice capture sources — is pending stakeholder clarification (TM-063).
+          {t('Only enabled apps on this list can create tasks through integrations (e.g. from email or chat). The exact whitelist behaviour — such as whether it also limits voice capture sources — is pending stakeholder clarification (TM-063).')}
         </p>
         <div className="overflow-x-auto rounded-lg border border-border">
           <table className="w-full min-w-[520px] text-sm">
             <thead className="bg-surface-2 text-left text-xs text-subtle uppercase">
               <tr>
-                <th className="px-4 py-2 font-medium">Application</th>
-                <th className="px-3 py-2 font-medium">Identifier</th>
-                <th className="px-3 py-2 font-medium">Enabled</th>
+                <th className="px-4 py-2 font-medium">{t('Application')}</th>
+                <th className="px-3 py-2 font-medium">{t('Identifier')}</th>
+                <th className="px-3 py-2 font-medium">{t('Enabled')}</th>
                 <th className="px-4 py-2 text-right font-medium">
-                  <span className="sr-only">Actions</span>
+                  <span className="sr-only">{t('Actions')}</span>
                 </th>
               </tr>
             </thead>
@@ -382,8 +383,7 @@ function WhitelistTab({ org, onSaved }: { org: Organization; onSaved: (o: Organi
               {list.length === 0 && (
                 <tr>
                   <td colSpan={4} className="px-4 py-6 text-center text-muted">
-                    No applications whitelisted.
-                  </td>
+                    {t('No applications whitelisted.')}</td>
                 </tr>
               )}
               {list.map((w) => (
@@ -392,13 +392,12 @@ function WhitelistTab({ org, onSaved }: { org: Organization; onSaved: (o: Organi
                   <td className="px-3 py-2.5 font-mono text-xs text-muted">{w.identifier}</td>
                   <td className="px-3 py-2.5">
                     <div className="w-12">
-                      <Switch label={<span className="sr-only">Enable {w.name}</span>} checked={w.enabled} onChange={(v) => setList(list.map((x) => (x.id === w.id ? { ...x, enabled: v } : x)))} />
+                      <Switch label={<span className="sr-only">{t('Enable {name}', { name: w.name })}</span>} checked={w.enabled} onChange={(v) => setList(list.map((x) => (x.id === w.id ? { ...x, enabled: v } : x)))} />
                     </div>
                   </td>
                   <td className="px-4 py-2.5 text-right">
-                    <Button size="sm" variant="ghost" icon={<Trash2 className="h-4 w-4" />} className="hover:text-danger" onClick={() => setRemoving(w)} aria-label={`Remove ${w.name}`}>
-                      Remove
-                    </Button>
+                    <Button size="sm" variant="ghost" icon={<Trash2 className="h-4 w-4" />} className="hover:text-danger" onClick={() => setRemoving(w)} aria-label={t('Remove {name}', { name: w.name })}>
+                      {t('Remove')}</Button>
                   </td>
                 </tr>
               ))}
@@ -406,11 +405,10 @@ function WhitelistTab({ org, onSaved }: { org: Organization; onSaved: (o: Organi
           </table>
         </div>
         <div className="grid items-start gap-3 sm:grid-cols-[1fr_1fr_auto]">
-          <Input label="Application name" value={name} onChange={(e) => setName(e.target.value)} error={errors.name} placeholder="Microsoft Teams" />
-          <Input label="Identifier" value={identifier} onChange={(e) => setIdentifier(e.target.value)} error={errors.identifier} placeholder="com.microsoft.teams" className="font-mono" />
+          <Input label={t('Application name')} value={name} onChange={(e) => setName(e.target.value)} error={errors.name} placeholder={t('Microsoft Teams')} />
+          <Input label={t('Identifier')} value={identifier} onChange={(e) => setIdentifier(e.target.value)} error={errors.identifier} placeholder="com.microsoft.teams" className="font-mono" />
           <Button variant="secondary" icon={<Plus className="h-4 w-4" />} onClick={add} className="sm:mt-7">
-            Add
-          </Button>
+            {t('Add')}</Button>
         </div>
       </div>
       <SaveBar dirty={dirty} busy={busy} onSave={save} onReset={() => setList(org.whitelist)} />
@@ -422,9 +420,9 @@ function WhitelistTab({ org, onSaved }: { org: Organization; onSaved: (o: Organi
           setRemoving(undefined)
         }}
         danger
-        title={`Remove ${removing?.name}?`}
-        body="Tasks from this app will be rejected once you save. Tasks it already created are not affected."
-        confirmLabel="Remove"
+        title={t('Remove {name}?', { name: removing?.name })}
+        body={t('Tasks from this app will be rejected once you save. Tasks it already created are not affected.')}
+        confirmLabel={t('Remove')}
       />
     </Card>
   )
@@ -433,6 +431,7 @@ function WhitelistTab({ org, onSaved }: { org: Organization; onSaved: (o: Organi
 // ---------- Carry-forward ----------
 
 function CarryTab({ org, onSaved }: { org: Organization; onSaved: (o: Organization) => void }) {
+  const { t } = useT()
   const [cf, setCf] = useState(org.carryForward)
   const [threshold, setThreshold] = useState(String(org.carryForward.agingThreshold))
   const [error, setError] = useState<string>()
@@ -441,13 +440,13 @@ function CarryTab({ org, onSaved }: { org: Organization; onSaved: (o: Organizati
   const dirty = cf.enabled !== org.carryForward.enabled || cf.period !== org.carryForward.period || n !== org.carryForward.agingThreshold
 
   async function save() {
-    if (!Number.isInteger(n) || n < 1 || n > 10) return setError('Enter a whole number from 1 to 10')
+    if (!Number.isInteger(n) || n < 1 || n > 10) return setError(t('Enter a whole number from 1 to 10'))
     setBusy(true)
     try {
       onSaved(await orgApi.update({ carryForward: { ...cf, agingThreshold: n } }))
     } catch (e) {
       setError(errorFields(e)['carryForward.agingThreshold'] ?? undefined)
-      toast({ kind: 'error', title: 'Could not save settings', body: errorMessage(e) })
+      toast({ kind: 'error', title: t('Could not save settings'), body: errorMessage(e) })
     } finally {
       setBusy(false)
     }
@@ -455,24 +454,24 @@ function CarryTab({ org, onSaved }: { org: Organization; onSaved: (o: Organizati
 
   return (
     <Card className="max-w-2xl">
-      <CardHeader title="Carry-forward & aging" subtitle="What happens to unfinished tasks at the end of a period" />
+      <CardHeader title={t('Carry-forward & aging')} subtitle={t('What happens to unfinished tasks at the end of a period')} />
       <div className="flex flex-col gap-5 p-5">
-        <Switch label="Carry forward unfinished tasks" description="Open tasks roll over into the next period automatically and their carry-forward count increases." checked={cf.enabled} onChange={(v) => setCf({ ...cf, enabled: v })} />
+        <Switch label={t('Carry forward unfinished tasks')} description={t('Open tasks roll over into the next period automatically and their carry-forward count increases.')} checked={cf.enabled} onChange={(v) => setCf({ ...cf, enabled: v })} />
         <div className={cn('flex flex-col gap-5', !cf.enabled && 'pointer-events-none opacity-50')} aria-disabled={!cf.enabled}>
           <div className="flex flex-col gap-1.5">
-            <span className="text-sm font-medium text-fg">Period</span>
+            <span className="text-sm font-medium text-fg">{t('Period')}</span>
             <Segmented
-              label="Carry-forward period"
+              label={t('Carry-forward period')}
               value={cf.period}
               onChange={(v) => setCf({ ...cf, period: v })}
               options={[
-                { value: 'daily', label: 'Daily' },
-                { value: 'weekly', label: 'Weekly' },
+                { value: 'daily', label: t('Daily') },
+                { value: 'weekly', label: t('Weekly') },
               ]}
             />
           </div>
           <Input
-            label="Aging alert threshold"
+            label={t('Aging alert threshold')}
             type="number"
             min={1}
             max={10}
@@ -482,7 +481,7 @@ function CarryTab({ org, onSaved }: { org: Organization; onSaved: (o: Organizati
               setError(undefined)
             }}
             error={error}
-            hint={`Flag a task as aging on the admin dashboard after it has been carried forward ${Number.isFinite(n) && n > 0 ? n : 'N'} time${n === 1 ? '' : 's'}.`}
+            hint={Number.isFinite(n) && n > 0 ? t('Flag a task as aging on the admin dashboard after it has been carried forward {count, plural, one {# time} other {# times}}.', { count: n }) : t('Flag a task as aging on the admin dashboard after it has been carried forward N times.')}
             wrapperClassName="max-w-60"
           />
         </div>

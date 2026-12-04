@@ -11,10 +11,12 @@ import { cn, fmtDate, fmtRelative, PRIORITY_LABEL } from '@/lib/format'
 import { usePermission } from '@/store/authStore'
 import { useSyncStore } from '@/store/syncStore'
 import { useTaskStore } from '@/store/taskStore'
+import { useT } from '@/i18n'
 
 type Scope = 'mine' | 'org'
 
 export default function FollowUpsPage() {
+  const { t } = useT()
   const revision = useTaskStore((s) => s.revision)
   const online = useSyncStore((s) => s.online)
   const canViewAll = usePermission('task.view_all')
@@ -32,7 +34,7 @@ export default function FollowUpsPage() {
 
   let body: React.ReactNode
   if (!online && !data) {
-    body = <EmptyState icon={<CloudOff className="h-5 w-5" />} title="Follow-ups need a connection" body="Reconnect to see and update your follow-ups. Your tasks are still available offline." action={<Link to="/app/tasks" className="text-sm font-medium text-brand hover:underline">Go to tasks</Link>} />
+    body = <EmptyState icon={<CloudOff className="h-5 w-5" />} title={t('Follow-ups need a connection')} body={t('Reconnect to see and update your follow-ups. Your tasks are still available offline.')} action={<Link to="/app/tasks" className="text-sm font-medium text-brand hover:underline">{t('Go to tasks')}</Link>} />
   } else if (error && !data) {
     body = <ErrorState error={error} onRetry={reload} />
   } else if (loading && !data) {
@@ -44,16 +46,16 @@ export default function FollowUpsPage() {
       </div>
     )
   } else if (!list.length) {
-    body = <EmptyState icon={<AlarmClock className="h-5 w-5" />} title={status === 'done' ? 'No completed follow-ups yet' : `No ${status} follow-ups`} body="Follow-ups are created from tasks — the assistant suggests them when you say things like “check back with Priya on Monday”." />
+    body = <EmptyState icon={<AlarmClock className="h-5 w-5" />} title={status === 'done' ? t('No completed follow-ups yet') : status === 'pending' ? t('No pending follow-ups') : t('No rescheduled follow-ups')} body={t('Follow-ups are created from tasks — the assistant suggests them when you say things like “check back with Priya on Monday”.')} />
   } else if (status === 'done') {
     body = <FollowUpList items={list} onReschedule={setResched} online={online} />
   } else {
     const now = new Date()
     const todayEnd = endOfDay(now)
     const groups = [
-      { key: 'overdue', title: 'Overdue', items: list.filter((f) => new Date(f.dueAt) < now), tone: 'text-danger' },
-      { key: 'today', title: 'Today', items: list.filter((f) => new Date(f.dueAt) >= now && new Date(f.dueAt) <= todayEnd), tone: 'text-fg' },
-      { key: 'upcoming', title: 'Upcoming', items: list.filter((f) => new Date(f.dueAt) > todayEnd), tone: 'text-fg' },
+      { key: 'overdue', title: t('Overdue'), items: list.filter((f) => new Date(f.dueAt) < now), tone: 'text-danger' },
+      { key: 'today', title: t('Today'), items: list.filter((f) => new Date(f.dueAt) >= now && new Date(f.dueAt) <= todayEnd), tone: 'text-fg' },
+      { key: 'upcoming', title: t('Upcoming'), items: list.filter((f) => new Date(f.dueAt) > todayEnd), tone: 'text-fg' },
     ].filter((g) => g.items.length)
     body = (
       <div className="space-y-6">
@@ -72,17 +74,17 @@ export default function FollowUpsPage() {
   return (
     <div>
       <PageHeader
-        title="Follow-ups"
-        subtitle="Things you promised to check back on."
+        title={t('Follow-ups')}
+        subtitle={t('Things you promised to check back on.')}
         actions={
           canViewAll ? (
             <Segmented<Scope>
-              label="Follow-up scope"
+              label={t('Follow-up scope')}
               value={scope}
               onChange={setScope}
               options={[
-                { value: 'mine', label: 'Mine' },
-                { value: 'org', label: 'Organisation' },
+                { value: 'mine', label: t('Mine') },
+                { value: 'org', label: t('Organisation') },
               ]}
             />
           ) : undefined
@@ -93,9 +95,9 @@ export default function FollowUpsPage() {
           value={status}
           onChange={setStatus}
           tabs={[
-            { value: 'pending', label: 'Pending', count: data ? counts.pending : undefined },
-            { value: 'rescheduled', label: 'Rescheduled', count: data ? counts.rescheduled : undefined },
-            { value: 'done', label: 'Done', count: data ? counts.done : undefined },
+            { value: 'pending', label: t('Pending'), count: data ? counts.pending : undefined },
+            { value: 'rescheduled', label: t('Rescheduled'), count: data ? counts.rescheduled : undefined },
+            { value: 'done', label: t('Done'), count: data ? counts.done : undefined },
           ]}
         />
       </div>
@@ -106,12 +108,13 @@ export default function FollowUpsPage() {
 }
 
 function FollowUpList({ items, onReschedule, online, overdue }: { items: FollowUpWithTask[]; onReschedule: (f: FollowUpWithTask) => void; online: boolean; overdue?: boolean }) {
+  const { t } = useT()
   const [busy, setBusy] = useState<string>()
   return (
     <Card>
       <ul className="divide-y divide-border">
         {items.map((f) => (
-          <li key={f.id} className={cn('flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center', overdue && 'border-l-4 border-l-danger')}>
+          <li key={f.id} className={cn('flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center', overdue && 'border-s-4 border-s-danger')}>
             <div className="min-w-0 flex-1">
               <p className={cn('text-sm font-medium text-fg', f.status === 'done' && 'text-muted line-through')}>{f.note}</p>
               <p className="mt-0.5 truncate text-xs text-muted">
@@ -129,7 +132,7 @@ function FollowUpList({ items, onReschedule, online, overdue }: { items: FollowU
                 <Badge tone={f.urgency === 'high' ? 'danger' : f.urgency === 'medium' ? 'warning' : 'neutral'}>{PRIORITY_LABEL[f.urgency]}</Badge>
                 {f.aiGenerated && (
                   <Badge tone="brand">
-                    <Sparkles className="h-3 w-3" aria-hidden /> AI suggested
+                    <Sparkles className="h-3 w-3" aria-hidden /> {t('AI suggested')}
                   </Badge>
                 )}
               </div>
@@ -149,15 +152,13 @@ function FollowUpList({ items, onReschedule, online, overdue }: { items: FollowU
                       setBusy(undefined)
                     }}
                   >
-                    Done
-                  </Button>
+                    {t('Done')}</Button>
                   <Button size="sm" variant="secondary" disabled={!online} onClick={() => onReschedule(f)}>
-                    Reschedule
-                  </Button>
+                    {t('Reschedule')}</Button>
                 </>
               )}
-              <Link to={`/app/tasks/${f.taskId}`} className="inline-flex h-8 items-center gap-1 rounded-lg px-3 text-sm font-medium text-muted hover:bg-surface-2 hover:text-fg" aria-label={`Open task ${f.taskTitle}`}>
-                Open <ArrowUpRight className="h-4 w-4" aria-hidden />
+              <Link to={`/app/tasks/${f.taskId}`} className="inline-flex h-8 items-center gap-1 rounded-lg px-3 text-sm font-medium text-muted hover:bg-surface-2 hover:text-fg" aria-label={t('Open task {taskTitle}', { taskTitle: f.taskTitle })}>
+                {t('Open')} <ArrowUpRight className="h-4 w-4" aria-hidden />
               </Link>
             </div>
           </li>

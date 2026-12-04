@@ -13,6 +13,11 @@ import * as chrono from 'chrono-node';
 import {
   fromWall, isValidTimezone, toWall, tzOffsetMinutes, wallAddDays, wallAt, wallDateString, wallEndOfMonth, wallNextWeekday, wallOf, wallYmd,
 } from '../lib/timezone.js';
+import {
+  INDIC_CATEGORY_KEYWORDS, INDIC_EXPENSE_NOISE, INDIC_FILLER, INDIC_PAYMENT_METHODS, INDIC_SMALL_TALK, INDIC_SPLIT,
+  digitsToAscii, hasIndic, indicExpenseCategory, indicExpenseCue, indicPriority, indicSpentOn, isFutureObligation,
+  parseIndicAmount, removePhrases, resolveIndicDeadline,
+} from './indic.js';
 
 export const HEURISTIC_MODEL_VERSION = 'heuristic-2026.10';
 export const HEURISTIC_PROMPT_VERSION = 'extract-v3';
@@ -21,10 +26,11 @@ const FILLERS = [
   /^(um+|uh+|so|okay|ok|well|hey|hi|right|alright|and|also|then|next)[,\s]+/i,
   /^(i think |i guess |basically |actually )/i,
   /^(can you |could you |please |pls |kindly )/i,
+  INDIC_FILLER, // Hindi / Marathi fillers ("अरे", "तर", "कृपया" ...)
   /^(remind me to |remember to |don't forget to |dont forget to |i need to |i have to |i must |i should |we need to |we have to |need to |have to |make sure to |make sure i |add a task to |create a task to |task to |todo:? )/i,
 ];
 
-const SPLITTERS = /(?:\.\s+|;\s+|\n+|\s+(?:and then|also|after that|next task is|another thing is|one more thing)\s+)/i;
+const SPLITTERS = new RegExp(`(?:\\.\\s+|;\\s+|\\n+|\\s+(?:and then|also|after that|next task is|another thing is|one more thing)\\s+|${INDIC_SPLIT})`, 'i');
 
 const FOLLOW_UP_CUES = [
   { re: /waiting (?:on|for) ([\w\s]+?)(?:'s)? approval/i, note: (m) => `Follow up on approval from ${m}`, urgency: 'high', days: 2 },
@@ -50,9 +56,12 @@ const CATEGORY_KEYWORDS = {
   PERS: ['groceries', 'doctor', 'gym', 'birthday', 'bill', 'rent', 'family', 'mom', 'dad', 'car service'],
 };
 
+for (const [key, words] of Object.entries(INDIC_CATEGORY_KEYWORDS)) CATEGORY_KEYWORDS[key].push(...words);
+
 const TAG_KEYWORDS = ['report', 'meeting', 'call', 'email', 'review', 'presentation', 'invoice', 'approval', 'client', 'deadline', 'design', 'budget', 'hiring', 'proposal', 'follow-up'];
 
 const SMALL_TALK = /^(thanks|thank you|that's it|that is all|ok(ay)?|bye|hello|hi there)\b/i;
+const isSmallTalk = (part) => SMALL_TALK.test(part) || INDIC_SMALL_TALK.test(part);
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const uid = (prefix) => `${prefix}_${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`;
@@ -74,6 +83,21 @@ function parserFor(language) {
  * Returns the contract deadline object plus a non-contract `strip` (the exact matched text, removed from the title).
  */
 export function resolveDeadline(text, ref, tz, language) {
+  const english = (t) => resolveEnglishDeadline(t, ref, tz, language);
+  if (hasIndic(text)) {
+    // Hindi / Marathi / mixed text: Indic words are resolved here, leftover English words by the English path.
+    const indic = resolveIndicDeadline(text, ref, tz, english);
+    if (indic) return indic;
+    // Nothing Indic to resolve: the English path on a digit-normalised copy (same length, so `strip` maps back).
+    const dn = digitsToAscii(text);
+    const r = english(dn);
+    if (r.strip) r.strip = text.slice(dn.indexOf(r.strip), dn.indexOf(r.strip) + r.strip.length);
+    return r;
+  }
+  return english(text);
+}
+
+function resolveEnglishDeadline(text, ref, tz, language) {
   const wallRef = toWall(ref, tz);
   const iso = (wall) => fromWall(wall, tz).toISOString();
 
@@ -133,6 +157,8 @@ export function resolveDeadline(text, ref, tz, language) {
 }
 
 function detectPriority(text, deadline, ref) {
+  const indic = indicPriority(text);
+  if (indic) return { value: indic.value, confidence: indic.confidence };
   for (const c of PRIORITY_CUES) if (c.re.test(text)) return { value: c.value, confidence: c.confidence };
   if (deadline && ref) {
     const hours = (new Date(deadline).getTime() - ref.getTime()) / 36e5;
@@ -188,9 +214,11 @@ function actionFromWaiting(t) {
     .replace(/^(?:it(?:'s| is)\s+)?pending\s+(?:from|with)\s+/i, 'Chase ');
 }
 
-function extractAction(sentence, deadlineText, followCue) {
+function extractAction(sentence, deadlineText, followCue, extraStrips = []) {
   let t = clean(sentence);
-  if (deadlineText) t = t.replace(new RegExp(`\\s*(?:by|on|before|until|due)?\\s*${escapeRe(deadlineText)}`, 'i'), '');
+  // Hindi / Marathi: `deadlineText` is a list of phrases (original script), urgency cues are removed too.
+  if (Array.isArray(deadlineText) || extraStrips.length) t = removePhrases(t, [...(Array.isArray(deadlineText) ? deadlineText : []), ...extraStrips]);
+  if (deadlineText && !Array.isArray(deadlineText)) t = t.replace(new RegExp(`\\s*(?:by|on|before|until|due)?\\s*${escapeRe(deadlineText)}`, 'i'), '');
   if (followCue) {
     const withoutCue = t.replace(followCue, '').trim();
     // Removing the cue must not leave a fragment like "For the vendor contract".
@@ -200,7 +228,7 @@ function extractAction(sentence, deadlineText, followCue) {
     .replace(/\b(it'?s |it is )?(urgent|asap|very important|high priority|low priority|no rush)\b/gi, '')
     .replace(/[\s,]+$/, '')
     .replace(/[\s,]+(?:by|on|before|because|since|as|we are|we're|i'm|it's|it is)\s*$/i, '')
-    .replace(/[\s,.;-]+$/, '')
+    .replace(/[\s,.;।-]+$/, '')
     .replace(/\s{2,}/g, ' ')
     .trim();
   const words = t.split(' ').length;
@@ -234,12 +262,14 @@ export class HeuristicAiProvider {
     const discarded = [];
     for (const part of parts) {
       // Pure chit-chat ("thanks", "that's it") is discarded instead of becoming a task.
-      if (SMALL_TALK.test(part)) {
+      if (isSmallTalk(part)) {
         discarded.push(part);
         continue;
       }
       // "Spent 450 on a taxi" is an expense, not a task.
-      if (EXPENSE_CUE.test(part)) {
+      // (Hindi / Marathi: "... द्यायचे आहेत" is something still to do, so it stays a task even with ₹ or an amount.)
+      const indic = hasIndic(part);
+      if ((EXPENSE_CUE.test(part) || (indic && indicExpenseCue(part))) && !(indic && isFutureObligation(part))) {
         const expense = expenseFrom(part, { ref, tz, language, currency });
         if (expense) {
           expenses.push(expense);
@@ -248,7 +278,7 @@ export class HeuristicAiProvider {
       }
       const { strip, ...deadline } = resolveDeadline(part, ref, tz, language);
       const followUp = detectFollowUp(part, ref, tz, deadline.value);
-      const action = extractAction(part, strip, followUp.required ? followUp.cue : undefined);
+      const action = extractAction(part, strip, followUp.required ? followUp.cue : undefined, indicPriority(part)?.strips ?? []);
       const priority = detectPriority(part, deadline.value, ref);
       const category = detectCategory(part, categories);
       const lower = part.toLowerCase();
@@ -301,7 +331,7 @@ export class HeuristicAiProvider {
     }
     const followUp = detectFollowUp(all, ref, tz, deadline.value);
     const cueInTitle = followUp.required && rawTitle.includes(followUp.cue) ? followUp.cue : undefined;
-    const action = extractAction(rawTitle, deadline.value ? strip : undefined, cueInTitle);
+    const action = extractAction(rawTitle, deadline.value ? strip : undefined, cueInTitle, indicPriority(rawTitle)?.strips ?? []);
     const priority = detectPriority(all, deadline.value, ref);
     const category = detectCategory(all, categories);
     const lower = all.toLowerCase();
@@ -334,7 +364,7 @@ export class HeuristicAiProvider {
     const ref = referenceTime && !Number.isNaN(Date.parse(referenceTime)) ? new Date(referenceTime) : new Date();
     const tz = isValidTimezone(timezone) ? timezone : 'UTC';
     const parts = String(text ?? '')
-      .split(/(?:\.\s+|;\s+|\n+|\s+(?:and then|also|after that|plus)\s+|,?\s+and\s+(?=(?:i\s+|we\s+)?(?:also\s+)?(?:spent|paid|bought|gave)\b))/i)
+      .split(new RegExp(`(?:\\.\\s+|;\\s+|\\n+|\\s+(?:and then|also|after that|plus)\\s+|,?\\s+and\\s+(?=(?:i\\s+|we\\s+)?(?:also\\s+)?(?:spent|paid|bought|gave)\\b)|${INDIC_SPLIT})`, 'i'))
       .map((p) => p?.trim())
       .filter(Boolean);
     const expenses = [];
@@ -365,7 +395,7 @@ const CUR = '₹|rs\\.?|inr|\\$|usd|€|eur|£|gbp|aed';
 const CUR_WORD = 'rupees?|rupaye|rupay|rs\\.?|inr|dollars?|bucks|usd|euros?|eur|pounds?|gbp|aed|dirhams?';
 const NUM = '(\\d{1,3}(?:,\\d{2,3})+(?:\\.\\d+)?|\\d+(?:\\.\\d+)?)';
 const MULT = '(k|thousand|lakhs?|lacs?)';
-const NOT_QTY = '(?!\\s?(?:am|pm|a\\.m|p\\.m|th|st|nd|rd|days?|weeks?|months?|years?|hours?|hrs?|mins?|minutes?|kms?|km|kg|people|persons|pcs|items|%|:|/|-\\d))';
+const NOT_QTY = '(?!\\s?(?:am|pm|a\\.m|p\\.m|th|st|nd|rd|days?|weeks?|months?|years?|hours?|hrs?|mins?|minutes?|kms?|km|kg|people|persons|pcs|items|%|:|/|-\\d|वाजता|वाजे|बजे|तारख|तारीख|दिवस|दिन|आठवडा|आठवडे|हफ्ते|हफ्ता|महिन|महीन|वर्ष|साल|किलो|लोक))';
 const AMOUNT_PATTERNS = [
   // ₹1,200 · Rs. 450 · INR 450 · $20 · USD 1.5k
   { re: new RegExp(`(?:^|[^a-z])(${CUR})\\s?${NUM}\\s?${MULT}?(?![\\d])`, 'i'), cur: 1, num: 2, mult: 3, confidence: 0.95 },
@@ -383,7 +413,16 @@ const MULTIPLIERS = { k: 1000, thousand: 1000, lakh: 100000, lakhs: 100000, lac:
 
 /** Finds the amount and currency in free text → { amount, currency?, confidence, match } or null. */
 export function parseAmount(text) {
-  const s = String(text ?? '');
+  const original = String(text ?? '');
+  const s = digitsToAscii(original); // Devanagari digits → ASCII (same length, so `match` maps back)
+  const indic = hasIndic(original) ? parseIndicAmount(original) : null;
+  const english = parseEnglishAmount(s);
+  if (english) english.match = original.slice(s.indexOf(english.match), s.indexOf(english.match) + english.match.length);
+  // "prefer the more specific": the higher-confidence reading wins, Indic on a tie.
+  return indic && (!english || indic.confidence >= english.confidence) ? { amount: indic.amount, currency: indic.currency, confidence: indic.confidence, match: indic.match } : english;
+}
+
+function parseEnglishAmount(s) {
   for (const p of AMOUNT_PATTERNS) {
     const m = s.match(p.re);
     if (!m) continue;
@@ -425,7 +464,7 @@ export function expenseCategory(text) {
     const hits = words.filter((w) => new RegExp(`\\b${escapeRe(w)}(?:e?s)?\\b`).test(lower)).length;
     if (hits) return { value: category, confidence: Math.min(0.7 + hits * 0.1, 0.9) };
   }
-  return { value: 'other', confidence: 0.4 };
+  return (hasIndic(lower) && indicExpenseCategory(text)) || { value: 'other', confidence: 0.4 };
 }
 
 const PAYMENT_METHODS = [
@@ -444,6 +483,10 @@ const pad2 = (n) => String(n).padStart(2, '0');
 function spentOnFrom(text, ref, tz, language) {
   const wall = toWall(ref, tz);
   const today = wallYmd(wall);
+  if (hasIndic(text)) {
+    const indic = indicSpentOn(text, ref, tz);
+    if (indic) return indic;
+  }
   if (/\bday before yesterday\b/i.test(text)) return { value: wallYmd(wallAddDays(wall, -2)), confidence: 0.9, strip: /\b(?:on\s+)?(?:the\s+)?day before yesterday\b/i };
   if (/\byesterday\b/i.test(text)) return { value: wallYmd(wallAddDays(wall, -1)), confidence: 0.92, strip: /\b(?:on\s+)?yesterday(?:\s+(?:morning|afternoon|evening|night))?\b/i };
   const todayRe = /\b(?:today|this morning|this afternoon|this evening|tonight|just now)\b/i;
@@ -476,8 +519,16 @@ function describeExpense(text, amountMatch, dateStrip) {
     .replace(new RegExp(`(?:^|\\s)(?:${CUR_WORD})(?![a-z])`, 'gi'), ' ')
     .replace(/[₹$€£]/g, ' ')
     .replace(PAYMENT_PHRASE, ' ')
+    .replace(INDIC_EXPENSE_NOISE, ' ')
     .replace(/\s{2,}/g, ' ')
     .trim();
+  if (hasIndic(t)) {
+    for (const [re] of INDIC_PAYMENT_METHODS) t = t.replace(new RegExp(re.source, 'g'), ' ');
+    // Dangling postpositions ("चाय पर", "जेवणावर , ने") once the amount / payment words are gone.
+    t = t.replace(/\s+,/g, ',').replace(/[\s,]+$/, '').replace(/(?:^|\s)(?:ने|से|में|पर|वर|साठी|को|के\s+लिए)$/u, '').trim();
+    // A leading subject pronoun ("मैंने पेट्रोल …", "मी चहा …") is not part of what was bought.
+    t = t.replace(/^(?:मैंने|मैने|हमने|मी|आम्ही|मला)\s+/u, '').trim();
+  }
   for (let i = 0; i < 4; i++) for (const re of EXPENSE_LEADS) t = t.replace(re, '');
   for (let i = 0; i < 2; i++) {
     t = t
@@ -497,7 +548,7 @@ function expenseFrom(sourceText, { ref, tz, language, currency }) {
   const spentOn = spentOnFrom(sourceText, ref, tz, language);
   const category = expenseCategory(sourceText);
   const merchant = sourceText.match(/\b(?:at|from)\s+([A-Z][\w&'.-]*(?:\s+[A-Z][\w&'.-]*){0,3})/)?.[1];
-  const paymentMethod = PAYMENT_METHODS.find(([re]) => re.test(sourceText))?.[1];
+  const paymentMethod = (PAYMENT_METHODS.find(([re]) => re.test(sourceText)) ?? INDIC_PAYMENT_METHODS.find(([re]) => re.test(sourceText)))?.[1];
   let description = describeExpense(sourceText, amount.match, spentOn.strip);
   const descConfidence = description.split(' ').length >= 2 ? 0.75 : description ? 0.65 : 0.4;
   if (!description) description = category.value === 'other' ? 'Expense' : capitalise(category.value);

@@ -1,6 +1,10 @@
-// Expenses "rough book" (docs/04-API-SERVICE-CONTRACTS.md §10b). Anyone can log what they spent;
-// scope=team (business + expense.view_all) is a read-only view of every member's entries.
-// Entries can only be edited or deleted by their owner.
+// Accounts: the expenses "rough book" (docs/04-API-SERVICE-CONTRACTS.md §10b) plus income (§10c).
+// Anyone can log what they spent or received; scope=team (business + expense.view_all) is a read-only view of every
+// member's entries. Entries can only be edited or deleted by their owner.
+//
+// One table, two mirrored APIs: /expenses (entry_type 'expense', unchanged for existing clients) and /income
+// (entry_type 'income'). Income lives on its own URL prefix on purpose: an older server answers 404 instead of
+// silently saving an income entry as an expense.
 import { z } from 'zod';
 import { EXPENSE_CATEGORIES } from '../ai/heuristic.js';
 import { AiIntakeService } from '../ai/service.js';
@@ -11,27 +15,32 @@ import { addDaysYmd, isYmd, todayIn } from '../lib/dates.js';
 import { iso, isUuid, newId } from '../lib/ids.js';
 import { isValidTimezone } from '../lib/timezone.js';
 
+export const INCOME_CATEGORIES = ['salary', 'business', 'freelance', 'investment', 'refund', 'gift', 'other'];
 const SOURCES = ['text', 'voice', 'form'];
 const MAX_AMOUNT = 10_000_000;
 const AMOUNT_MSG = 'Enter an amount greater than 0';
 
-const EXPENSE_COLUMNS = `BIN_TO_UUID(e.id) id, BIN_TO_UUID(e.organization_id) org_id, BIN_TO_UUID(e.user_id) user_id, u.display_name user_name,
+/** `entryType` is the real column once migration 007 is applied, otherwise every row is an expense. */
+const expenseColumns = (hasType) => `BIN_TO_UUID(e.id) id, BIN_TO_UUID(e.organization_id) org_id, BIN_TO_UUID(e.user_id) user_id, u.display_name user_name,
   e.amount, e.currency, e.category, e.description, DATE_FORMAT(e.spent_on, '%Y-%m-%d') spent_on, e.payment_method, e.merchant, e.source,
-  BIN_TO_UUID(e.task_id) task_id, e.created_at, e.updated_at, o.account_type`;
+  BIN_TO_UUID(e.task_id) task_id, e.created_at, e.updated_at, o.account_type, ${hasType ? 'e.entry_type' : "'expense'"} entry_type`;
 const EXPENSE_FROM = 'expenses e JOIN users u ON u.id = e.user_id JOIN organizations o ON o.id = e.organization_id';
 
 const cents = (v) => Math.round(Number(v) * 100);
 const money = (c) => Math.round(c) / 100;
 
 export function mapExpense(row) {
+  const type = row.entry_type === 'income' ? 'income' : 'expense';
+  const categories = type === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
   return {
     id: row.id,
+    type,
     orgId: row.account_type === 'BUSINESS' ? row.org_id : undefined,
     userId: row.user_id,
     userName: row.user_name ?? undefined,
     amount: Number(row.amount),
     currency: row.currency,
-    category: EXPENSE_CATEGORIES.includes(row.category) ? row.category : 'other',
+    category: categories.includes(row.category) ? row.category : 'other',
     description: row.description,
     spentOn: row.spent_on,
     paymentMethod: row.payment_method ?? undefined,
@@ -53,45 +62,77 @@ const currencySchema = z.preprocess(
   (v) => (typeof v === 'string' ? v.trim().toUpperCase() : v),
   z.string({ invalid_type_error: 'Use a 3-letter currency code like INR' }).regex(/^[A-Z]{3}$/, 'Use a 3-letter currency code like INR'),
 );
-const categorySchema = z.enum(EXPENSE_CATEGORIES, { errorMap: () => ({ message: 'Pick a category' }) });
-const descriptionSchema = z
-  .string({ required_error: 'Describe the expense', invalid_type_error: 'Describe the expense' })
-  .trim()
-  .min(1, 'Describe the expense')
-  .max(500, 'Use at most 500 characters');
+const WORD = { expense: 'expense', income: 'income' };
+const descriptionSchema = (type) =>
+  z
+    .string({ required_error: `Describe the ${WORD[type]}`, invalid_type_error: `Describe the ${WORD[type]}` })
+    .trim()
+    .min(1, `Describe the ${WORD[type]}`)
+    .max(500, 'Use at most 500 characters');
 const spentOnSchema = z.string({ required_error: 'Pick the date', invalid_type_error: 'Pick the date' }).trim().refine(isYmd, 'Use a valid date (YYYY-MM-DD)');
 const optText = (max) => z.string().trim().max(max, `Use at most ${max} characters`).nullish().transform((v) => v || null);
 
-const createSchema = z.object({
-  clientId: z.string({ required_error: 'clientId is required', invalid_type_error: 'clientId is required' }).trim().min(1, 'clientId is required').max(80, 'Use at most 80 characters'),
-  amount: amountSchema,
-  currency: currencySchema.optional(),
-  category: categorySchema,
-  description: descriptionSchema,
-  spentOn: spentOnSchema,
-  paymentMethod: optText(40),
-  merchant: optText(120),
-  source: z.enum(SOURCES, { errorMap: () => ({ message: 'Source must be text, voice or form' }) }).default('form'),
-  taskId: z.string().trim().nullish().transform((v) => v || null),
-  extraction: z
-    .object({ extractionId: z.string(), candidateId: z.string().max(64), corrections: z.array(z.string().max(40)).max(20).default([]) })
-    .nullish(),
-});
+export function schemasFor(type) {
+  const categorySchema = z.enum(type === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES, { errorMap: () => ({ message: 'Pick a category' }) });
+  const base = {
+    amount: amountSchema,
+    currency: currencySchema.optional(),
+    category: categorySchema,
+    description: descriptionSchema(type),
+    spentOn: spentOnSchema,
+    paymentMethod: optText(40),
+    merchant: optText(120),
+  };
+  const create = z.object({
+    clientId: z.string({ required_error: 'clientId is required', invalid_type_error: 'clientId is required' }).trim().min(1, 'clientId is required').max(80, 'Use at most 80 characters'),
+    ...base,
+    source: z.enum(SOURCES, { errorMap: () => ({ message: 'Source must be text, voice or form' }) }).default('form'),
+    taskId: z.string().trim().nullish().transform((v) => v || null),
+    extraction: z
+      .object({ extractionId: z.string(), candidateId: z.string().max(64), corrections: z.array(z.string().max(40)).max(20).default([]) })
+      .nullish(),
+  });
+  const update = z.object({
+    amount: base.amount.optional(),
+    currency: base.currency,
+    category: categorySchema.optional(),
+    description: base.description.optional(),
+    spentOn: base.spentOn.optional(),
+    paymentMethod: base.paymentMethod.optional(),
+    merchant: base.merchant.optional(),
+    taskId: z.string().trim().nullish(),
+  });
+  return { create, update };
+}
 
-const updateSchema = z.object({
-  amount: amountSchema.optional(),
-  currency: currencySchema.optional(),
-  category: categorySchema.optional(),
-  description: descriptionSchema.optional(),
-  spentOn: spentOnSchema.optional(),
-  paymentMethod: optText(40).optional(),
-  merchant: optText(120).optional(),
-  taskId: z.string().trim().nullish(),
-});
+/** Does the expenses table have the entry_type column (migration 007)? Without it income is switched off, expenses keep working. */
+async function hasEntryType(db) {
+  try {
+    const [rows] = await db.query("SELECT 1 FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'expenses' AND column_name = 'entry_type'");
+    return rows.length > 0;
+  } catch {
+    return false;
+  }
+}
 
 export default async function expenseRoutes(app, deps) {
+  const hasType = await hasEntryType(deps.db);
+  if (!hasType) app.log.warn('expenses.entry_type is missing: income is disabled until migration 007_accounts_income.sql is applied');
+  registerLedger(app, deps, { type: 'expense', prefix: '/expenses', hasType });
+  registerLedger(app, deps, { type: 'income', prefix: '/income', hasType });
+}
+
+function registerLedger(app, deps, { type, prefix, hasType }) {
   const { db } = deps;
-  const auth = { preHandler: app.authenticate };
+  const categories = type === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
+  const { create: createSchema, update: updateSchema } = schemasFor(type);
+  const COLUMNS = expenseColumns(hasType);
+  /** Income needs the migration; refuse cleanly (never save an income entry as an expense). */
+  const ready = async () => {
+    if (type === 'income' && !hasType) fail(503, 'FEATURE_UNAVAILABLE', 'Income tracking is not available on this server yet');
+  };
+  const typeWhere = () => (hasType ? { sql: 'e.entry_type = ?', params: [type] } : { sql: '1=1', params: [] });
+  const auth = { preHandler: [app.authenticate, ready] };
   const ai = new AiIntakeService({ ...deps, provider: deps.aiProvider, log: app.log });
 
   const tzOf = (a) => [a.user?.timezone, a.orgRow?.timezone].find((tz) => tz && isValidTimezone(tz)) ?? 'UTC';
@@ -117,7 +158,8 @@ export default async function expenseRoutes(app, deps) {
 
   async function loadExpense(orgId, id) {
     if (!isUuid(id)) return undefined;
-    const [rows] = await db.query(`SELECT ${EXPENSE_COLUMNS} FROM ${EXPENSE_FROM} WHERE e.organization_id = UUID_TO_BIN(?) AND e.id = UUID_TO_BIN(?)`, [orgId, id]);
+    const t = typeWhere();
+    const [rows] = await db.query(`SELECT ${COLUMNS} FROM ${EXPENSE_FROM} WHERE e.organization_id = UUID_TO_BIN(?) AND e.id = UUID_TO_BIN(?) AND ${t.sql}`, [orgId, id, ...t.params]);
     return rows[0];
   }
 
@@ -141,8 +183,9 @@ export default async function expenseRoutes(app, deps) {
     const q = req.query ?? {};
     const scope = q.scope === 'team' ? 'team' : 'mine';
     if (q.scope && !['mine', 'team'].includes(q.scope)) fail(422, 'VALIDATION_FAILED', 'Please fix the highlighted fields', { fields: { scope: 'Scope must be mine or team' } });
-    const where = ['e.organization_id = UUID_TO_BIN(?)'];
-    const params = [orgId];
+    const t = typeWhere();
+    const where = ['e.organization_id = UUID_TO_BIN(?)', t.sql];
+    const params = [orgId, ...t.params];
     if (scope === 'team') {
       if (a.accountType !== 'business') forbidden('Business account required');
       if (!a.can('expense.view_all')) forbidden('Missing permission: expense.view_all');
@@ -171,7 +214,7 @@ export default async function expenseRoutes(app, deps) {
     if (Object.keys(fieldErrors).length) fail(422, 'VALIDATION_FAILED', 'Please fix the highlighted fields', { fields: fieldErrors });
     const cats = asArray(q.category);
     if (cats) {
-      const valid = cats.filter((c) => EXPENSE_CATEGORIES.includes(c));
+      const valid = cats.filter((c) => categories.includes(c));
       if (!valid.length) where.push('1=0');
       else where.push(`e.category IN (${valid.map(() => '?').join(',')})`) && params.push(...valid);
     }
@@ -185,17 +228,17 @@ export default async function expenseRoutes(app, deps) {
   }
 
   // ---------------------------------------------------------------- list
-  app.get('/expenses', auth, async (req) => {
+  app.get(prefix, auth, async (req) => {
     const f = filters(req);
     const [rows] = await db.query(
-      `SELECT ${EXPENSE_COLUMNS} FROM ${EXPENSE_FROM} WHERE ${f.where} ORDER BY e.spent_on DESC, e.created_at DESC, e.id LIMIT 1000`,
+      `SELECT ${COLUMNS} FROM ${EXPENSE_FROM} WHERE ${f.where} ORDER BY e.spent_on DESC, e.created_at DESC, e.id LIMIT 1000`,
       f.params,
     );
     return rows.map(mapExpense);
   });
 
   // ---------------------------------------------------------------- summary
-  app.get('/expenses/summary', auth, async (req) => {
+  app.get(`${prefix}/summary`, auth, async (req) => {
     const f = filters(req);
     const currency = currencyOf(req.auth);
     const [rows] = await db.query(
@@ -221,7 +264,7 @@ export default async function expenseRoutes(app, deps) {
       }
       total += c;
       count++;
-      const cat = EXPENSE_CATEGORIES.includes(r.category) ? r.category : 'other';
+      const cat = categories.includes(r.category) ? r.category : 'other';
       const bc = byCategory.get(cat) ?? { category: cat, total: 0, count: 0 };
       bc.total += c;
       bc.count++;
@@ -245,14 +288,15 @@ export default async function expenseRoutes(app, deps) {
   });
 
   // ---------------------------------------------------------------- create (idempotent on clientId)
-  app.post('/expenses', auth, async (req, reply) => {
+  app.post(prefix, auth, async (req, reply) => {
     const a = req.auth;
     const orgId = a.requireOrg();
     const b = parse(createSchema, req.body);
     const replay = async () => {
+      const t = typeWhere();
       const [rows] = await db.query(
-        `SELECT ${EXPENSE_COLUMNS} FROM ${EXPENSE_FROM} WHERE e.organization_id = UUID_TO_BIN(?) AND e.user_id = UUID_TO_BIN(?) AND e.client_id = ?`,
-        [orgId, a.userId, b.clientId],
+        `SELECT ${COLUMNS} FROM ${EXPENSE_FROM} WHERE e.organization_id = UUID_TO_BIN(?) AND e.user_id = UUID_TO_BIN(?) AND e.client_id = ? AND ${t.sql}`,
+        [orgId, a.userId, b.clientId, ...t.params],
       );
       return rows[0];
     };
@@ -269,9 +313,9 @@ export default async function expenseRoutes(app, deps) {
     const id = newId();
     try {
       await db.query(
-        `INSERT INTO expenses (id, organization_id, user_id, amount, currency, category, description, spent_on, payment_method, merchant, source, task_id, client_id, ai_intake_run_id)
-         VALUES (UUID_TO_BIN(?), UUID_TO_BIN(?), UUID_TO_BIN(?), ?, ?, ?, ?, ?, ?, ?, ?, UUID_TO_BIN(?), ?, UUID_TO_BIN(?))`,
-        [id, orgId, a.userId, b.amount.toFixed(2), b.currency ?? currencyOf(a), b.category, b.description, b.spentOn, b.paymentMethod, b.merchant, b.source, b.taskId, b.clientId, runId],
+        `INSERT INTO expenses (id, organization_id, user_id, ${hasType ? 'entry_type, ' : ''}amount, currency, category, description, spent_on, payment_method, merchant, source, task_id, client_id, ai_intake_run_id)
+         VALUES (UUID_TO_BIN(?), UUID_TO_BIN(?), UUID_TO_BIN(?), ${hasType ? '?, ' : ''}?, ?, ?, ?, ?, ?, ?, ?, UUID_TO_BIN(?), ?, UUID_TO_BIN(?))`,
+        [id, orgId, a.userId, ...(hasType ? [type] : []), b.amount.toFixed(2), b.currency ?? currencyOf(a), b.category, b.description, b.spentOn, b.paymentMethod, b.merchant, b.source, b.taskId, b.clientId, runId],
       );
     } catch (error) {
       if (error?.code === 'ER_DUP_ENTRY') {
@@ -290,7 +334,7 @@ export default async function expenseRoutes(app, deps) {
   });
 
   // ---------------------------------------------------------------- update / delete (owner only)
-  app.patch('/expenses/:id', auth, async (req) => {
+  app.patch(`${prefix}/:id`, auth, async (req) => {
     const { orgId, row } = await ownExpense(req);
     const b = parse(updateSchema, req.body);
     assertSpentOn(req.auth, b.spentOn);
@@ -313,7 +357,7 @@ export default async function expenseRoutes(app, deps) {
     return mapExpense(await loadExpense(orgId, row.id));
   });
 
-  app.delete('/expenses/:id', auth, async (req) => {
+  app.delete(`${prefix}/:id`, auth, async (req) => {
     const { orgId, row } = await ownExpense(req);
     await db.query('DELETE FROM expenses WHERE id = UUID_TO_BIN(?) AND organization_id = UUID_TO_BIN(?) AND user_id = UUID_TO_BIN(?)', [row.id, orgId, req.auth.userId]);
     return { ok: true };

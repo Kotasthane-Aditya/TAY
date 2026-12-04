@@ -9,52 +9,56 @@ import { cn } from '@/lib/format'
 import { useAuthStore } from '@/store/authStore'
 import { toast } from '@/store/uiStore'
 import { errorFields, errorMessage } from './shared'
+import { useT, tx } from '@/i18n'
+
+// The built-in roles come from the server in English: listed here so they are extracted and translated (`t(description)` is a no-op for custom text).
+export const SYSTEM_ROLE_DESCRIPTIONS = [tx('Full organisation access'), tx('Assigns work and approves extensions'), tx('Works on assigned tasks')]
 
 const GROUPS: { title: string; perms: { key: Permission; label: string; description: string }[] }[] = [
   {
-    title: 'Tasks',
+    title: tx('Tasks'),
     perms: [
-      { key: 'task.create', label: 'Create tasks', description: 'Create tasks for themselves by form or voice.' },
-      { key: 'task.assign', label: 'Assign tasks', description: 'Assign, reassign and escalate tasks to other people; set manual task numbers.' },
-      { key: 'task.bulk', label: 'Bulk upload', description: 'Import many tasks at once from Excel or CSV.' },
-      { key: 'task.delete_any', label: 'Delete any task', description: 'Delete tasks created by anyone in the organisation.' },
-      { key: 'task.view_all', label: 'View all tasks', description: 'See every task in the organisation and the admin dashboard.' },
+      { key: 'task.create', label: tx('Create tasks'), description: tx('Create tasks for themselves by form or voice.') },
+      { key: 'task.assign', label: tx('Assign tasks'), description: tx('Assign, reassign and escalate tasks to other people; set manual task numbers.') },
+      { key: 'task.bulk', label: tx('Bulk upload'), description: tx('Import many tasks at once from Excel or CSV.') },
+      { key: 'task.delete_any', label: tx('Delete any task'), description: tx('Delete tasks created by anyone in the organisation.') },
+      { key: 'task.view_all', label: tx('View all tasks'), description: tx('See every task in the organisation and the admin dashboard.') },
     ],
   },
   {
-    title: 'Approvals',
-    perms: [{ key: 'extension.approve', label: 'Approve extensions', description: 'Approve or reject deadline extension requests.' }],
+    title: tx('Approvals'),
+    perms: [{ key: 'extension.approve', label: tx('Approve extensions'), description: tx('Approve or reject deadline extension requests.') }],
   },
   {
-    title: 'People & access',
+    title: tx('People & access'),
     perms: [
-      { key: 'employee.manage', label: 'Manage employees & teams', description: 'Invite, edit and deactivate employees; manage teams.' },
-      { key: 'role.manage', label: 'Manage roles', description: 'Create and edit roles and their permissions.' },
+      { key: 'employee.manage', label: tx('Manage employees & teams'), description: tx('Invite, edit and deactivate employees; manage teams.') },
+      { key: 'role.manage', label: tx('Manage roles'), description: tx('Create and edit roles and their permissions.') },
     ],
   },
   {
-    title: 'Setup',
+    title: tx('Setup'),
     perms: [
-      { key: 'category.manage', label: 'Manage categories', description: 'Create categories and control task numbering.' },
-      { key: 'org.manage', label: 'Organisation settings', description: 'Edit organisation profile and carry-forward rules.' },
-      { key: 'branding.manage', label: 'Branding & integrations', description: 'Change app name, colours, logo and the application whitelist.' },
-      { key: 'notification_rules.manage', label: 'Notification rules', description: 'Configure reminders, channels and escalation.' },
+      { key: 'category.manage', label: tx('Manage categories'), description: tx('Create categories and control task numbering.') },
+      { key: 'org.manage', label: tx('Organisation settings'), description: tx('Edit organisation profile and carry-forward rules.') },
+      { key: 'branding.manage', label: tx('Branding & integrations'), description: tx('Change app name, colours, logo and the application whitelist.') },
+      { key: 'notification_rules.manage', label: tx('Notification rules'), description: tx('Configure reminders, channels and escalation.') },
     ],
   },
   {
-    title: 'Reports',
+    title: tx('Reports'),
     perms: [
-      { key: 'report.view', label: 'View reports', description: 'Open reports and analytics.' },
-      { key: 'report.export', label: 'Export reports', description: 'Download reports as PDF or Excel and schedule them.' },
-      { key: 'expense.view_all', label: 'View team expenses', description: 'See every member’s expense entries and totals (read-only).' },
+      { key: 'report.view', label: tx('View reports'), description: tx('Open reports and analytics.') },
+      { key: 'report.export', label: tx('Export reports'), description: tx('Download reports as PDF or Excel and schedule them.') },
+      { key: 'expense.view_all', label: tx('View team accounts'), description: tx('See every member’s expenses and income, and their totals (read-only).') },
     ],
   },
 ]
 
 const BASE_ROLES = [
-  { value: 'admin', label: 'Admin' },
-  { value: 'manager', label: 'Manager' },
-  { value: 'employee', label: 'Employee' },
+  { value: 'admin', label: tx('Admin') },
+  { value: 'manager', label: tx('Manager') },
+  { value: 'employee', label: tx('Employee') },
 ]
 
 type Draft = { name: string; description: string; baseRole: RoleDef['baseRole']; permissions: Permission[] }
@@ -63,6 +67,7 @@ const toDraft = (r: RoleDef): Draft => ({ name: r.name, description: r.descripti
 const isLocked = (r?: RoleDef) => !!r && r.system && r.baseRole === 'admin'
 
 export default function RolesPage() {
+  const { t } = useT()
   const { data, error, loading, reload } = useAsync(async () => {
     const [roles, employees] = await Promise.all([orgApi.roles(), orgApi.employees().catch(() => undefined)])
     return { roles, employees }
@@ -102,8 +107,8 @@ export default function RolesPage() {
 
   async function save() {
     const e: Record<string, string> = {}
-    if (!draft.name.trim()) e.name = 'Name is required'
-    if (!draft.permissions.length) e.permissions = 'Grant at least one permission'
+    if (!draft.name.trim()) e.name = t('Name is required')
+    if (!draft.permissions.length) e.permissions = t('Grant at least one permission')
     setErrors(e)
     if (Object.keys(e).length) return
     setSaving(true)
@@ -112,14 +117,14 @@ export default function RolesPage() {
       let saved: RoleDef
       if (selected === 'new') saved = await orgApi.createRole(body)
       else saved = await orgApi.updateRole(role!.id, body)
-      toast({ kind: 'success', title: selected === 'new' ? 'Role created' : 'Role updated', body: selected === 'new' ? undefined : 'Changes apply immediately to everyone with this role.' })
+      toast({ kind: 'success', title: selected === 'new' ? t('Role created') : t('Role updated'), body: selected === 'new' ? undefined : t('Changes apply immediately to everyone with this role.') })
       await reload()
       setSelected(saved.id)
       // If the current user holds this role, refresh their permissions.
       if (useAuthStore.getState().user?.roleId === saved.id) void useAuthStore.getState().refresh()
     } catch (err) {
       setErrors(errorFields(err))
-      toast({ kind: 'error', title: 'Could not save role', body: errorMessage(err) })
+      toast({ kind: 'error', title: t('Could not save role'), body: errorMessage(err) })
     } finally {
       setSaving(false)
     }
@@ -130,13 +135,13 @@ export default function RolesPage() {
     setSaving(true)
     try {
       await orgApi.deleteRole(role.id)
-      toast({ kind: 'success', title: `Role "${role.name}" deleted` })
+      toast({ kind: 'success', title: t('Role "{name}" deleted', { name: role.name }) })
       setConfirmDelete(false)
       setSelected(undefined)
       await reload()
     } catch (err) {
       setConfirmDelete(false)
-      toast({ kind: 'error', title: 'Could not delete role', body: errorMessage(err) })
+      toast({ kind: 'error', title: t('Could not delete role'), body: errorMessage(err) })
     } finally {
       setSaving(false)
     }
@@ -145,12 +150,11 @@ export default function RolesPage() {
   return (
     <div>
       <PageHeader
-        title="Roles & permissions"
-        subtitle="Control what each role can see and do"
+        title={t('Roles & permissions')}
+        subtitle={t('Control what each role can see and do')}
         actions={
           <Button icon={<Plus className="h-4 w-4" />} onClick={() => setSelected('new')}>
-            New role
-          </Button>
+            {t('New role')}</Button>
         }
       />
       {error && !data ? (
@@ -163,8 +167,8 @@ export default function RolesPage() {
       ) : (
         <div className="grid items-start gap-4 lg:grid-cols-3">
           <Card>
-            <CardHeader title="Roles" subtitle={`${roles.length} roles`} />
-            <ul className="p-2" role="listbox" aria-label="Roles">
+            <CardHeader title={t('Roles')} subtitle={t('{count, plural, one {# role} other {# roles}}', { count: roles.length })} />
+            <ul className="p-2" role="listbox" aria-label={t('Roles')}>
               {roles.map((r) => {
                 const n = memberCount(r.id)
                 return (
@@ -178,14 +182,14 @@ export default function RolesPage() {
                       <ShieldCheck className={cn('h-4 w-4 shrink-0', selected === r.id ? 'text-brand-strong' : 'text-subtle')} aria-hidden />
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-2">
-                          <span className="truncate text-sm font-medium text-fg">{r.name}</span>
-                          {r.system && <Badge>System</Badge>}
+                          <span className="truncate text-sm font-medium text-fg">{r.system ? t(r.name) : r.name}</span>
+                          {r.system && <Badge>{t('System')}</Badge>}
                         </span>
-                        <span className="block truncate text-xs text-subtle">{r.description ?? `${r.permissions.length} permissions`}</span>
+                        <span className="block truncate text-xs text-subtle">{r.description ? t(r.description) : t('{count, plural, one {# permission} other {# permissions}}', { count: r.permissions.length })}</span>
                       </span>
                       {n !== undefined && (
-                        <span className="text-xs text-muted tabular-nums" title="Members">
-                          {n} {n === 1 ? 'member' : 'members'}
+                        <span className="text-xs text-muted tabular-nums" title={t('Members')}>
+                          {t('{count, plural, one {# member} other {# members}}', { count: n })}
                         </span>
                       )}
                     </button>
@@ -196,7 +200,7 @@ export default function RolesPage() {
                 <li>
                   <div className="flex items-center gap-3 rounded-lg bg-brand-soft px-3 py-2.5">
                     <Plus className="h-4 w-4 text-brand-strong" aria-hidden />
-                    <span className="text-sm font-medium text-fg">{draft.name || 'New role'}</span>
+                    <span className="text-sm font-medium text-fg">{draft.name || t('New role')}</span>
                   </div>
                 </li>
               )}
@@ -205,32 +209,32 @@ export default function RolesPage() {
 
           <Card className="lg:col-span-2">
             {!selected || (selected !== 'new' && !role) ? (
-              <EmptyState title="Select a role" />
+              <EmptyState title={t('Select a role')} />
             ) : (
               <>
                 <CardHeader
-                  title={selected === 'new' ? 'New custom role' : role!.name}
-                  subtitle={locked ? 'The System Administrator role always has every permission and cannot be changed.' : 'Changes apply immediately to everyone with this role.'}
-                  action={locked ? <Badge tone="neutral"><Lock className="h-3 w-3" /> Read-only</Badge> : undefined}
+                  title={selected === 'new' ? t('New custom role') : role!.system ? t(role!.name) : role!.name}
+                  subtitle={locked ? t('The System Administrator role always has every permission and cannot be changed.') : t('Changes apply immediately to everyone with this role.')}
+                  action={locked ? <Badge tone="neutral"><Lock className="h-3 w-3" /> {t('Read-only')}</Badge> : undefined}
                 />
                 <div className="flex flex-col gap-5 p-5">
                   <div className="grid gap-4 sm:grid-cols-2">
-                    <Input label="Role name" required value={draft.name} disabled={locked} onChange={(e) => setDraft({ ...draft, name: e.target.value })} error={errors.name} />
+                    <Input label={t('Role name')} required value={draft.name} disabled={locked} onChange={(e) => setDraft({ ...draft, name: e.target.value })} error={errors.name} />
                     <Select
-                      label="Base role"
+                      label={t('Base role')}
                       value={draft.baseRole}
                       disabled={locked}
                       onChange={(e) => setDraft({ ...draft, baseRole: e.target.value as Draft['baseRole'] })}
-                      options={BASE_ROLES}
-                      hint="Decides the default home screen and who can be picked as a manager."
+                      options={BASE_ROLES.map((b) => ({ ...b, label: t(b.label) }))}
+                      hint={t('Decides the default home screen and who can be picked as a manager.')}
                     />
-                    <Textarea label="Description" value={draft.description} disabled={locked} onChange={(e) => setDraft({ ...draft, description: e.target.value })} wrapperClassName="sm:col-span-2" className="min-h-16" />
+                    <Textarea label={t('Description')} value={role?.system && draft.description === (role.description ?? '') ? t(draft.description) : draft.description} disabled={locked} onChange={(e) => setDraft({ ...draft, description: e.target.value })} wrapperClassName="sm:col-span-2" className="min-h-16" />
                   </div>
 
                   <div className="flex flex-col gap-4">
                     <div className="flex items-center justify-between">
-                      <h3 className="text-sm font-semibold text-fg">Permissions</h3>
-                      <span className="text-xs text-subtle">{draft.permissions.length} granted</span>
+                      <h3 className="text-sm font-semibold text-fg">{t('Permissions')}</h3>
+                      <span className="text-xs text-subtle">{t('{count} granted', { count: draft.permissions.length })}</span>
                     </div>
                     {errors.permissions && (
                       <p className="text-xs text-danger" role="alert">
@@ -242,18 +246,18 @@ export default function RolesPage() {
                       const all = keys.every((k) => draft.permissions.includes(k))
                       return (
                         <fieldset key={g.title} className="rounded-lg border border-border">
-                          <legend className="sr-only">{g.title}</legend>
+                          <legend className="sr-only">{t(g.title)}</legend>
                           <div className="flex items-center justify-between border-b border-border bg-surface-2 px-4 py-2">
-                            <span className="text-xs font-semibold tracking-wide text-muted uppercase">{g.title}</span>
+                            <span className="text-xs font-semibold tracking-wide text-muted uppercase">{t(g.title)}</span>
                             {!locked && (
                               <button type="button" className="text-xs text-brand-strong hover:underline" onClick={() => toggleGroup(keys, !all)}>
-                                {all ? 'Clear all' : 'Select all'}
+                                {all ? t('Clear all') : t('Select all')}
                               </button>
                             )}
                           </div>
                           <div className="flex flex-col gap-3 p-4">
                             {g.perms.map((p) => (
-                              <Checkbox key={p.key} label={p.label} description={p.description} checked={draft.permissions.includes(p.key)} disabled={locked} onChange={() => toggle(p.key)} />
+                              <Checkbox key={p.key} label={t(p.label)} description={t(p.description)} checked={draft.permissions.includes(p.key)} disabled={locked} onChange={() => toggle(p.key)} />
                             ))}
                           </div>
                         </fieldset>
@@ -263,25 +267,22 @@ export default function RolesPage() {
 
                   {!locked && (
                     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
-                      <p className="text-xs text-subtle">Changes apply immediately to everyone with this role.</p>
+                      <p className="text-xs text-subtle">{t('Changes apply immediately to everyone with this role.')}</p>
                       <div className="flex gap-2">
                         {role && !role.system && (
                           <Button variant="ghost" icon={<Trash2 className="h-4 w-4" />} onClick={() => setConfirmDelete(true)} className="hover:text-danger">
-                            Delete
-                          </Button>
+                            {t('Delete')}</Button>
                         )}
                         {dirty && selected !== 'new' && (
                           <Button variant="secondary" onClick={() => role && setDraft(toDraft(role))}>
-                            Reset
-                          </Button>
+                            {t('Reset')}</Button>
                         )}
                         {selected === 'new' && (
                           <Button variant="secondary" onClick={() => setSelected(roles[0]?.id)}>
-                            Cancel
-                          </Button>
+                            {t('Cancel')}</Button>
                         )}
                         <Button loading={saving} disabled={!dirty} onClick={save}>
-                          {selected === 'new' ? 'Create role' : 'Save changes'}
+                          {selected === 'new' ? t('Create role') : t('Save changes')}
                         </Button>
                       </div>
                     </div>
@@ -298,17 +299,15 @@ export default function RolesPage() {
         onConfirm={remove}
         loading={saving}
         danger
-        title={`Delete role "${role?.name}"?`}
+        title={t('Delete role "{name}"?', { name: role?.name })}
         body={
           role && memberCount(role.id) ? (
-            <>
-              {memberCount(role.id)} people still have this role. Move them to another role on the Employees page first — the deletion will be refused otherwise.
-            </>
+            t('{count, plural, one {# person still has this role. Move them to another role on the Employees page first — the deletion will be refused otherwise.} other {# people still have this role. Move them to another role on the Employees page first — the deletion will be refused otherwise.}}', { count: memberCount(role.id) })
           ) : (
-            'This custom role will be removed permanently.'
+            t('This custom role will be removed permanently.')
           )
         }
-        confirmLabel="Delete role"
+        confirmLabel={t('Delete role')}
       />
     </div>
   )

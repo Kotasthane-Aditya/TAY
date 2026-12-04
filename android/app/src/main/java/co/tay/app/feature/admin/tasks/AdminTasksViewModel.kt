@@ -39,6 +39,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import javax.inject.Inject
 import javax.inject.Singleton
+import co.tay.app.core.i18n.tr
 
 /** Filters of the organisation task manager (web `AdminTasksPage` state). */
 data class AdminTaskFilters(
@@ -222,22 +223,22 @@ class AdminTasksViewModel @Inject constructor(
     fun assign(assigneeIds: List<String>, note: String?) {
         val d = _state.value.dialog as? AdminTasksDialog.Assign ?: return
         val mode = if (d.action.escalate) "escalate" else "reassign"
-        runBulkJob(if (d.action.escalate) "Escalated" else "Reassigned", d.action.taskIds) { id ->
+        runBulkJob({ n -> if (d.action.escalate) tr("{count, plural, one {Escalated # task} other {Escalated # tasks}}", "count" to n) else tr("{count, plural, one {Reassigned # task} other {Reassigned # tasks}}", "count" to n) }, d.action.taskIds) { id ->
             tasks.assign(id, AssignTaskRequest(assigneeIds = assigneeIds, mode = mode, note = note)).map { false }
         }
     }
 
     fun completeSelected() {
-        runBulkJob("Completed", _state.value.selectedTasks) { t ->
+        runBulkJob({ n -> tr("{count, plural, one {Completed # task} other {Completed # tasks}}", "count" to n) }, _state.value.selectedTasks) { t ->
             if (t.status == TaskStatus.Completed) AppResult.Success(false) else tasks.complete(t, "Marked complete by admin", null).map { it.queued }
         }
     }
 
     fun deleteSelected() {
-        runBulkJob("Deleted", _state.value.selectedTasks) { t -> tasks.remove(t).map { it.queued } }
+        runBulkJob({ n -> tr("{count, plural, one {Deleted # task} other {Deleted # tasks}}", "count" to n) }, _state.value.selectedTasks) { t -> tasks.remove(t).map { it.queued } }
     }
 
-    private fun <T> runBulkJob(label: String, items: List<T>, op: suspend (T) -> AppResult<Boolean>) {
+    private fun <T> runBulkJob(label: (Int) -> String, items: List<T>, op: suspend (T) -> AppResult<Boolean>) {
         if (_state.value.busy || items.isEmpty()) return
         viewModelScope.launch {
             _state.update { it.copy(busy = true) }
@@ -248,9 +249,9 @@ class AdminTasksViewModel @Inject constructor(
         }
     }
 
-    private fun reportOutcome(label: String, o: BulkOutcome) {
-        if (o.ok > 0) messenger.success("$label ${plural(o.ok, "task")}", if (o.queued > 0) "${o.queued} will sync when you're back online" else null)
-        if (o.failed > 0) messenger.error("${o.failed} task(s) failed", o.firstError)
+    private fun reportOutcome(label: (Int) -> String, o: BulkOutcome) {
+        if (o.ok > 0) messenger.success(label(o.ok), if (o.queued > 0) tr("{queued} will sync when you're back online", "queued" to o.queued) else null)
+        if (o.failed > 0) messenger.error(tr("{failed} task(s) failed", "failed" to o.failed), o.firstError)
     }
 
     // ---------- export ----------
@@ -263,13 +264,13 @@ class AdminTasksViewModel @Inject constructor(
             when (val r = tasks.listAll(s.filters.toQuery())) {
                 is AppResult.Failure -> messenger.error(r.error)
                 is AppResult.Success -> {
-                    if (r.value.items.isEmpty()) messenger.info("No tasks to export")
+                    if (r.value.items.isEmpty()) messenger.info(tr("No tasks to export"))
                     else runCatching {
                         val rows = taskCsvRows(r.value.items, { id -> lookup.category(id)?.name.orEmpty() }, { id -> lookup.person(id)?.name ?: id }, ZoneId.systemDefault())
                         val name = "tasks-${java.time.LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE)}.csv"
                         val file = files.saveToCache(name) { out -> CsvWriter.write(out, rows, bom = true, neutralizeFormulas = true) }
                         _effects.send(AdminTasksEffect.Exported(ExportedFile(file, name, ExportedFile.MIME_CSV)))
-                    }.onFailure { messenger.error("Export failed", it.message) }
+                    }.onFailure { messenger.error(tr("Export failed"), it.message) }
                 }
             }
             _state.update { it.copy(exporting = false) }
@@ -282,7 +283,7 @@ class AdminTasksViewModel @Inject constructor(
     fun saveTo(f: ExportedFile, uri: android.net.Uri) {
         viewModelScope.launch {
             when (val r = files.copyTo(f.file, uri)) {
-                is AppResult.Success -> messenger.success("Saved to your device")
+                is AppResult.Success -> messenger.success(tr("Saved to your device"))
                 is AppResult.Failure -> messenger.error(r.error)
             }
         }
@@ -300,13 +301,13 @@ private val CSV_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-d
 
 /** The CSV the web "Export CSV" button writes (header names included). */
 fun taskCsvRows(tasks: List<Task>, categoryName: (String?) -> String, personName: (String) -> String, zone: ZoneId): List<List<Any?>> {
-    val header = listOf("Number", "Title", "Category", "Assignees", "Priority", "Status", "Due date", "Tags", "Escalated", "Carried forward")
+    val header = listOf(tr("Number"), tr("Title"), tr("Category"), tr("Assignees"), tr("Priority"), tr("Status"), tr("Due date"), tr("Tags"), tr("Escalated"), tr("Carried forward"))
     val body = tasks.map { t ->
         listOf(
             t.number.orEmpty(), t.title, categoryName(t.categoryId), t.assigneeIds.joinToString("; ") { personName(it) },
             t.priority.label, t.status.label,
             co.tay.app.core.utilities.Format.parse(t.dueAt)?.withZoneSameInstant(zone)?.format(CSV_DATE).orEmpty(),
-            t.tags.joinToString("; "), if (t.escalated == true) "Yes" else "", t.carryForwardCount,
+            t.tags.joinToString("; "), if (t.escalated == true) tr("Yes") else "", t.carryForwardCount,
         )
     }
     return listOf(header) + body

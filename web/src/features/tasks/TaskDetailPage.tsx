@@ -32,19 +32,21 @@ import { ActivityTimeline } from '@/components/tasks/ActivityTimeline'
 import { EditFollowUpModal, markFollowUpDone, RescheduleFollowUpModal } from '@/components/tasks/FollowUpModal'
 import { canManageTask, changeTaskStatus, ExtensionStatusBadge, OfflineBadge } from '@/components/tasks/taskActions'
 import { useAsync } from '@/hooks/useAsync'
-import { cn, fmtBytes, fmtDate, fmtRelative, PRIORITY_LABEL } from '@/lib/format'
+import { cn, fmtBytes, fmtDate, fmtRelative } from '@/lib/format'
 import { hasPermission, useAuthStore } from '@/store/authStore'
 import { useLookupStore } from '@/store/lookupStore'
 import { useSyncStore } from '@/store/syncStore'
 import { fetchTaskDetail, taskCommands, useTaskStore } from '@/store/taskStore'
 import { toast } from '@/store/uiStore'
+import { tx, useT } from '@/i18n'
 
 type ModalKind = 'complete' | 'snooze' | 'extension' | 'assign' | 'delete' | 'fu-edit' | 'fu-add' | 'fu-resched'
 type Tab = 'activity' | 'deadlines' | 'comments'
 
-const SOURCE_LABEL: Record<Task['source'], string> = { voice: 'Voice capture', form: 'Form', bulk: 'Bulk upload', integration: 'Integration' }
+const SOURCE_LABEL: Record<Task['source'], string> = { voice: tx('Voice capture'), form: tx('Form'), bulk: tx('Bulk upload'), integration: tx('Integration') }
 
 export default function TaskDetailPage() {
+  const { t } = useT()
   const { id = '' } = useParams()
   const navigate = useNavigate()
   const revision = useTaskStore((s) => s.revision)
@@ -55,12 +57,11 @@ export default function TaskDetailPage() {
     if (error instanceof ApiError && (error.code === 'NOT_FOUND' || error.code === 'FORBIDDEN'))
       return (
         <EmptyState
-          title="Task not found"
-          body="It may have been deleted, or you don’t have access to it."
+          title={t('Task not found')}
+          body={t('It may have been deleted, or you don’t have access to it.')}
           action={
             <Button variant="secondary" onClick={() => navigate('/app/tasks')}>
-              Back to tasks
-            </Button>
+              {t('Back to tasks')}</Button>
           }
         />
       )
@@ -71,6 +72,7 @@ export default function TaskDetailPage() {
 }
 
 function TaskDetail({ task, activity, extensions, fromCache, reload }: { task: Task; activity: ActivityEntry[]; extensions: ExtensionRequest[]; fromCache: boolean; reload: () => void }) {
+  const { t } = useT()
   const navigate = useNavigate()
   const user = useAuthStore((s) => s.user)!
   const organization = useAuthStore((s) => s.organization)
@@ -102,10 +104,10 @@ function TaskDetail({ task, activity, extensions, fromCache, reload }: { task: T
     setBusy('delete')
     try {
       const res = await taskCommands.remove(task)
-      toast(res.queued ? { kind: 'warning', title: 'Deleted offline', body: 'Will sync when you reconnect.' } : { kind: 'success', title: 'Task deleted' })
+      toast(res.queued ? { kind: 'warning', title: t('Deleted offline'), body: t('Will sync when you reconnect.') } : { kind: 'success', title: t('Task deleted') })
       navigate('/app/tasks')
     } catch (e) {
-      toast({ kind: 'error', title: 'Could not delete task', body: (e as Error).message })
+      toast({ kind: 'error', title: t('Could not delete task'), body: (e as Error).message })
       setBusy(undefined)
       close()
     }
@@ -113,16 +115,18 @@ function TaskDetail({ task, activity, extensions, fromCache, reload }: { task: T
 
   const deadlineEntries = activity.filter((a) => a.type === 'deadline_changed' || a.type.startsWith('extension_'))
   const comments = activity.filter((a) => a.type === 'comment')
-  const team = teams.find((t) => t.id === task.teamId)
+  const team = teams.find((x) => x.id === task.teamId)
   const agingThreshold = organization?.carryForward.agingThreshold ?? 3
   const creator = person(task.createdBy)
+  // The title is shown in bold inside one translatable sentence: translate with a placeholder, then put the title in its place.
+  const [before, after] = t('{title} will be removed for everyone it is shared with. This cannot be undone.', { title: '\u0001' }).split('\u0001')
 
   return (
     <div className="space-y-5">
       {/* Header */}
       <div>
         <Link to="/app/tasks" className="mb-2 inline-flex items-center gap-1 text-xs text-subtle hover:text-fg">
-          <ArrowLeft className="h-3.5 w-3.5" aria-hidden /> Tasks
+          <ArrowLeft className="h-3.5 w-3.5" aria-hidden /> {t('Tasks')}
           {task.number && <span className="text-subtle">/ {task.number}</span>}
         </Link>
         <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
@@ -135,12 +139,12 @@ function TaskDetail({ task, activity, extensions, fromCache, reload }: { task: T
               <CategoryChip categoryId={task.categoryId} />
               {task.escalated && !done && (
                 <Badge tone="danger">
-                  <ShieldAlert className="h-3 w-3" aria-hidden /> Escalated
+                  <ShieldAlert className="h-3 w-3" aria-hidden /> {t('Escalated')}
                 </Badge>
               )}
               {pendingExt && (
                 <Badge tone="warning">
-                  <Hourglass className="h-3 w-3" aria-hidden /> Extension pending
+                  <Hourglass className="h-3 w-3" aria-hidden /> {t('Extension pending')}
                 </Badge>
               )}
               <TaskFlags task={task} />
@@ -153,53 +157,45 @@ function TaskDetail({ task, activity, extensions, fromCache, reload }: { task: T
         <div role="status" className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning-soft px-3 py-2 text-sm text-warning">
           <CloudOff className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
           <span>
-            {fromCache || !online ? 'You’re offline — showing the saved copy of this task. Activity, attachments and follow-up changes need a connection.' : 'This task has changes waiting to sync.'}
+            {fromCache || !online ? t('You’re offline — showing the saved copy of this task. Activity, attachments and follow-up changes need a connection.') : t('This task has changes waiting to sync.')}
           </span>
           {fromCache && <OfflineBadge />}
         </div>
       )}
 
       {/* Action bar */}
-      <div className="flex flex-wrap gap-2" role="toolbar" aria-label="Task actions">
+      <div className="flex flex-wrap gap-2" role="toolbar" aria-label={t('Task actions')}>
         {(task.status === 'pending' || task.status === 'overdue') && (
           <Button variant="secondary" icon={<Play className="h-4 w-4" />} loading={busy === 'start'} onClick={() => setStatus('in_progress', 'start')}>
-            Start
-          </Button>
+            {t('Start')}</Button>
         )}
         {!done && (
           <Button variant="success" icon={<CheckCircle2 className="h-4 w-4" />} onClick={() => setModal('complete')}>
-            Mark complete
-          </Button>
+            {t('Mark complete')}</Button>
         )}
         {done && (
           <Button variant="secondary" icon={<RotateCcw className="h-4 w-4" />} loading={busy === 'reopen'} onClick={() => setStatus('pending', 'reopen')}>
-            Reopen
-          </Button>
+            {t('Reopen')}</Button>
         )}
         {!done && (
           <Button variant="secondary" icon={<AlarmClock className="h-4 w-4" />} onClick={() => setModal('snooze')}>
-            Snooze / reschedule
-          </Button>
+            {t('Snooze / reschedule')}</Button>
         )}
         {canRequestExt && (
           <Button variant="secondary" icon={<Hourglass className="h-4 w-4" />} onClick={() => setModal('extension')}>
-            Request extension
-          </Button>
+            {t('Request extension')}</Button>
         )}
         {canManage && (
           <Button variant="secondary" icon={<Pencil className="h-4 w-4" />} onClick={() => navigate(`/app/tasks/${task.id}/edit`)}>
-            Edit
-          </Button>
+            {t('Edit')}</Button>
         )}
         {canAssign && serverActions && (
           <Button variant="secondary" icon={<UserPlus className="h-4 w-4" />} onClick={() => setModal('assign')}>
-            Reassign / Escalate
-          </Button>
+            {t('Reassign / Escalate')}</Button>
         )}
         {canDelete && (
           <Button variant="ghost" className="text-danger hover:text-danger" icon={<Trash2 className="h-4 w-4" />} onClick={() => setModal('delete')}>
-            Delete
-          </Button>
+            {t('Delete')}</Button>
         )}
       </div>
 
@@ -207,19 +203,19 @@ function TaskDetail({ task, activity, extensions, fromCache, reload }: { task: T
         <div className="space-y-5 lg:col-span-2">
           {/* Details */}
           <Card>
-            <CardHeader title="Details" />
+            <CardHeader title={t('Details')} />
             <div className="px-5 py-4">
-              {task.description ? <p className="mb-4 text-sm whitespace-pre-wrap text-fg">{task.description}</p> : <p className="mb-4 text-sm text-subtle italic">No description.</p>}
+              {task.description ? <p className="mb-4 text-sm whitespace-pre-wrap text-fg">{task.description}</p> : <p className="mb-4 text-sm text-subtle italic">{t('No description.')}</p>}
               <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
-                <Detail label="Due">
+                <Detail label={t('Due')}>
                   <DueLabel task={task} className="text-sm" />
                 </Detail>
-                <Detail label="Reminder">{task.reminderAt ? fmtDate(task.reminderAt, true) : '—'}</Detail>
-                {task.snoozedUntil && new Date(task.snoozedUntil) > new Date() && <Detail label="Snoozed until">{fmtDate(task.snoozedUntil, true)}</Detail>}
-                <Detail label="Created">
-                  {creator?.name ?? (task.createdBy === user.id ? user.name : 'Unknown')} · <span title={fmtDate(task.createdAt, true)}>{fmtRelative(task.createdAt)}</span>
+                <Detail label={t('Reminder')}>{task.reminderAt ? fmtDate(task.reminderAt, true) : '—'}</Detail>
+                {task.snoozedUntil && new Date(task.snoozedUntil) > new Date() && <Detail label={t('Snoozed until')}>{fmtDate(task.snoozedUntil, true)}</Detail>}
+                <Detail label={t('Created')}>
+                  {creator?.name ?? (task.createdBy === user.id ? user.name : t('Unknown'))} · <span title={fmtDate(task.createdAt, true)}>{fmtRelative(task.createdAt)}</span>
                 </Detail>
-                <Detail label="Assignees">
+                <Detail label={t('Assignees')}>
                   <ul className="flex flex-col gap-1.5">
                     {task.assigneeIds.map((a) => {
                       const p = person(a)
@@ -227,21 +223,21 @@ function TaskDetail({ task, activity, extensions, fromCache, reload }: { task: T
                         <li key={a} className="flex items-center gap-2">
                           <Avatar name={p?.name ?? (a === user.id ? user.name : undefined)} color={p?.avatarColor} size={22} />
                           <span className="text-fg">
-                            {p?.name ?? (a === user.id ? user.name : 'Unknown')}
-                            {a === user.id && <span className="text-subtle"> (you)</span>}
+                            {p?.name ?? (a === user.id ? user.name : t('Unknown'))}
+                            {a === user.id && <span className="text-subtle"> {t('(you)')}</span>}
                           </span>
                         </li>
                       )
                     })}
                   </ul>
                 </Detail>
-                {team && <Detail label="Team">{team.name}</Detail>}
-                <Detail label="Source">{SOURCE_LABEL[task.source]}</Detail>
-                <Detail label="Tags">
+                {team && <Detail label={t('Team')}>{team.name}</Detail>}
+                <Detail label={t('Source')}>{t(SOURCE_LABEL[task.source])}</Detail>
+                <Detail label={t('Tags')}>
                   {task.tags.length ? (
                     <span className="flex flex-wrap gap-1">
-                      {task.tags.map((t) => (
-                        <Badge key={t}>#{t}</Badge>
+                      {task.tags.map((tag) => (
+                        <Badge key={tag}>#{tag}</Badge>
                       ))}
                     </span>
                   ) : (
@@ -249,18 +245,18 @@ function TaskDetail({ task, activity, extensions, fromCache, reload }: { task: T
                   )}
                 </Detail>
                 {task.carryForwardCount > 0 && (
-                  <Detail label="Carried forward">
+                  <Detail label={t('Carried forward')}>
                     <span className={cn('inline-flex items-center gap-1', task.carryForwardCount >= agingThreshold && 'font-medium text-warning')}>
                       {task.carryForwardCount >= agingThreshold && <AlertTriangle className="h-4 w-4" aria-hidden />}
-                      {task.carryForwardCount}× {task.carryForwardCount >= agingThreshold && '— this task is aging'}
+                      {task.carryForwardCount >= agingThreshold ? t('{count}× — this task is aging', { count: task.carryForwardCount }) : t('{count}×', { count: task.carryForwardCount })}
                     </span>
                   </Detail>
                 )}
                 {done && (
                   <>
-                    <Detail label="Completed">{fmtDate(task.completedAt, true)}</Detail>
+                    <Detail label={t('Completed')}>{fmtDate(task.completedAt, true)}</Detail>
                     {task.completionNote && (
-                      <Detail label="Completion note" className="sm:col-span-2">
+                      <Detail label={t('Completion note')} className="sm:col-span-2">
                         <span className="whitespace-pre-wrap">{task.completionNote}</span>
                       </Detail>
                     )}
@@ -277,19 +273,19 @@ function TaskDetail({ task, activity, extensions, fromCache, reload }: { task: T
                 value={tab}
                 onChange={setTab}
                 tabs={[
-                  { value: 'activity', label: 'Activity', count: activity.length },
-                  { value: 'deadlines', label: 'Deadline history', count: deadlineEntries.length },
-                  { value: 'comments', label: 'Comments', count: comments.length },
+                  { value: 'activity', label: t('Activity'), count: activity.length },
+                  { value: 'deadlines', label: t('Deadline history'), count: deadlineEntries.length },
+                  { value: 'comments', label: t('Comments'), count: comments.length },
                 ]}
               />
             </div>
             <div className="px-5 py-4" role="tabpanel">
               {fromCache ? (
-                <p className="py-6 text-center text-sm text-subtle">History is available when you’re back online.</p>
+                <p className="py-6 text-center text-sm text-subtle">{t('History is available when you’re back online.')}</p>
               ) : tab === 'activity' ? (
                 <ActivityTimeline entries={activity} />
               ) : tab === 'deadlines' ? (
-                <ActivityTimeline entries={deadlineEntries} empty="The deadline has not changed." />
+                <ActivityTimeline entries={deadlineEntries} empty={t('The deadline has not changed.')} />
               ) : (
                 <Comments taskId={task.id} entries={comments} disabled={!serverActions} onPosted={reload} />
               )}
@@ -315,11 +311,13 @@ function TaskDetail({ task, activity, extensions, fromCache, reload }: { task: T
         onConfirm={remove}
         loading={busy === 'delete'}
         danger
-        title="Delete this task?"
-        confirmLabel="Delete task"
+        title={t('Delete this task?')}
+        confirmLabel={t('Delete task')}
         body={
           <>
-            <span className="font-medium text-fg">{task.title}</span> will be removed for everyone it is shared with. This cannot be undone.
+            {before}
+            <span className="font-medium text-fg">{task.title}</span>
+            {after}
           </>
         }
       />
@@ -340,6 +338,7 @@ function Detail({ label, children, className }: { label: string; children: React
 }
 
 function FollowUpPanel({ task, disabled, onAdd, onEdit, onReschedule }: { task: Task; disabled: boolean; onAdd: () => void; onEdit: () => void; onReschedule: () => void }) {
+  const { t } = useT()
   const person = useLookupStore((s) => s.person)
   const fu = task.followUp
   const [busy, setBusy] = useState(false)
@@ -347,31 +346,29 @@ function FollowUpPanel({ task, disabled, onAdd, onEdit, onReschedule }: { task: 
   const overdue = fu && fu.status !== 'done' && new Date(fu.dueAt) < new Date()
   return (
     <Card>
-      <CardHeader title="Follow-up" subtitle={disabled ? 'Changes need a connection' : undefined} />
+      <CardHeader title={t('Follow-up')} subtitle={disabled ? t('Changes need a connection') : undefined} />
       <div className="px-5 py-4">
         {!fu ? (
           <div className="text-center">
-            <p className="mb-3 text-sm text-subtle">No follow-up set.</p>
+            <p className="mb-3 text-sm text-subtle">{t('No follow-up set.')}</p>
             <Button size="sm" variant="secondary" icon={<AlarmClock className="h-4 w-4" />} onClick={onAdd} disabled={disabled}>
-              Add follow-up
-            </Button>
+              {t('Add follow-up')}</Button>
           </div>
         ) : (
           <div className="space-y-3">
             <p className="text-sm text-fg">{fu.note}</p>
             <div className="flex flex-wrap items-center gap-1.5">
-              <Badge tone={statusTone}>{fu.status === 'done' ? 'Done' : fu.status === 'rescheduled' ? 'Rescheduled' : 'Pending'}</Badge>
-              <Badge tone={fu.urgency === 'high' ? 'danger' : fu.urgency === 'medium' ? 'warning' : 'neutral'}>{PRIORITY_LABEL[fu.urgency]} urgency</Badge>
+              <Badge tone={statusTone}>{fu.status === 'done' ? t('Done') : fu.status === 'rescheduled' ? t('Rescheduled') : t('Pending')}</Badge>
+              <Badge tone={fu.urgency === 'high' ? 'danger' : fu.urgency === 'medium' ? 'warning' : 'neutral'}>{{ high: t('High urgency'), medium: t('Medium urgency'), low: t('Low urgency') }[fu.urgency]}</Badge>
               {fu.aiGenerated && (
                 <Badge tone="brand">
-                  <Sparkles className="h-3 w-3" aria-hidden /> AI
+                  <Sparkles className="h-3 w-3" aria-hidden /> {t('AI')}
                 </Badge>
               )}
             </div>
             <p className={cn('text-sm', overdue ? 'text-danger' : 'text-muted')}>
               <AlarmClock className="mr-1 inline h-3.5 w-3.5" aria-hidden />
-              {overdue ? 'Was due ' : 'Due '}
-              {fmtDate(fu.dueAt, true)}
+              {overdue ? t('Was due {date}', { date: fmtDate(fu.dueAt, true) }) : t('Due {date}', { date: fmtDate(fu.dueAt, true) })}
             </p>
             {fu.status !== 'done' && (
               <div className="flex flex-wrap gap-2">
@@ -386,28 +383,24 @@ function FollowUpPanel({ task, disabled, onAdd, onEdit, onReschedule }: { task: 
                     setBusy(false)
                   }}
                 >
-                  Mark done
-                </Button>
+                  {t('Mark done')}</Button>
                 <Button size="sm" variant="secondary" disabled={disabled} onClick={onReschedule}>
-                  Reschedule
-                </Button>
+                  {t('Reschedule')}</Button>
                 <Button size="sm" variant="ghost" disabled={disabled} onClick={onEdit}>
-                  Edit
-                </Button>
+                  {t('Edit')}</Button>
               </div>
             )}
             {fu.status === 'done' && (
               <Button size="sm" variant="ghost" disabled={disabled} onClick={onEdit}>
-                Set a new follow-up
-              </Button>
+                {t('Set a new follow-up')}</Button>
             )}
             {fu.history.length > 0 && (
               <details className="text-xs text-muted">
-                <summary className="cursor-pointer text-subtle hover:text-fg">History ({fu.history.length})</summary>
+                <summary className="cursor-pointer text-subtle hover:text-fg">{t('History ({count})', { count: fu.history.length })}</summary>
                 <ol className="mt-2 space-y-1.5">
                   {[...fu.history].reverse().map((h, i) => (
                     <li key={i}>
-                      <span className="font-medium text-fg">{h.status === 'done' ? 'Done' : h.status === 'rescheduled' ? 'Rescheduled' : 'Updated'}</span>
+                      <span className="font-medium text-fg">{h.status === 'done' ? t('Done') : h.status === 'rescheduled' ? t('Rescheduled') : t('Updated')}</span>
                       {h.to && h.from && h.to !== h.from && (
                         <>
                           {' '}
@@ -415,7 +408,7 @@ function FollowUpPanel({ task, disabled, onAdd, onEdit, onReschedule }: { task: 
                         </>
                       )}
                       <span className="block text-subtle">
-                        {person(h.by)?.name ?? 'Someone'} · {fmtRelative(h.at)}
+                        {person(h.by)?.name ?? t('Someone')} · {fmtRelative(h.at)}
                       </span>
                     </li>
                   ))}
@@ -430,6 +423,7 @@ function FollowUpPanel({ task, disabled, onAdd, onEdit, onReschedule }: { task: 
 }
 
 function AttachmentsPanel({ task, disabled }: { task: Task; disabled: boolean }) {
+  const { t } = useT()
   const input = useRef<HTMLInputElement>(null)
   const [uploading, setUploading] = useState(false)
 
@@ -440,7 +434,7 @@ function AttachmentsPanel({ task, disabled }: { task: Task; disabled: boolean })
       const ids: string[] = []
       for (const f of Array.from(list)) {
         if (f.size > 20 * 1024 * 1024) {
-          toast({ kind: 'error', title: `${f.name} is larger than 20 MB` })
+          toast({ kind: 'error', title: t('{name} is larger than 20 MB', { name: f.name }) })
           continue
         }
         ids.push((await uploadApi.upload(f)).id)
@@ -448,10 +442,10 @@ function AttachmentsPanel({ task, disabled }: { task: Task; disabled: boolean })
       if (ids.length) {
         await taskApi.attach(task.id, ids)
         useTaskStore.getState().bump()
-        toast({ kind: 'success', title: `${ids.length} file${ids.length > 1 ? 's' : ''} attached` })
+        toast({ kind: 'success', title: t('{count, plural, one {# file attached} other {# files attached}}', { count: ids.length }) })
       }
     } catch (e) {
-      toast({ kind: 'error', title: 'Upload failed', body: (e as Error).message })
+      toast({ kind: 'error', title: t('Upload failed'), body: (e as Error).message })
     } finally {
       setUploading(false)
       if (input.current) input.current.value = ''
@@ -461,14 +455,13 @@ function AttachmentsPanel({ task, disabled }: { task: Task; disabled: boolean })
   return (
     <Card>
       <CardHeader
-        title="Attachments"
-        subtitle={disabled ? 'Uploads need a connection' : undefined}
+        title={t('Attachments')}
+        subtitle={disabled ? t('Uploads need a connection') : undefined}
         action={
           <>
             <Button size="sm" variant="secondary" icon={<Upload className="h-4 w-4" />} loading={uploading} disabled={disabled} onClick={() => input.current?.click()}>
-              Upload
-            </Button>
-            <input ref={input} type="file" multiple className="sr-only" tabIndex={-1} aria-label="Upload attachments" onChange={(e) => onFiles(e.target.files)} accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt,.csv" />
+              {t('Upload')}</Button>
+            <input ref={input} type="file" multiple className="sr-only" tabIndex={-1} aria-label={t('Upload attachments')} onChange={(e) => onFiles(e.target.files)} accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt,.csv" />
           </>
         }
       />
@@ -484,19 +477,19 @@ function AttachmentsPanel({ task, disabled }: { task: Task; disabled: boolean })
                     {fmtBytes(a.size)} · {fmtRelative(a.uploadedAt)}
                   </p>
                 </div>
-                <Badge tone={a.kind === 'proof' ? 'success' : 'neutral'}>{a.kind === 'proof' ? 'Proof' : a.kind === 'voice' ? 'Voice' : 'File'}</Badge>
+                <Badge tone={a.kind === 'proof' ? 'success' : 'neutral'}>{a.kind === 'proof' ? t('Proof') : a.kind === 'voice' ? t('Voice') : t('File')}</Badge>
                 {a.url ? (
-                  <a href={a.url} target="_blank" rel="noreferrer" className="rounded p-1 text-subtle hover:bg-surface-2 hover:text-fg" aria-label={`Open ${a.name}`}>
+                  <a href={a.url} target="_blank" rel="noreferrer" className="rounded p-1 text-subtle hover:bg-surface-2 hover:text-fg" aria-label={t('Open {name}', { name: a.name })}>
                     <ExternalLink className="h-4 w-4" />
                   </a>
                 ) : (
-                  <FileX2 className="h-4 w-4 text-subtle" aria-label="File unavailable" />
+                  <FileX2 className="h-4 w-4 text-subtle" aria-label={t('File unavailable')} />
                 )}
               </li>
             ))}
           </ul>
         ) : (
-          <p className="py-3 text-center text-sm text-subtle">No attachments.</p>
+          <p className="py-3 text-center text-sm text-subtle">{t('No attachments.')}</p>
         )}
       </div>
     </Card>
@@ -504,26 +497,27 @@ function AttachmentsPanel({ task, disabled }: { task: Task; disabled: boolean })
 }
 
 function ExtensionsPanel({ extensions }: { extensions: ExtensionRequest[] }) {
+  const { t } = useT()
   const person = useLookupStore((s) => s.person)
   if (!extensions.length) return null
   return (
     <Card>
-      <CardHeader title="Extension requests" />
+      <CardHeader title={t('Extension requests')} />
       <ul className="divide-y divide-border">
         {extensions.map((e) => (
           <li key={e.id} className="space-y-1 px-5 py-3 text-sm">
             <div className="flex items-center justify-between gap-2">
               <ExtensionStatusBadge status={e.status} />
-              <span className="text-xs text-subtle">Requested {fmtRelative(e.createdAt)}</span>
+              <span className="text-xs text-subtle">{t('Requested {when}', { when: fmtRelative(e.createdAt) })}</span>
             </div>
             <p className="text-muted">
               {fmtDate(e.currentDueAt, true)} → <span className="font-medium text-fg">{fmtDate(e.requestedDueAt, true)}</span>
             </p>
             <p className="text-fg">“{e.reason}”</p>
-            <p className="text-xs text-subtle">by {person(e.requestedBy)?.name ?? 'Unknown'}</p>
+            <p className="text-xs text-subtle">{t('by {name}', { name: person(e.requestedBy)?.name ?? t('Unknown') })}</p>
             {e.decidedAt && (
               <p className="rounded-lg bg-surface-2 px-2.5 py-1.5 text-xs text-muted">
-                {e.status === 'approved' ? 'Approved' : 'Rejected'} by {person(e.decidedBy)?.name ?? 'manager'} {fmtRelative(e.decidedAt)}
+                {e.status === 'approved' ? t('Approved by {name} {when}', { name: person(e.decidedBy)?.name ?? t('manager'), when: fmtRelative(e.decidedAt) }) : t('Rejected by {name} {when}', { name: person(e.decidedBy)?.name ?? t('manager'), when: fmtRelative(e.decidedAt) })}
                 {e.decisionNote && <span className="block text-fg">“{e.decisionNote}”</span>}
               </p>
             )}
@@ -535,12 +529,13 @@ function ExtensionsPanel({ extensions }: { extensions: ExtensionRequest[] }) {
 }
 
 function Comments({ taskId, entries, disabled, onPosted }: { taskId: string; entries: ActivityEntry[]; disabled: boolean; onPosted: () => void }) {
+  const { t } = useT()
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
 
   async function post() {
-    if (!text.trim()) return setError('Write a comment')
+    if (!text.trim()) return setError(t('Write a comment'))
     setBusy(true)
     setError(undefined)
     try {
@@ -564,12 +559,12 @@ function Comments({ taskId, entries, disabled, onPosted }: { taskId: string; ent
         className="space-y-2"
       >
         <Textarea
-          label="Add a comment"
+          label={t('Add a comment')}
           value={text}
           onChange={(e) => setText(e.target.value)}
           error={error}
           disabled={disabled}
-          placeholder={disabled ? 'Comments need a connection' : 'Share an update, ask a question…'}
+          placeholder={disabled ? t('Comments need a connection') : t('Share an update, ask a question…')}
           className="min-h-20"
           onKeyDown={(e) => {
             if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void post()
@@ -577,11 +572,10 @@ function Comments({ taskId, entries, disabled, onPosted }: { taskId: string; ent
         />
         <div className="flex justify-end">
           <Button type="submit" size="sm" loading={busy} disabled={disabled || !text.trim()}>
-            Post comment
-          </Button>
+            {t('Post comment')}</Button>
         </div>
       </form>
-      <ActivityTimeline entries={entries} empty="No comments yet." />
+      <ActivityTimeline entries={entries} empty={t('No comments yet.')} />
     </div>
   )
 }

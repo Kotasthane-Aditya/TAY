@@ -10,6 +10,8 @@ import { descendantIds, flattenTree, indentedOptions, withGuides } from '@/lib/h
 import { useAuthStore } from '@/store/authStore'
 import { toast } from '@/store/uiStore'
 import { errorFields, errorMessage } from '../shared'
+import { useT } from '@/i18n'
+import { rich } from '@/lib/rich'
 
 type Editor = { mode: 'new'; parentId?: string } | { mode: 'edit'; post: Designation }
 
@@ -22,6 +24,7 @@ function refreshMe() {
 }
 
 export function HierarchyTab({ designations, roles, onChanged }: { designations: Designation[]; roles: RoleDef[]; onChanged: () => void }) {
+  const { t } = useT()
   const [editor, setEditor] = useState<Editor>()
   const [merging, setMerging] = useState<Designation>()
   const [deleting, setDeleting] = useState<Designation>()
@@ -30,17 +33,20 @@ export function HierarchyTab({ designations, roles, onChanged }: { designations:
   const rows = useMemo(() => withGuides(flattenTree(designations)), [designations])
   const pending = designations.filter((d) => d.status === 'pending_review')
   const people = designations.reduce((n, d) => n + d.memberCount, 0)
-  const roleName = (id?: string) => roles.find((r) => r.id === id)?.name
+  const roleName = (id?: string) => {
+    const r = roles.find((x) => x.id === id)
+    return r && (r.system ? t(r.name) : r.name)
+  }
   const byId = (id?: string) => designations.find((d) => d.id === id)
 
   async function approve(d: Designation) {
     setBusy(d.id)
     try {
       await hierarchyApi.update(d.id, { status: 'active' })
-      toast({ kind: 'success', title: `“${d.name}” approved`, body: 'It now appears on the join page.' })
+      toast({ kind: 'success', title: t('“{name}” approved', { name: d.name }), body: t('It now appears on the join page.') })
       onChanged()
     } catch (e) {
-      toast({ kind: 'error', title: 'Could not approve post', body: errorMessage(e) })
+      toast({ kind: 'error', title: t('Could not approve post'), body: errorMessage(e) })
     } finally {
       setBusy(undefined)
     }
@@ -52,16 +58,16 @@ export function HierarchyTab({ designations, roles, onChanged }: { designations:
     setBusy(d.id)
     try {
       await hierarchyApi.remove(d.id)
-      toast({ kind: 'success', title: `“${d.name}” deleted` })
+      toast({ kind: 'success', title: t('“{name}” deleted', { name: d.name }) })
       setDeleting(undefined)
       onChanged()
     } catch (e) {
       setDeleting(undefined)
       if (e instanceof ApiError && e.status === 409) {
-        toast({ kind: 'warning', title: 'This post has members', body: 'Merge it into another post so its members keep a post.' })
+        toast({ kind: 'warning', title: t('This post has members'), body: t('Merge it into another post so its members keep a post.') })
         setMerging(d)
       } else {
-        toast({ kind: 'error', title: 'Could not delete post', body: errorMessage(e) })
+        toast({ kind: 'error', title: t('Could not delete post'), body: errorMessage(e) })
       }
     } finally {
       setBusy(undefined)
@@ -72,19 +78,18 @@ export function HierarchyTab({ designations, roles, onChanged }: { designations:
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted">
-          {designations.length} post{designations.length === 1 ? '' : 's'} · {people} {people === 1 ? 'person' : 'people'}
+          {t('{posts, plural, one {# post} other {# posts}}', { posts: designations.length })} · {t('{people, plural, one {# person} other {# people}}', { people })}
         </p>
         <Button icon={<Plus className="h-4 w-4" aria-hidden />} onClick={() => setEditor({ mode: 'new' })}>
-          Add top-level post
-        </Button>
+          {t('Add top-level post')}</Button>
       </div>
 
       {pending.length > 0 && (
         <div role="status" className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning-soft px-3 py-2.5 text-sm text-warning">
           <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
           <p>
-            {pending.length} post{pending.length === 1 ? ' was' : 's were'} added by people joining and {pending.length === 1 ? 'is' : 'are'} waiting for review. Approve, rename, move or merge{' '}
-            {pending.length === 1 ? 'it' : 'them'}. Pending posts aren’t shown on the join page.
+            {t('{count, plural, one {# post was added by people joining and is waiting for review. Approve, rename, move or merge it.} other {# posts were added by people joining and are waiting for review. Approve, rename, move or merge them.}}', { count: pending.length })}{' '}
+            {t('Pending posts aren’t shown on the join page.')}
           </p>
         </div>
       )}
@@ -93,18 +98,17 @@ export function HierarchyTab({ designations, roles, onChanged }: { designations:
         <Card>
           <EmptyState
             icon={<Network className="h-6 w-6" />}
-            title="No posts yet"
-            body="Start with the top post (for example CEO or Managing Director), then add the posts that report to it. Employees pick their post when they join."
+            title={t('No posts yet')}
+            body={t('Start with the top post (for example CEO or Managing Director), then add the posts that report to it. Employees pick their post when they join.')}
             action={
               <Button icon={<Plus className="h-4 w-4" aria-hidden />} onClick={() => setEditor({ mode: 'new' })}>
-                Add top-level post
-              </Button>
+                {t('Add top-level post')}</Button>
             }
           />
         </Card>
       ) : (
         <Card className="overflow-hidden">
-          <ul aria-label="Organisation hierarchy">
+          <ul aria-label={t('Organisation hierarchy')}>
             {rows.map((d, i) => {
               const isPending = d.status === 'pending_review'
               const role = roleName(d.accessRoleId)
@@ -115,36 +119,35 @@ export function HierarchyTab({ designations, roles, onChanged }: { designations:
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                         <span className="font-medium break-words text-fg">{d.name}</span>
-                        {isPending && <Badge tone="warning">Pending review</Badge>}
+                        {isPending && <Badge tone="warning">{t('Pending review')}</Badge>}
                       </div>
                       <div className="mt-1 flex flex-wrap items-center gap-1.5">
                         <Badge tone={role ? 'brand' : 'neutral'}>
                           <ShieldCheck className="h-3 w-3" aria-hidden />
-                          <span className="sr-only">Access role: </span>
-                          {role ?? 'Default role'}
+                          <span className="sr-only">{t('Access role:')}</span>
+                          {role ?? t('Default role')}
                         </Badge>
                         <Badge>
                           <Users className="h-3 w-3" aria-hidden />
-                          {d.memberCount} {d.memberCount === 1 ? 'member' : 'members'}
+                          {t('{count, plural, one {# member} other {# members}}', { count: d.memberCount })}
                         </Badge>
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-1">
                       {isPending && (
-                        <Button size="sm" variant="success" icon={<Check className="h-4 w-4" aria-hidden />} loading={busy === d.id} onClick={() => approve(d)} aria-label={`Approve ${d.name}`}>
-                          Approve
-                        </Button>
+                        <Button size="sm" variant="success" icon={<Check className="h-4 w-4" aria-hidden />} loading={busy === d.id} onClick={() => approve(d)} aria-label={t('Approve {name}', { name: d.name })}>
+                          {t('Approve')}</Button>
                       )}
-                      <Button size="icon" variant="ghost" title="Add sub-post" aria-label={`Add a post under ${d.name}`} onClick={() => setEditor({ mode: 'new', parentId: d.id })}>
+                      <Button size="icon" variant="ghost" title={t('Add sub-post')} aria-label={t('Add a post under {name}', { name: d.name })} onClick={() => setEditor({ mode: 'new', parentId: d.id })}>
                         <Plus className="h-4 w-4" aria-hidden />
                       </Button>
-                      <Button size="icon" variant="ghost" title="Edit" aria-label={`Edit ${d.name}`} onClick={() => setEditor({ mode: 'edit', post: d })}>
+                      <Button size="icon" variant="ghost" title={t('Edit')} aria-label={t('Edit {name}', { name: d.name })} onClick={() => setEditor({ mode: 'edit', post: d })}>
                         <Pencil className="h-4 w-4" aria-hidden />
                       </Button>
-                      <Button size="icon" variant="ghost" title="Merge into…" aria-label={`Merge ${d.name} into another post`} onClick={() => setMerging(d)} disabled={designations.length < 2}>
+                      <Button size="icon" variant="ghost" title={t('Merge into…')} aria-label={t('Merge {name} into another post', { name: d.name })} onClick={() => setMerging(d)} disabled={designations.length < 2}>
                         <GitMerge className="h-4 w-4" aria-hidden />
                       </Button>
-                      <Button size="icon" variant="ghost" title="Delete" aria-label={`Delete ${d.name}`} onClick={() => setDeleting(d)} className="hover:text-danger">
+                      <Button size="icon" variant="ghost" title={t('Delete')} aria-label={t('Delete {name}', { name: d.name })} onClick={() => setDeleting(d)} className="hover:text-danger">
                         <Trash2 className="h-4 w-4" aria-hidden />
                       </Button>
                     </div>
@@ -164,18 +167,14 @@ export function HierarchyTab({ designations, roles, onChanged }: { designations:
         onConfirm={remove}
         loading={!!deleting && busy === deleting.id}
         danger
-        title={`Delete “${deleting?.name}”?`}
-        confirmLabel="Delete post"
+        title={t('Delete “{name}”?', { name: deleting?.name })}
+        confirmLabel={t('Delete post')}
         body={
           <>
             {deleting && deleting.memberCount > 0 ? (
-              <p>
-                {deleting.memberCount} {deleting.memberCount === 1 ? 'person holds' : 'people hold'} this post, so it can’t be deleted. Merge it into another post instead.
-              </p>
+              <p>{t('{count, plural, one {# person holds this post, so it can’t be deleted. Merge it into another post instead.} other {# people hold this post, so it can’t be deleted. Merge it into another post instead.}}', { count: deleting.memberCount })}</p>
             ) : (
-              <p>
-                Sub-posts will move up to report to <strong className="text-fg">{byId(deleting?.parentId)?.name ?? 'the top level'}</strong>. This can’t be undone.
-              </p>
+              <p>{rich(t('Sub-posts will move up to report to {parent}. This can’t be undone.'), { parent: <strong className="text-fg">{byId(deleting?.parentId)?.name ?? t('the top level')}</strong> })}</p>
             )}
           </>
         }
@@ -207,13 +206,14 @@ function initialDraft(editor: Editor, designations: Designation[]): Draft {
 
 /** Mounted only while open, so its state starts fresh from `editor` each time. */
 function PostEditor({ editor, designations, roles, onClose, onSaved }: { editor: Editor; designations: Designation[]; roles: RoleDef[]; onClose: () => void; onSaved: () => void }) {
+  const { t } = useT()
   const [f, setF] = useState<Draft>(() => initialDraft(editor, designations))
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const editing = editor.mode === 'edit' ? editor.post : undefined
 
   const exclude = useMemo(() => (editing ? new Set([editing.id, ...descendantIds(designations, editing.id)]) : undefined), [editing, designations])
-  const parentOptions = useMemo(() => indentedOptions(designations, exclude, (p) => (p.status === 'pending_review' ? ' (pending)' : '')), [designations, exclude])
+  const parentOptions = useMemo(() => indentedOptions(designations, exclude, (p) => (p.status === 'pending_review' ? ` ${t('(pending)')}` : '')), [designations, exclude, t])
 
   const upd = <K extends keyof Draft>(k: K, v: Draft[K]) => {
     setF((s) => ({ ...s, [k]: v }))
@@ -222,24 +222,24 @@ function PostEditor({ editor, designations, roles, onClose, onSaved }: { editor:
 
   async function save() {
     const name = f.name.trim()
-    if (!name) return setErrors({ name: 'Name is required' })
+    if (!name) return setErrors({ name: t('Name is required') })
     const sortOrder = Number(f.sortOrder)
-    if (!Number.isFinite(sortOrder) || sortOrder < 0) return setErrors({ sortOrder: 'Use 0 or a positive number' })
+    if (!Number.isFinite(sortOrder) || sortOrder < 0) return setErrors({ sortOrder: t('Use 0 or a positive number') })
     setBusy(true)
     try {
       const body = { name, parentId: f.parentId || null, accessRoleId: f.accessRoleId || null, sortOrder }
       if (editing) {
         await hierarchyApi.update(editing.id, { ...body, ...(f.approve ? { status: 'active' as const } : {}) })
-        toast({ kind: 'success', title: 'Post updated' })
+        toast({ kind: 'success', title: t('Post updated') })
         refreshMe()
       } else {
         await hierarchyApi.create(body)
-        toast({ kind: 'success', title: `“${name}” added` })
+        toast({ kind: 'success', title: t('“{name}” added', { name }) })
       }
       onSaved()
     } catch (e) {
       setErrors(errorFields(e))
-      toast({ kind: 'error', title: editing ? 'Could not save post' : 'Could not add post', body: errorMessage(e) })
+      toast({ kind: 'error', title: editing ? t('Could not save post') : t('Could not add post'), body: errorMessage(e) })
     } finally {
       setBusy(false)
     }
@@ -251,15 +251,14 @@ function PostEditor({ editor, designations, roles, onClose, onSaved }: { editor:
     <Modal
       open
       onClose={onClose}
-      title={editing ? `Edit “${editing.name}”` : parentName ? `Add a post under ${parentName}` : 'Add a top-level post'}
-      description={editing ? `${editing.memberCount} ${editing.memberCount === 1 ? 'member' : 'members'}` : 'Posts describe positions (e.g. “HR Manager”). Access is controlled by the mapped role.'}
+      title={editing ? t('Edit “{name}”', { name: editing.name }) : parentName ? t('Add a post under {parentName}', { parentName: parentName }) : t('Add a top-level post')}
+      description={editing ? t('{count, plural, one {# member} other {# members}}', { count: editing.memberCount }) : t('Posts describe positions (e.g. “HR Manager”). Access is controlled by the mapped role.')}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
+            {t('Cancel')}</Button>
           <Button loading={busy} onClick={save}>
-            {editing ? 'Save changes' : 'Add post'}
+            {editing ? t('Save changes') : t('Add post')}
           </Button>
         </>
       }
@@ -273,51 +272,51 @@ function PostEditor({ editor, designations, roles, onClose, onSaved }: { editor:
         noValidate
       >
         <Input
-          label="Post name"
+          label={t('Post name')}
           required
           value={f.name}
           onChange={(e) => upd('name', e.target.value)}
           error={errors.name}
           maxLength={80}
-          placeholder="e.g. HR Manager"
+          placeholder={t('e.g. HR Manager')}
           wrapperClassName="sm:col-span-2"
           autoComplete="off"
         />
         <Select
-          label="Reports to"
+          label={t('Reports to')}
           value={f.parentId}
           onChange={(e) => upd('parentId', e.target.value)}
           error={errors.parentId}
-          placeholder="None (top level)"
+          placeholder={t('None (top level)')}
           options={parentOptions}
           wrapperClassName="sm:col-span-2"
         />
         <Select
-          label="Access role"
+          label={t('Access role')}
           value={f.accessRoleId}
           onChange={(e) => upd('accessRoleId', e.target.value)}
           error={errors.accessRoleId}
-          placeholder="Organisation default"
-          options={roles.map((r) => ({ value: r.id, label: r.name }))}
-          hint="Pre-selected when you approve someone who joins with this post."
+          placeholder={t('Organisation default')}
+          options={roles.map((r) => ({ value: r.id, label: r.system ? t(r.name) : r.name }))}
+          hint={t('Pre-selected when you approve someone who joins with this post.')}
         />
         <Input
-          label="Sort order"
+          label={t('Sort order')}
           type="number"
           min={0}
           inputMode="numeric"
           value={f.sortOrder}
           onChange={(e) => upd('sortOrder', e.target.value)}
           error={errors.sortOrder}
-          hint="Lower numbers are listed first."
+          hint={t('Lower numbers are listed first.')}
         />
         {editing?.status === 'pending_review' && (
           <Checkbox
             className="sm:col-span-2"
             checked={f.approve}
             onChange={(e) => upd('approve', e.target.checked)}
-            label="Approve this post"
-            description="It will appear on the join page for other employees."
+            label={t('Approve this post')}
+            description={t('It will appear on the join page for other employees.')}
           />
         )}
         <button type="submit" hidden />
@@ -329,24 +328,25 @@ function PostEditor({ editor, designations, roles, onClose, onSaved }: { editor:
 // ---------- Merge ----------
 
 function MergeModal({ source, designations, onClose, onMerged }: { source?: Designation; designations: Designation[]; onClose: () => void; onMerged: () => void }) {
+  const { t } = useT()
   const [targetId, setTargetId] = useState('')
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
 
-  const options = useMemo(() => (source ? indentedOptions(designations, new Set([source.id]), (p) => (p.status === 'pending_review' ? ' (pending)' : '')) : []), [designations, source])
+  const options = useMemo(() => (source ? indentedOptions(designations, new Set([source.id]), (p) => (p.status === 'pending_review' ? ` ${t('(pending)')}` : '')) : []), [designations, source, t])
   const target = designations.find((d) => d.id === targetId)
   const subPosts = source ? designations.filter((d) => d.parentId === source.id && d.id !== targetId).length : 0
   // Merging into a post inside the same branch moves the sub-posts up instead (avoids a loop).
   const inBranch = !!source && !!targetId && descendantIds(designations, source.id).has(targetId)
-  const newParent = inBranch ? (designations.find((d) => d.id === source?.parentId)?.name ?? 'the top level') : (target?.name ?? 'the selected post')
+  const newParent = inBranch ? (designations.find((d) => d.id === source?.parentId)?.name ?? t('the top level')) : (target?.name ?? t('the selected post'))
 
   async function merge() {
     if (!source) return
-    if (!targetId) return setError('Pick the post to merge into')
+    if (!targetId) return setError(t('Pick the post to merge into'))
     setBusy(true)
     try {
       await hierarchyApi.merge(source.id, { targetId })
-      toast({ kind: 'success', title: `Merged “${source.name}” into “${target?.name}”` })
+      toast({ kind: 'success', title: t('Merged “{name}” into “{target}”', { name: source.name, target: target?.name }) })
       refreshMe()
       onMerged()
     } catch (e) {
@@ -360,22 +360,20 @@ function MergeModal({ source, designations, onClose, onMerged }: { source?: Desi
     <Modal
       open
       onClose={onClose}
-      title={`Merge “${source?.name}” into…`}
-      description="Use this to combine duplicates, e.g. a post someone added while joining."
+      title={t('Merge “{name}” into…', { name: source?.name })}
+      description={t('Use this to combine duplicates, e.g. a post someone added while joining.')}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
+            {t('Cancel')}</Button>
           <Button loading={busy} onClick={merge} icon={<GitMerge className="h-4 w-4" aria-hidden />}>
-            Merge
-          </Button>
+            {t('Merge')}</Button>
         </>
       }
     >
       <div className="space-y-4">
         <Select
-          label="Merge into"
+          label={t('Merge into')}
           required
           value={targetId}
           onChange={(e) => {
@@ -383,19 +381,19 @@ function MergeModal({ source, designations, onClose, onMerged }: { source?: Desi
             setError(undefined)
           }}
           error={error}
-          placeholder="Select a post"
+          placeholder={t('Select a post')}
           options={options}
         />
         <ul className="space-y-1.5 rounded-lg border border-border bg-surface-2 p-3 text-sm text-muted">
           <li>
-            • {source?.memberCount ?? 0} {source?.memberCount === 1 ? 'member moves' : 'members move'} to <strong className="text-fg">{target?.name ?? 'the selected post'}</strong>.
+            • {rich(t('{count, plural, one {# member moves to {target}.} other {# members move to {target}.}}', { count: source?.memberCount ?? 0 }), { target: <strong className="text-fg">{target?.name ?? t('the selected post')}</strong> })}
           </li>
           {subPosts > 0 && (
             <li>
-              • {subPosts} sub-post{subPosts === 1 ? '' : 's'} will report to {newParent} instead.
+              • {t('{count, plural, one {# sub-post will report to {parent} instead.} other {# sub-posts will report to {parent} instead.}}', { count: subPosts, parent: newParent })}
             </li>
           )}
-          <li>• “{source?.name}” is then deleted.</li>
+          <li>• {t('“{name}” is then deleted.', { name: source?.name })}</li>
         </ul>
       </div>
     </Modal>

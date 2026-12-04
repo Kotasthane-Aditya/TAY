@@ -67,6 +67,7 @@ import com.composables.icons.lucide.Mail
 import com.composables.icons.lucide.PartyPopper
 import com.composables.icons.lucide.UserCog
 import java.time.LocalDate
+import co.tay.app.core.i18n.tr
 
 @Composable
 fun CelebrationsScreen(vm: CelebrationsViewModel = hiltViewModel()) {
@@ -81,7 +82,7 @@ fun CelebrationsContent(state: CelebrationsUiState, orgName: String?, people: Li
     val c = TayTheme.colors
     val compact = isCompactWidth
     val emailOf = { id: String -> people.firstOrNull { it.id == id }?.email }
-    ScreenScaffold(title = "Birthdays & anniversaries") { padding ->
+    ScreenScaffold(title = tr("Birthdays & anniversaries")) { padding ->
         ContentWidth(Modifier.padding(padding)) {
             when (val load = state.load) {
                 Loadable.Loading -> InlineLoader()
@@ -96,9 +97,9 @@ fun CelebrationsContent(state: CelebrationsUiState, orgName: String?, people: Li
                         ) {
                             item {
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text("Celebrate your people — only the day and month are shown, never the year or age.", style = MaterialTheme.typography.bodyMedium, color = c.muted)
+                                    Text(tr("Celebrate your people — only the day and month are shown, never the year or age."), style = MaterialTheme.typography.bodyMedium, color = c.muted)
                                     ChoiceChips(
-                                        options = CELEBRATION_WINDOWS.map { Option(it, "$it days") }, selected = setOf(state.days),
+                                        options = CELEBRATION_WINDOWS.map { Option(it, tr("{count} days", "count" to it)) }, selected = setOf(state.days),
                                         onToggle = vm::setWindow,
                                     )
                                 }
@@ -106,14 +107,14 @@ fun CelebrationsContent(state: CelebrationsUiState, orgName: String?, people: Li
                             if (canManage && CelebrationRules.missingTotal(data) > 0) item {
                                 InfoBanner(
                                     CelebrationRules.missingMessage(data), tone = Tone.Info, icon = Lucide.UserCog,
-                                    action = { TayButton("Add dates", vm::openMissing, variant = ButtonVariant.Ghost, size = ButtonSize.Sm) },
+                                    action = { TayButton(tr("Add dates"), vm::openMissing, variant = ButtonVariant.Ghost, size = ButtonSize.Sm) },
                                 )
                             }
                             item {
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text("Today", style = MaterialTheme.typography.titleSmall, color = c.fg)
+                                    Text(tr("Today"), style = MaterialTheme.typography.titleSmall, color = c.fg)
                                     if (todays.isEmpty()) {
-                                        TayCard { EmptyState("No celebrations today", body = "Upcoming birthdays and work anniversaries are listed below.", icon = Lucide.Cake) }
+                                        TayCard { EmptyState(tr("No celebrations today"), body = tr("Upcoming birthdays and work anniversaries are listed below."), icon = Lucide.Cake) }
                                     } else {
                                         todays.forEach { e -> TodayCard(e, orgName, emailOf(e.item.userId)) }
                                     }
@@ -123,8 +124,8 @@ fun CelebrationsContent(state: CelebrationsUiState, orgName: String?, people: Li
                                 item {
                                     ChoiceChips(
                                         options = listOf(
-                                            Option(CelebrationKind.Birthday, "Birthdays (${data.birthdays.size})"),
-                                            Option(CelebrationKind.Anniversary, "Work anniversaries (${data.anniversaries.size})"),
+                                            Option(CelebrationKind.Birthday, tr("Birthdays ({size})", "size" to data.birthdays.size)),
+                                            Option(CelebrationKind.Anniversary, tr("Work anniversaries ({size})", "size" to data.anniversaries.size)),
                                         ),
                                         selected = setOf(state.tab), onToggle = vm::setTab,
                                     )
@@ -184,7 +185,7 @@ private fun TodayCard(e: CelebrationEntry, orgName: String?, email: String?) {
                 Text(CelebrationRules.occasion(e.kind, item, orgName), style = MaterialTheme.typography.labelLarge, color = c.fg)
             }
         }
-        TayButton("Send wishes", { send(e.kind, item, email, orgName) }, size = ButtonSize.Sm, leadingIcon = Lucide.Mail)
+        TayButton(tr("Send wishes"), { send(e.kind, item, email, orgName) }, size = ButtonSize.Sm, leadingIcon = Lucide.Mail)
     }
 }
 
@@ -193,19 +194,18 @@ private fun KindColumn(kind: CelebrationKind, items: List<CelebrationItem>, days
     val c = TayTheme.colors
     val week = CelebrationRules.thisWeek(items)
     val later = CelebrationRules.later(items)
-    val noun = if (kind == CelebrationKind.Birthday) "birthdays" else "anniversaries"
     TayCard(contentPadding = 0.dp) {
         Column {
             Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 KindIcon(kind)
-                CardHeader(if (kind == CelebrationKind.Birthday) "Birthdays" else "Work anniversaries", subtitle = "Next $days days")
+                CardHeader(if (kind == CelebrationKind.Birthday) tr("Birthdays") else tr("Work anniversaries"), subtitle = tr("Next {days} days", "days" to days))
             }
             TayDivider()
             if (week.isEmpty() && later.isEmpty()) {
-                EmptyState("No upcoming $noun", body = "Nothing in the next $days days.")
+                EmptyState(if (kind == CelebrationKind.Birthday) tr("No upcoming birthdays") else tr("No upcoming anniversaries"), body = tr("Nothing in the next {days} days.", "days" to days))
             } else {
-                GroupBlock("This week", week, kind, orgName, emailOf, "Nothing else this week.")
-                if (days > 7) GroupBlock("Later in the next $days days", later, kind, orgName, emailOf, "Nothing later in this period.")
+                GroupBlock(tr("This week"), week, kind, orgName, emailOf, tr("Nothing else this week."))
+                if (days > 7) GroupBlock(tr("Later in the next {days} days", "days" to days), later, kind, orgName, emailOf, tr("Nothing later in this period."))
             }
         }
     }
@@ -246,7 +246,7 @@ fun CelebrationRow(kind: CelebrationKind, item: CelebrationItem, orgName: String
             Text(CelebrationRules.dayMonth(item.date), style = MaterialTheme.typography.labelSmall, color = c.subtle)
         }
         if (!compact) {
-            co.tay.app.core.designsystem.components.TayIconButton(Lucide.Mail, "Send wishes to ${item.name}", { send(kind, item, email, orgName) })
+            co.tay.app.core.designsystem.components.TayIconButton(Lucide.Mail, tr("Send wishes to {name}", "name" to item.name), { send(kind, item, email, orgName) })
         }
     }
 }
@@ -256,16 +256,16 @@ fun CelebrationRow(kind: CelebrationKind, item: CelebrationItem, orgName: String
 @Composable
 private fun MissingDatesSheet(m: MissingDatesState, vm: CelebrationsViewModel) {
     val c = TayTheme.colors
-    TayBottomSheet(onDismiss = vm::closeMissing, title = "Add missing dates") {
+    TayBottomSheet(onDismiss = vm::closeMissing, title = tr("Add missing dates")) {
         Text(
-            "Employees without a date of birth or joining date. Tap a person to add them — only the day and month are shown to colleagues.",
+            tr("Employees without a date of birth or joining date. Tap a person to add them — only the day and month are shown to colleagues."),
             Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = c.subtle,
         )
         when (val list = m.employees) {
             Loadable.Loading -> InlineLoader()
             is Loadable.Failed -> ErrorState(list.error, onRetry = vm::retryMissing)
             is Loadable.Content -> {
-                if (list.data.isEmpty()) EmptyState("Everyone has their dates", icon = Lucide.Cake)
+                if (list.data.isEmpty()) EmptyState(tr("Everyone has their dates"), icon = Lucide.Cake)
                 else LazyColumn(Modifier.weight(1f, fill = false)) {
                     items(list.data, key = { it.id }) { u -> MissingRow(u) { vm.pick(u) } }
                 }
@@ -274,9 +274,9 @@ private fun MissingDatesSheet(m: MissingDatesState, vm: CelebrationsViewModel) {
     }
     m.editing?.let { u ->
         val today = LocalDate.now()
-        TayDialog(title = u.name, onDismiss = vm::closeEdit, confirmLabel = "Save", onConfirm = { vm.saveDates() }, loading = m.saving, modifier = Modifier.padding(16.dp)) {
-            DateField(m.dateOfBirth, vm::onDob, label = "Date of birth", maxDate = today, error = m.errors["dateOfBirth"], hint = "Optional. Colleagues only see the day and month.", clearable = false)
-            DateField(m.joinedOn, vm::onJoined, label = "Date of joining", maxDate = today, error = m.errors["joinedOn"], hint = "Used for work anniversaries.", clearable = false)
+        TayDialog(title = u.name, onDismiss = vm::closeEdit, confirmLabel = tr("Save"), onConfirm = { vm.saveDates() }, loading = m.saving, modifier = Modifier.padding(16.dp)) {
+            DateField(m.dateOfBirth, vm::onDob, label = tr("Date of birth"), maxDate = today, error = m.errors["dateOfBirth"], hint = tr("Optional. Colleagues only see the day and month."), clearable = false)
+            DateField(m.joinedOn, vm::onJoined, label = tr("Date of joining"), maxDate = today, error = m.errors["joinedOn"], hint = tr("Used for work anniversaries."), clearable = false)
         }
     }
 }
@@ -284,7 +284,7 @@ private fun MissingDatesSheet(m: MissingDatesState, vm: CelebrationsViewModel) {
 @Composable
 private fun MissingRow(u: User, onClick: () -> Unit) {
     val c = TayTheme.colors
-    val missing = listOfNotNull(if (u.dateOfBirth.isNullOrEmpty()) "Date of birth" else null, if (u.joinedOn.isNullOrEmpty()) "Joining date" else null)
+    val missing = listOfNotNull(if (u.dateOfBirth.isNullOrEmpty()) tr("Date of birth") else null, if (u.joinedOn.isNullOrEmpty()) tr("Joining date") else null)
     Row(
         Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -292,7 +292,7 @@ private fun MissingRow(u: User, onClick: () -> Unit) {
         Avatar(u.name, u.avatarColor, size = 36.dp)
         Column(Modifier.weight(1f)) {
             Text(u.name, style = MaterialTheme.typography.titleSmall, color = c.fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("Missing: ${missing.joinToString(", ")}", style = MaterialTheme.typography.bodySmall, color = c.subtle)
+            Text(tr("Missing: {fields}", "fields" to missing.joinToString(", ")), style = MaterialTheme.typography.bodySmall, color = c.subtle)
         }
     }
 }
@@ -315,11 +315,11 @@ fun CelebrationsWidget(nav: NavHostController, modifier: Modifier = Modifier, vm
                 Column(Modifier.weight(1f)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Lucide.Cake, null, Modifier.size(16.dp), tint = c.danger)
-                        Text("Today & this week", style = MaterialTheme.typography.titleSmall, color = c.fg)
+                        Text(tr("Today & this week"), style = MaterialTheme.typography.titleSmall, color = c.fg)
                     }
-                    Text("Birthdays and work anniversaries", style = MaterialTheme.typography.bodySmall, color = c.subtle)
+                    Text(tr("Birthdays and work anniversaries"), style = MaterialTheme.typography.bodySmall, color = c.subtle)
                 }
-                TayButton("View all", { nav.navigate(AdminCelebrations) }, variant = ButtonVariant.Ghost, size = ButtonSize.Sm)
+                TayButton(tr("View all"), { nav.navigate(AdminCelebrations) }, variant = ButtonVariant.Ghost, size = ButtonSize.Sm)
             }
             TayDivider()
             when (val s = state) {
@@ -327,7 +327,7 @@ fun CelebrationsWidget(nav: NavHostController, modifier: Modifier = Modifier, vm
                 is Loadable.Failed -> Unit
                 is Loadable.Content -> {
                     val items = CelebrationRules.widgetItems(s.data)
-                    if (items.isEmpty()) EmptyState("Nothing to celebrate this week", body = "Add dates of birth and joining dates on the Employees page.", icon = Lucide.Cake)
+                    if (items.isEmpty()) EmptyState(tr("Nothing to celebrate this week"), body = tr("Add dates of birth and joining dates on the Employees page."), icon = Lucide.Cake)
                     else items.forEachIndexed { i, e ->
                         if (i > 0) TayDivider()
                         CelebrationRow(e.kind, e.item, org?.name, null, compact = true)

@@ -16,6 +16,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import javax.inject.Inject
+import co.tay.app.core.i18n.tr
 
 sealed interface LogoResult {
     data class Ok(val dataUrl: String) : LogoResult
@@ -41,12 +42,12 @@ class AndroidLogoEncoder @Inject constructor(
             val u = Uri.parse(uri)
             val resolver = context.contentResolver
             val mime = resolver.getType(u)
-            if (!BrandingRules.isAllowedMime(mime)) return@withContext LogoResult.Error("Use a PNG or JPG image")
+            if (!BrandingRules.isAllowedMime(mime)) return@withContext LogoResult.Error(tr("Use a PNG or JPG image"))
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             resolver.openInputStream(u)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@withContext LogoResult.Error("Could not read the image")
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@withContext LogoResult.Error(tr("Could not read the image"))
             val opts = BitmapFactory.Options().apply { inSampleSize = BrandingRules.sampleSize(bounds.outWidth, bounds.outHeight) }
-            val decoded = resolver.openInputStream(u)?.use { BitmapFactory.decodeStream(it, null, opts) } ?: return@withContext LogoResult.Error("Could not read the image")
+            val decoded = resolver.openInputStream(u)?.use { BitmapFactory.decodeStream(it, null, opts) } ?: return@withContext LogoResult.Error(tr("Could not read the image"))
             val (w, h) = BrandingRules.fitWithin(decoded.width, decoded.height)
             val scaled = if (w == decoded.width && h == decoded.height) decoded else Bitmap.createScaledBitmap(decoded, w, h, true).also { if (it !== decoded) decoded.recycle() }
             val jpegSource = mime!!.lowercase() == "image/jpeg"
@@ -59,11 +60,11 @@ class AndroidLogoEncoder @Inject constructor(
                 val jpg = BrandingRules.dataUrl("image/jpeg", compress(flat, Bitmap.CompressFormat.JPEG, q))
                 if (jpg.length <= BrandingRules.LOGO_TARGET_CHARS) return@withContext LogoResult.Ok(jpg)
             }
-            LogoResult.Error("This image is too detailed to use as a logo. Try a simpler picture.")
+            LogoResult.Error(tr("This image is too detailed to use as a logo. Try a simpler picture."))
         } catch (e: Exception) {
-            LogoResult.Error("Could not read the image")
+            LogoResult.Error(tr("Could not read the image"))
         } catch (e: OutOfMemoryError) {
-            LogoResult.Error("This image is too large to process")
+            LogoResult.Error(tr("This image is too large to process"))
         }
     }
 

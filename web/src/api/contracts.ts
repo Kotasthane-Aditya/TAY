@@ -16,6 +16,7 @@ import type {
   RoleDef,
   Designation,
   Expense,
+  EntryCategory,
   ExpenseCategory,
   Task,
   TaskStatus,
@@ -48,8 +49,14 @@ export type ErrorCode =
   | 'INVALID_OTP'
   | 'RATE_LIMITED'
   | 'AI_UNAVAILABLE'
+  /** 403: audio sent without granted speech-transcription consent. */
+  | 'SPEECH_CONSENT_REQUIRED'
+  /** 429: monthly speech-transcription usage cap reached (do not retry). */
+  | 'SPEECH_QUOTA_EXCEEDED'
   /** A dependency such as email delivery is not configured/available (503). */
   | 'SERVICE_UNAVAILABLE'
+  /** 503: a feature's database migration has not been applied yet (e.g. `/income*` before migration 007). */
+  | 'FEATURE_UNAVAILABLE'
   | 'INTERNAL'
 
 export interface Page<T> {
@@ -208,8 +215,13 @@ export interface TaskQuery {
   priority?: Priority[]
   categoryId?: string[]
   assigneeId?: string[]
-  /** 'mine' = created by or assigned to me; 'org' requires task.view_all */
+  /** Legacy: 'mine' = created by or assigned to me; 'org' requires task.view_all. Ignored by the server when `kind` is present. */
   scope?: 'mine' | 'assigned' | 'org'
+  /**
+   * Business accounts' two-way choice. `individual` = created by me and assigned to nobody but me; `organizational` =
+   * every other task I can see (whole organisation with task.view_all). Clients also send a matching legacy `scope`.
+   */
+  kind?: 'individual' | 'organizational'
   dueFrom?: string
   dueTo?: string
   tag?: string
@@ -337,9 +349,45 @@ export interface DecideExtensionRequest {
 
 export interface TranscribeResponse {
   transcript: string
+  /** Legacy: detectedLanguage ?? requested (if not auto) ?? ''. */
   language: string
-  confidence: number
+  /** Only when the server could determine it reliably (auto mode). */
+  detectedLanguage?: string
+  requestedLanguage?: string
+  /** Auto mode could not decide (e.g. Hindi vs Marathi): ask the user to confirm. */
+  languageUncertain?: boolean
+  /** The transcript strongly looks like this other supported language. */
+  suggestedLanguage?: string
+  /** Far fewer words than the audio length implies. */
+  possiblyIncomplete?: boolean
+  transcriptionProvider?: string
+  transcriptionModel?: string
+  processingStatus?: 'completed' | 'client_transcript'
+  /** Not returned by the real service any more; kept optional for the mock/legacy. */
+  confidence?: number
   durationMs: number
+}
+
+export type SpeechConsentStatus = 'granted' | 'not_granted' | 'withdrawn'
+
+export interface SpeechConsent {
+  required: boolean
+  version: string
+  status: SpeechConsentStatus
+  /** Only when status is 'granted'. */
+  grantedAt?: string
+  disclosure: { title: string; body: string; bullets: string[] }
+}
+
+export interface SpeechConfig {
+  enabled: boolean
+  /** Why it is disabled: 'disabled' | 'not_configured' | 'consent_storage_unavailable'. */
+  reason: string | null
+  provider?: string
+  model?: string
+  languages: string[]
+  limits: { maxDurationSeconds: number; maxUploadBytes: number }
+  consent: SpeechConsent
 }
 
 export interface ExtractRequest {
@@ -453,7 +501,8 @@ export interface ParseExpenseResponse {
   expenses: ExpenseCandidate[]
 }
 
-// ---------- Expenses (rough book) ----------
+// ---------- Accounts: expenses (rough book) and income ----------
+// `/income*` mirrors `/expenses*` exactly (same query, request and response shapes); see docs §10b/§10c.
 
 export interface ExpenseQuery {
   from?: string
@@ -469,7 +518,8 @@ export interface CreateExpenseRequest {
   clientId: string
   amount: number
   currency?: string
-  category: ExpenseCategory
+  /** Expense category for `/expenses`, income category for `/income`. */
+  category: EntryCategory
   description: string
   spentOn: string
   paymentMethod?: string
@@ -483,10 +533,12 @@ export interface ExpenseSummaryResponse {
   currency: string
   total: number
   count: number
-  byCategory: { category: ExpenseCategory; total: number; count: number }[]
+  byCategory: { category: EntryCategory; total: number; count: number }[]
   byDay: { date: string; total: number }[]
   /** Team scope only */
   byUser?: { userId: string; name: string; total: number; count: number }[]
+  /** Entries in other currencies are NOT part of the totals above; they are reported here instead. */
+  otherCurrencies?: { currency: string; total: number; count: number }[]
 }
 
 // ---------- People: birthdays & work anniversaries ----------

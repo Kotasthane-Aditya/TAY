@@ -29,7 +29,8 @@ object DeepLinks {
             parts.size >= 3 && parts[0] == "app" && parts[1] == "tasks" && parts[2] != "new" -> if (parts.size >= 4 && parts[3] == "edit") TaskEdit(parts[2]) else TaskDetail(parts[2])
             parts == listOf("app", "tasks") -> Tasks
             parts == listOf("app", "follow-ups") -> FollowUps
-            parts == listOf("app", "expenses") -> Expenses
+            // `/app/expenses` is the original path (old notifications); `/app/accounts` is the page's new name. Both open Accounts.
+            parts == listOf("app", "expenses") || parts == listOf("app", "accounts") -> Expenses
             parts == listOf("app", "extensions") -> MyExtensions
             parts == listOf("app", "notifications") -> Notifications
             parts == listOf("app", "sync") -> SyncCenter
@@ -40,6 +41,8 @@ object DeepLinks {
             parts == listOf("admin", "reports") -> AdminReports
             parts == listOf("admin", "hierarchy") -> AdminHierarchy
             parts == listOf("admin", "employees") -> AdminEmployees
+            // Birthday / anniversary notifications (type "system") link here.
+            parts == listOf("admin", "celebrations") -> AdminCelebrations
             else -> null
         }
     }

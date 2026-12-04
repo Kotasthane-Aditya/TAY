@@ -14,6 +14,7 @@ import co.tay.app.data.remote.dto.ExpenseQuery
 import co.tay.app.data.remote.dto.ExpenseSummaryResponse
 import co.tay.app.data.remote.dto.TaskQuery
 import co.tay.app.domain.model.DirectoryEntry
+import co.tay.app.domain.model.EntryType
 import co.tay.app.domain.model.Expense
 import co.tay.app.domain.model.ExpenseCategory
 import co.tay.app.domain.model.Perm
@@ -42,11 +43,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import javax.inject.Inject
-
-enum class ExpenseScope { Mine, Team }
+import co.tay.app.core.i18n.tr
 
 data class ExpenseFilters(
-    val scope: ExpenseScope = ExpenseScope.Mine,
+    val view: AccountsView = AccountsView.MyExpenses,
     val preset: DatePreset = DatePreset.Month,
     val customFrom: LocalDate? = null,
     val customTo: LocalDate? = null,
@@ -54,6 +54,7 @@ data class ExpenseFilters(
     val members: Set<String> = emptySet(),
     val query: String = "",
 ) {
+    val type: EntryType get() = view.type
     val range: DateRange get() = ExpenseStats.rangeFor(preset, customFrom, customTo)
     val customInvalid: Boolean get() = ExpenseStats.customInvalid(preset, customFrom, customTo)
     val hasFilters: Boolean get() = query.isNotBlank() || categories.isNotEmpty() || members.isNotEmpty()
@@ -75,7 +76,12 @@ data class ExpensesUiState(
     val deleteBusy: Boolean = false,
     val exporting: Boolean = false,
 ) {
-    val team: Boolean get() = filters.scope == ExpenseScope.Team && canTeam
+    val view: AccountsView get() = AccountsView.resolve(filters.view, canTeam)
+    val type: EntryType get() = view.type
+    val team: Boolean get() = view.team
+    val views: List<AccountsView> get() = AccountsView.available(canTeam)
+    /** `/income*` answered 404 / 503 FEATURE_UNAVAILABLE: the income views explain it instead of showing an error. */
+    val incomeUnavailable: Boolean get() = type == EntryType.Income && (list as? Loadable.Failed)?.error?.isIncomeUnavailable == true
     val items: List<Expense> get() = (list as? Loadable.Content)?.data.orEmpty()
 }
 
@@ -93,7 +99,7 @@ class ExpensesViewModel @Inject constructor(
     private val messenger: AppMessenger,
 ) : ViewModel() {
     private val user = session.currentUser
-    private val canTeam = user != null && user.isBusiness && user.can(Perm.EXPENSE_VIEW_ALL)
+    private val canTeam = AccountsView.canSeeTeam(user)
     private val currency = session.organizationFlow.value?.currency ?: "INR"
 
     private val _state = MutableStateFlow(ExpensesUiState(canTeam = canTeam, currency = currency, userId = user?.id))
@@ -109,14 +115,21 @@ class ExpensesViewModel @Inject constructor(
         }
         val initial = _state.value.filters
         viewModelScope.launch {
-            combine(_state.map { it.filters }.distinctUntilChanged().debounce { f -> if (f === initial) 0L else 250L }, expenses.revision, refreshTick) { f, _, _ -> f }
+            // Also reload when a queued entry leaves the outbox (it synced, failed or was discarded), so "Waiting to sync" clears by itself.
+            val queuedEntries = sync.items.map { items -> items.count { it.op.entryTypeOrNull != null } }.distinctUntilChanged()
+            combine(_state.map { it.filters }.distinctUntilChanged().debounce { f -> if (f === initial) 0L else 250L }, expenses.revision, refreshTick, queuedEntries) { f, _, _, _ -> f }
                 .collectLatest { load(it) }
         }
     }
 
     // ---------------------------------------------------------------- filters
 
-    fun setScope(scope: ExpenseScope) = updateFilters { it.copy(scope = scope, members = emptySet()) }
+    /** Switching view drops the type-specific filters (categories differ per type) and clears the old list straight away. */
+    fun setView(view: AccountsView) {
+        val target = AccountsView.resolve(view, canTeam)
+        if (target == _state.value.filters.view) return
+        _state.update { it.copy(filters = it.filters.copy(view = target, categories = emptySet(), members = emptySet()), list = Loadable.Loading, cards = null, summary = null, summaryError = null) }
+    }
     fun setPreset(p: DatePreset) = updateFilters { it.copy(preset = p) }
     fun setCustomFrom(d: LocalDate?) = updateFilters { it.copy(customFrom = d) }
     fun setCustomTo(d: LocalDate?) = updateFilters { it.copy(customTo = d) }
@@ -132,7 +145,8 @@ class ExpensesViewModel @Inject constructor(
     // ---------------------------------------------------------------- loading
 
     private suspend fun load(f: ExpenseFilters) = coroutineScope {
-        val team = f.scope == ExpenseScope.Team && canTeam
+        val view = AccountsView.resolve(f.view, canTeam)
+        val team = view.team
         val scope = if (team) "team" else "mine"
         val range = f.range
         if (f.customInvalid) {
@@ -140,13 +154,13 @@ class ExpensesViewModel @Inject constructor(
             return@coroutineScope
         }
         val query = ExpenseQuery(
-            from = range.from.toString(), to = range.to.toString(), category = f.categories.toList(), scope = scope,
+            type = view.type, from = range.from.toString(), to = range.to.toString(), category = f.categories.toList(), scope = scope,
             userId = if (team) f.members.toList() else emptyList(), q = f.query.trim().ifBlank { null },
         )
         val today = LocalDate.now()
         val listD = async { expenses.list(query) }
         val summaryD = async { expenses.summary(query) }
-        val overviewD = async { expenses.list(ExpenseQuery(scope = scope, from = ExpenseStats.overviewFrom(today).toString(), to = today.toString())) }
+        val overviewD = async { expenses.list(ExpenseQuery(type = view.type, scope = scope, from = ExpenseStats.overviewFrom(today).toString(), to = today.toString())) }
 
         when (val r = listD.await()) {
             is AppResult.Success -> {
@@ -160,13 +174,14 @@ class ExpensesViewModel @Inject constructor(
             }
             is AppResult.Failure -> { _state.update { it.copy(list = Loadable.Failed(r.error), summary = null) }; summaryD.cancel() }
         }
-        (overviewD.await() as? AppResult.Success)?.let { r -> _state.update { it.copy(cards = ExpenseStats.cards(r.value.items, today)) } }
+        (overviewD.await() as? AppResult.Success)?.let { r -> _state.update { it.copy(cards = ExpenseStats.cards(r.value.items, today, currency)) } }
     }
 
     // ---------------------------------------------------------------- manual form
 
     fun openNew(description: String = "") {
-        _state.update { it.copy(form = ExpenseForm.forNew(currency, description.take(200))) }
+        if (_state.value.incomeUnavailable) return
+        _state.update { it.copy(form = ExpenseForm.forNew(currency, description.take(200), it.type)) }
         loadLinkableTasks()
     }
 
@@ -198,20 +213,20 @@ class ExpensesViewModel @Inject constructor(
             val editing = form.editing
             val failure: ApiError? = if (editing != null) {
                 val patch = form.toPatch()
-                if (patch.isEmpty()) { messenger.info("No changes to save"); _state.update { it.copy(form = null) }; return@launch }
-                when (val r = expenses.update(editing.id, patch)) {
-                    is AppResult.Success -> { messenger.success("Expense updated"); null }
+                if (patch.isEmpty()) { messenger.info(tr("No changes to save")); _state.update { it.copy(form = null) }; return@launch }
+                when (val r = expenses.update(editing.id, patch, editing.type)) {
+                    is AppResult.Success -> { messenger.success(AccountsCopy.updated(editing.type)); null }
                     is AppResult.Failure -> r.error
                 }
-            } else when (val r = expenses.create(form.toCreateRequest())) {
+            } else when (val r = expenses.create(form.toCreateRequest(), form.type)) {
                 is AppResult.Success ->
-                    { if (r.value.queued) messenger.warning("Saved offline", "The expense will sync when you're back online.") else messenger.success("Expense added"); null }
+                    { if (r.value.queued) messenger.warning(tr("Saved offline"), AccountsCopy.savedOfflineBody(form.type)) else messenger.success(AccountsCopy.added(form.type)); null }
                 is AppResult.Failure -> r.error
             }
             if (failure == null) _state.update { it.copy(form = null) }
             else {
                 editForm({ it.copy(busy = false, errors = failure.fields) })
-                messenger.error(if (editing != null) "Couldn't update the expense" else "Couldn't add the expense", failure.message)
+                messenger.error(if (editing != null) AccountsCopy.updateFailed(form.type) else AccountsCopy.addFailed(form.type), failure.message)
             }
         }
     }
@@ -228,14 +243,14 @@ class ExpensesViewModel @Inject constructor(
             if (e.pendingSync) {
                 // Never reached the server: drop it from the outbox (which also removes the optimistic copy).
                 val clientId = e.id.removePrefix("local_")
-                val item = sync.items.first().firstOrNull { (it.op as? OutboxOp.ExpenseCreate)?.body?.clientId == clientId }
+                val item = sync.items.first().firstOrNull { it.op.entryTypeOrNull == e.type && it.op.createBodyOrNull?.clientId == clientId }
                 if (item != null) sync.discard(item.seq)
-                messenger.success("Expense deleted")
+                messenger.success(AccountsCopy.deleted(e.type))
                 _state.update { it.copy(deleting = null, deleteBusy = false) }
                 refreshTick.value++
-            } else when (val r = expenses.remove(e.id)) {
-                is AppResult.Success -> { messenger.success("Expense deleted"); _state.update { it.copy(deleting = null, deleteBusy = false) } }
-                is AppResult.Failure -> { messenger.error("Couldn't delete the expense", r.error.message); _state.update { it.copy(deleteBusy = false) } }
+            } else when (val r = expenses.remove(e.id, e.type)) {
+                is AppResult.Success -> { messenger.success(AccountsCopy.deleted(e.type)); _state.update { it.copy(deleting = null, deleteBusy = false) } }
+                is AppResult.Failure -> { messenger.error(AccountsCopy.deleteFailed(e.type), r.error.message); _state.update { it.copy(deleteBusy = false) } }
             }
         }
     }
@@ -247,9 +262,9 @@ class ExpensesViewModel @Inject constructor(
         viewModelScope.launch {
             runCatching {
                 val csv = ExpenseCsv.build(s.items, s.team)
-                val file = files.saveToCache(ExpenseCsv.fileName(s.team, s.filters.range)) { out -> out.write(csv.toByteArray(Charsets.UTF_8)) }
-                _events.send(ExpensesEvent.Share(files.shareIntent(file, "text/csv", "Expenses")))
-            }.onFailure { messenger.error("Couldn't export", it.message ?: "Try again") }
+                val file = files.saveToCache(ExpenseCsv.fileName(s.team, s.filters.range, s.type)) { out -> out.write(csv.toByteArray(Charsets.UTF_8)) }
+                _events.send(ExpensesEvent.Share(files.shareIntent(file, "text/csv", AccountsCopy.shareTitle(s.type))))
+            }.onFailure { messenger.error(tr("Couldn't export"), it.message ?: tr("Try again")) }
             _state.update { it.copy(exporting = false) }
         }
     }

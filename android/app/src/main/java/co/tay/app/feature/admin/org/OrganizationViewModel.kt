@@ -20,9 +20,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import co.tay.app.core.i18n.tr
 
-enum class OrgTab(val label: String) {
-    Profile("Profile"), Branding("Branding"), Whitelist("Application whitelist"), Carry("Carry-forward & aging");
+enum class OrgTab {
+    Profile, Branding, Whitelist, Carry;
+
+    val label: String get() = when (this) { Profile -> tr("Profile"); Branding -> tr("Branding"); Whitelist -> tr("Application whitelist"); Carry -> tr("Carry-forward & aging") }
 
     companion object {
         /** web OrganizationPage: profile and carry-forward need org.manage, branding and whitelist need branding.manage. */
@@ -165,10 +168,10 @@ class OrganizationViewModel @Inject constructor(
         val tab = s.tab ?: return
         if (s.saving) return
         val (errors, patch, title) = when (tab) {
-            OrgTab.Profile -> Triple(ProfileRules.validate(s.profile), ProfileRules.patchOf(s.profile), "Organisation profile saved")
-            OrgTab.Branding -> Triple(BrandingRules.validate(s.branding), BrandingRules.patchOf(org.branding, s.branding), "Branding updated")
-            OrgTab.Whitelist -> Triple(emptyMap(), WhitelistRules.patchOf(s.whitelist), "Application whitelist saved")
-            OrgTab.Carry -> Triple(CarryRules.validate(s.carry), CarryRules.patchOf(s.carry), "Carry-forward settings saved")
+            OrgTab.Profile -> Triple(ProfileRules.validate(s.profile), ProfileRules.patchOf(s.profile), tr("Organisation profile saved"))
+            OrgTab.Branding -> Triple(BrandingRules.validate(s.branding), BrandingRules.patchOf(org.branding, s.branding), tr("Branding updated"))
+            OrgTab.Whitelist -> Triple(emptyMap(), WhitelistRules.patchOf(s.whitelist), tr("Application whitelist saved"))
+            OrgTab.Carry -> Triple(CarryRules.validate(s.carry), CarryRules.patchOf(s.carry), tr("Carry-forward settings saved"))
         }
         if (errors.isNotEmpty()) { _state.update { it.copy(errors = errors) }; return }
         _state.update { it.copy(saving = true, errors = emptyMap()) }
@@ -204,9 +207,9 @@ class OrganizationViewModel @Inject constructor(
     }
 
     private fun failureTitle(t: OrgTab) = when (t) {
-        OrgTab.Profile -> "Could not save profile"
-        OrgTab.Branding -> "Could not save branding"
-        OrgTab.Whitelist -> "Could not save whitelist"
-        OrgTab.Carry -> "Could not save settings"
+        OrgTab.Profile -> tr("Could not save profile")
+        OrgTab.Branding -> tr("Could not save branding")
+        OrgTab.Whitelist -> tr("Could not save whitelist")
+        OrgTab.Carry -> tr("Could not save settings")
     }
 }

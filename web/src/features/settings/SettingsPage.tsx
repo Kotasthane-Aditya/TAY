@@ -5,25 +5,27 @@ import { AboutTab, NotificationsTab, PreferencesTab, ProfileTab, SecurityTab } f
 import { CategoriesTab } from './CategoriesTab'
 import { IntegrationsTab } from './IntegrationsTab'
 import { DeveloperTab } from './DeveloperTab'
+import { useT, tx } from '@/i18n'
 
 const ALL_TABS = [
-  { value: 'profile', label: 'Profile' },
-  { value: 'preferences', label: 'Preferences' },
-  { value: 'notifications', label: 'Notifications' },
-  { value: 'categories', label: 'Categories' },
-  { value: 'integrations', label: 'Integrations' },
-  { value: 'security', label: 'Security' },
-  { value: 'about', label: 'About' },
-  { value: 'developer', label: 'Developer tools' },
+  { value: 'profile', label: tx('Profile') },
+  { value: 'preferences', label: tx('Preferences') },
+  { value: 'notifications', label: tx('Notifications') },
+  { value: 'categories', label: tx('Categories') },
+  { value: 'integrations', label: tx('Integrations') },
+  { value: 'security', label: tx('Security') },
+  { value: 'about', label: tx('About') },
+  { value: 'developer', label: tx('Developer tools') },
 ] as const
 
 type TabKey = (typeof ALL_TABS)[number]['value']
 
 export default function SettingsPage() {
+  const { t } = useT()
   const [params, setParams] = useSearchParams()
-  const tabs = ALL_TABS.filter((t) => t.value !== 'developer' || env.useMock).map((t) => ({ ...t }))
+  const tabs = ALL_TABS.filter((x) => x.value !== 'developer' || env.useMock).map((x) => ({ value: x.value, label: t(x.label) }))
   const requested = params.get('tab') as TabKey | null
-  const tab: TabKey = requested && tabs.some((t) => t.value === requested) ? requested : 'profile'
+  const tab: TabKey = requested && tabs.some((x) => x.value === requested) ? requested : 'profile'
 
   const select = (v: TabKey) => {
     const next = new URLSearchParams(params)
@@ -33,9 +35,9 @@ export default function SettingsPage() {
 
   return (
     <div className="mx-auto max-w-4xl">
-      <PageHeader title="Settings" subtitle="Manage your profile, preferences and how tay.co.in works for you." />
+      <PageHeader title={t('Settings')} subtitle={t('Manage your profile, preferences and how tay.co.in works for you.')} />
       <Tabs value={tab} onChange={select} tabs={tabs} />
-      <div role="tabpanel" aria-label={tabs.find((t) => t.value === tab)?.label} className="pt-6">
+      <div role="tabpanel" aria-label={tabs.find((x) => x.value === tab)?.label} className="pt-6">
         {tab === 'profile' && <ProfileTab />}
         {tab === 'preferences' && <PreferencesTab />}
         {tab === 'notifications' && <NotificationsTab />}

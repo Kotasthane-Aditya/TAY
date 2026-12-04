@@ -47,11 +47,12 @@ import com.composables.icons.lucide.Cpu
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Sparkles
 import com.composables.icons.lucide.X
+import co.tay.app.core.i18n.tr
 
 /** Chip editor: comma or the keyboard's Done adds a tag, tapping a chip removes it (web `TagInput`). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun TagInput(value: List<String>, onChange: (List<String>) -> Unit, modifier: Modifier = Modifier, label: String? = "Tags") {
+fun TagInput(value: List<String>, onChange: (List<String>) -> Unit, modifier: Modifier = Modifier, label: String? = tr("Tags")) {
     val c = TayTheme.colors
     var draft by rememberSaveable { mutableStateOf("") }
     fun commit(raw: String) {
@@ -59,7 +60,7 @@ fun TagInput(value: List<String>, onChange: (List<String>) -> Unit, modifier: Mo
         if (next != value) onChange(next)
         draft = ""
     }
-    FieldFrame(label, modifier, hint = "Press enter or comma to add a tag.") {
+    FieldFrame(label, modifier, hint = tr("Press enter or comma to add a tag.")) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (value.isNotEmpty()) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -67,7 +68,7 @@ fun TagInput(value: List<String>, onChange: (List<String>) -> Unit, modifier: Mo
                         Row(
                             Modifier.minimumInteractiveComponentSize().clip(AppShapes.chip).background(c.brandSoftOpaque)
                                 .clickable(role = Role.Button) { onChange(value - t) }
-                                .semantics { contentDescription = "Remove tag $t" }
+                                .semantics { contentDescription = tr("Remove tag {t}", "t" to t) }
                                 .padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
@@ -78,7 +79,7 @@ fun TagInput(value: List<String>, onChange: (List<String>) -> Unit, modifier: Mo
                 }
             }
             TayTextField(
-                draft, { v -> if (v.contains(',')) commit(v) else draft = v }, placeholder = if (value.size >= TaskFormLogic.MAX_TAGS) "Tag limit reached" else "Add a tag…",
+                draft, { v -> if (v.contains(',')) commit(v) else draft = v }, placeholder = if (value.size >= TaskFormLogic.MAX_TAGS) tr("Tag limit reached") else tr("Add a tag…"),
                 enabled = value.size < TaskFormLogic.MAX_TAGS, imeAction = androidx.compose.ui.text.input.ImeAction.Done, onImeAction = { if (draft.isNotBlank()) commit(draft) },
             )
         }
@@ -106,14 +107,14 @@ fun PolishCard(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Lucide.Sparkles, null, Modifier.size(18.dp), tint = c.brand)
-            Text("AI suggestion", style = MaterialTheme.typography.titleSmall, color = c.fg)
-            if (provider == "gemini") TayBadge("Gemini", tone = Tone.Brand, icon = Lucide.Sparkles) else TayBadge("Basic extraction", icon = Lucide.Cpu)
+            Text(tr("AI suggestion"), style = MaterialTheme.typography.titleSmall, color = c.fg)
+            if (provider == "gemini") TayBadge(tr("Gemini"), tone = Tone.Brand, icon = Lucide.Sparkles) else TayBadge(tr("Basic extraction"), icon = Lucide.Cpu)
         }
         Text(
             when {
-                rows.isEmpty() -> "Looks good already — the assistant has no changes to suggest."
-                pending.isEmpty() -> "All suggestions applied. Review the form, then save when ready."
-                else -> "${pending.size} suggested change${if (pending.size == 1) "" else "s"}. Nothing is saved until you press Save."
+                rows.isEmpty() -> tr("Looks good already — the assistant has no changes to suggest.")
+                pending.isEmpty() -> tr("All suggestions applied. Review the form, then save when ready.")
+                else -> tr("{count, plural, one {# suggested change. Nothing is saved until you press Save.} other {# suggested changes. Nothing is saved until you press Save.}}", "count" to pending.size)
             },
             style = MaterialTheme.typography.bodySmall, color = c.muted,
         )
@@ -123,17 +124,17 @@ fun PolishCard(
                 Text(r.label, style = MaterialTheme.typography.labelSmall, color = c.subtle)
                 if (!done) Text(r.current, style = MaterialTheme.typography.bodySmall, color = c.muted, textDecoration = TextDecoration.LineThrough, maxLines = 3)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Top) {
-                    if (!done) Icon(Lucide.ArrowRight, "becomes", Modifier.size(14.dp).padding(top = 3.dp), tint = c.subtle)
+                    if (!done) Icon(Lucide.ArrowRight, tr("becomes"), Modifier.size(14.dp).padding(top = 3.dp), tint = c.subtle)
                     Text(r.suggested, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = c.fg)
                 }
-                if (done) TayBadge("Applied", tone = Tone.Success, icon = Lucide.Check)
-                else TayButton("Apply", { onApply(r.field) }, variant = ButtonVariant.Secondary, size = ButtonSize.Sm)
+                if (done) TayBadge(tr("Applied"), tone = Tone.Success, icon = Lucide.Check)
+                else TayButton(tr("Apply"), { onApply(r.field) }, variant = ButtonVariant.Secondary, size = ButtonSize.Sm)
             }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (applied.isNotEmpty()) TayButton("Undo", onUndo, variant = ButtonVariant.Secondary, size = ButtonSize.Sm)
-            if (pending.isNotEmpty()) TayButton("Apply all", onApplyAll, size = ButtonSize.Sm, leadingIcon = Lucide.Check)
-            TayButton("Dismiss", onDismiss, variant = ButtonVariant.Ghost, size = ButtonSize.Sm, leadingIcon = Lucide.X)
+            if (applied.isNotEmpty()) TayButton(tr("Undo"), onUndo, variant = ButtonVariant.Secondary, size = ButtonSize.Sm)
+            if (pending.isNotEmpty()) TayButton(tr("Apply all"), onApplyAll, size = ButtonSize.Sm, leadingIcon = Lucide.Check)
+            TayButton(tr("Dismiss"), onDismiss, variant = ButtonVariant.Ghost, size = ButtonSize.Sm, leadingIcon = Lucide.X)
         }
     }
 }

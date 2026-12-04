@@ -13,6 +13,7 @@ import co.tay.app.data.remote.api.ExpenseApi
 import co.tay.app.data.remote.api.ExtensionApi
 import co.tay.app.data.remote.api.TaskApi
 import co.tay.app.data.remote.dto.ExtractRequest
+import co.tay.app.domain.model.EntryType
 import co.tay.app.domain.model.Task
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -29,6 +30,7 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonPrimitive
 import javax.inject.Inject
 import javax.inject.Singleton
+import co.tay.app.core.i18n.tr
 
 data class FlushResult(val synced: Int = 0, val failed: Int = 0, val conflicts: Int = 0, val retryLater: Boolean = false)
 
@@ -156,6 +158,7 @@ class OutboxProcessor @Inject constructor(
             // The task never reached the server: drop its optimistic copy.
             is OutboxOp.TaskCreate -> tasks.delete(Ids.localId(op.body.clientId))
             is OutboxOp.ExpenseCreate -> expenses.delete(Ids.localId(op.body.clientId))
+            is OutboxOp.IncomeCreate -> expenses.delete(Ids.localId(op.body.clientId))
             // An edit was abandoned: forget the optimistic copy so the next fetch restores the server's.
             else -> op?.taskIdOrNull?.let { id -> tasks.get(id)?.takeIf { it.pendingSync }?.let { tasks.delete(id) } }
         }
@@ -204,6 +207,12 @@ class OutboxProcessor @Inject constructor(
                 expenses.delete(Ids.localId(op.body.clientId))
                 expenses.upsert(created.toEntity(json))
             }
+            is OutboxOp.IncomeCreate -> {
+                // Always the income endpoint: never fall back to /expenses (an older server's 404 is a failed op, not an expense).
+                val created = expenseApi.createIncome(op.body.copy(taskId = op.body.taskId?.let { resolveId(it) }))
+                expenses.delete(Ids.localId(op.body.clientId))
+                expenses.upsert(created.copy(type = EntryType.Income).toEntity(json))
+            }
             is OutboxOp.ExtensionCreate -> extensionApi.create(op.body.copy(taskId = resolveId(op.body.taskId)))
         }
     }
@@ -211,7 +220,7 @@ class OutboxProcessor @Inject constructor(
     private suspend fun resolveId(id: String): String {
         if (!Ids.isLocal(id)) return id
         return kv.getMapping(ID_MAP, id)
-            ?: throw OpFailure(ApiError(ErrorKind.Network, "Waiting for the task to be created"))
+            ?: throw OpFailure(ApiError(ErrorKind.Network, tr("Waiting for the task to be created")))
     }
 
     /**

@@ -3,6 +3,7 @@ package co.tay.app.domain.model
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
+import co.tay.app.core.i18n.tr
 
 // Domain models, mirrored from web/src/types/models.ts. They are @Serializable so the network layer, Room cache and
 // outbox share one definition (no parallel DTO hierarchy). Every enum-typed property has a default so an unknown
@@ -48,21 +49,21 @@ object Perm {
     )
 
     fun label(p: String): String = when (p) {
-        TASK_CREATE -> "Create tasks"
-        TASK_ASSIGN -> "Assign tasks"
-        TASK_BULK -> "Bulk upload tasks"
-        TASK_DELETE_ANY -> "Delete any task"
-        TASK_VIEW_ALL -> "View all organisation tasks"
-        EXTENSION_APPROVE -> "Approve deadline extensions"
-        EMPLOYEE_MANAGE -> "Manage employees"
-        ROLE_MANAGE -> "Manage roles & permissions"
-        CATEGORY_MANAGE -> "Manage categories"
-        ORG_MANAGE -> "Manage organisation settings"
-        BRANDING_MANAGE -> "Manage branding"
-        NOTIFICATION_RULES_MANAGE -> "Manage notification rules"
-        REPORT_VIEW -> "View reports"
-        REPORT_EXPORT -> "Export reports"
-        EXPENSE_VIEW_ALL -> "View team expenses"
+        TASK_CREATE -> tr("Create tasks")
+        TASK_ASSIGN -> tr("Assign tasks")
+        TASK_BULK -> tr("Bulk upload tasks")
+        TASK_DELETE_ANY -> tr("Delete any task")
+        TASK_VIEW_ALL -> tr("View all organisation tasks")
+        EXTENSION_APPROVE -> tr("Approve deadline extensions")
+        EMPLOYEE_MANAGE -> tr("Manage employees")
+        ROLE_MANAGE -> tr("Manage roles & permissions")
+        CATEGORY_MANAGE -> tr("Manage categories")
+        ORG_MANAGE -> tr("Manage organisation settings")
+        BRANDING_MANAGE -> tr("Manage branding")
+        NOTIFICATION_RULES_MANAGE -> tr("Manage notification rules")
+        REPORT_VIEW -> tr("View reports")
+        REPORT_EXPORT -> tr("Export reports")
+        EXPENSE_VIEW_ALL -> tr("View team expenses")
         else -> p
     }
 }
@@ -204,12 +205,12 @@ data class Category(
 data class Team(val id: String, val orgId: String = "", val name: String, val memberIds: List<String> = emptyList())
 
 @Serializable enum class Priority { @SerialName("high") High, @SerialName("medium") Medium, @SerialName("low") Low;
-    val label: String get() = when (this) { High -> "High"; Medium -> "Medium"; Low -> "Low" }
+    val label: String get() = when (this) { High -> tr("High"); Medium -> tr("Medium"); Low -> tr("Low") }
     val wire: String get() = name.lowercase()
 }
 
 @Serializable enum class TaskStatus { @SerialName("pending") Pending, @SerialName("in_progress") InProgress, @SerialName("completed") Completed, @SerialName("overdue") Overdue;
-    val label: String get() = when (this) { Pending -> "Pending"; InProgress -> "In progress"; Completed -> "Completed"; Overdue -> "Overdue" }
+    val label: String get() = when (this) { Pending -> tr("Pending"); InProgress -> tr("In progress"); Completed -> tr("Completed"); Overdue -> tr("Overdue") }
     val wire: String get() = when (this) { Pending -> "pending"; InProgress -> "in_progress"; Completed -> "completed"; Overdue -> "overdue" }
 }
 
@@ -333,8 +334,8 @@ enum class NotificationEvent {
     @SerialName("task_overdue") TaskOverdue;
 
     val label: String get() = when (this) {
-        TaskAssigned -> "Task assigned"; TaskUpdated -> "Task updated"; DeadlineApproaching -> "Deadline approaching"
-        FollowUpDue -> "Follow-up due"; TaskOverdue -> "Task overdue"
+        TaskAssigned -> tr("Task assigned"); TaskUpdated -> tr("Task updated"); DeadlineApproaching -> tr("Deadline approaching")
+        FollowUpDue -> tr("Follow-up due"); TaskOverdue -> tr("Task overdue")
     }
 }
 
@@ -366,13 +367,42 @@ data class AppNotification(
     val link: String? = null,
 )
 
+/** What an Accounts entry is. Expenses and income share the model, the cache and the screen but never mix in a list. */
+@Serializable
+enum class EntryType(val wire: String) {
+    @SerialName("expense") Expense("expense"),
+    @SerialName("income") Income("income");
+
+    companion object {
+        /** Unknown / missing values are expenses: old servers and old cached rows only ever knew expenses. */
+        fun fromWire(value: String?): EntryType = entries.firstOrNull { it.wire == value } ?: Expense
+    }
+}
+
+/**
+ * One enum for both kinds of entry (the wire names are what the API uses). Expense categories are the first nine;
+ * `salary..gift` are income-only; [Other] belongs to both. Always go through [forType] when offering a choice, so an
+ * expense picker never shows income categories and vice versa.
+ */
 @Serializable
 enum class ExpenseCategory(val label: String) {
-    @SerialName("travel") Travel("Travel"), @SerialName("food") Food("Food"), @SerialName("fuel") Fuel("Fuel"),
-    @SerialName("office") Office("Office"), @SerialName("utilities") Utilities("Utilities"), @SerialName("client") Client("Client"),
-    @SerialName("medical") Medical("Medical"), @SerialName("shopping") Shopping("Shopping"), @SerialName("other") Other("Other");
+    @SerialName("travel") Travel(tr("Travel")), @SerialName("food") Food(tr("Food")), @SerialName("fuel") Fuel(tr("Fuel")),
+    @SerialName("office") Office(tr("Office")), @SerialName("utilities") Utilities(tr("Utilities")), @SerialName("client") Client(tr("Client")),
+    @SerialName("medical") Medical(tr("Medical")), @SerialName("shopping") Shopping(tr("Shopping")), @SerialName("other") Other(tr("Other")),
+    @SerialName("salary") Salary(tr("Salary")), @SerialName("business") Business(tr("Business")), @SerialName("freelance") Freelance(tr("Freelance")),
+    @SerialName("investment") Investment(tr("Investment")), @SerialName("refund") Refund(tr("Refund")), @SerialName("gift") Gift(tr("Gift"));
 
     val wire: String get() = name.lowercase()
+
+    fun isValidFor(type: EntryType): Boolean = this in forType(type)
+
+    companion object {
+        private val EXPENSE = listOf(Travel, Food, Fuel, Office, Utilities, Client, Medical, Shopping, Other)
+        private val INCOME = listOf(Salary, Business, Freelance, Investment, Refund, Gift, Other)
+
+        /** The categories offered for [type], in display order. */
+        fun forType(type: EntryType): List<ExpenseCategory> = if (type == EntryType.Income) INCOME else EXPENSE
+    }
 }
 
 @Serializable enum class ExpenseSource { @SerialName("text") Text, @SerialName("voice") Voice, @SerialName("form") Form }
@@ -380,6 +410,8 @@ enum class ExpenseCategory(val label: String) {
 @Serializable
 data class Expense(
     val id: String,
+    /** Missing on servers that predate income: those entries are expenses. */
+    val type: EntryType = EntryType.Expense,
     val orgId: String? = null,
     val userId: String = "",
     val userName: String? = null,

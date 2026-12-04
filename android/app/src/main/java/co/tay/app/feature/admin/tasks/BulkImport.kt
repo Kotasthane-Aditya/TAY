@@ -6,6 +6,7 @@ import co.tay.app.core.export.TabularRow
 import co.tay.app.core.export.XlsxFormatException
 import co.tay.app.core.export.XlsxReader
 import co.tay.app.core.export.XlsxSheet
+import co.tay.app.core.i18n.tr
 import co.tay.app.data.remote.dto.BulkCreateRow
 import co.tay.app.domain.model.Category
 import java.io.FilterInputStream
@@ -24,7 +25,13 @@ enum class BulkField(val label: String, val required: Boolean, val aliases: List
     Priority("Priority", false, listOf("priority", "prio", "urgency", "importance")),
     DueDate("Due Date", false, listOf("due date", "due", "deadline", "duedate", "due on", "due at", "date")),
     AssigneeEmails("Assignee Emails", false, listOf("assignee emails", "assignee email", "assignees", "assignee", "emails", "email", "assigned to", "owner", "owner email")),
-    Tags("Tags", false, listOf("tags", "tag", "labels", "label", "keywords")),
+    Tags("Tags", false, listOf("tags", "tag", "labels", "label", "keywords"));
+
+    /** [label] is the column header written to / matched in files (always English); this is the translated name shown in the app. */
+    val title: String get() = when (this) {
+        Title -> tr("Title"); Description -> tr("Description"); Category -> tr("Category"); Priority -> tr("Priority")
+        DueDate -> tr("Due Date"); AssigneeEmails -> tr("Assignee Emails"); Tags -> tr("Tags")
+    }
 }
 
 /** A spreadsheet read into memory: the header cells and the non-empty data rows (capped at [BulkImport.MAX_ROWS]). */
@@ -98,26 +105,26 @@ object BulkImport {
      * Throws [BulkFileException] with a user-facing message.
      */
     fun parse(fileName: String, sizeBytes: Long, open: () -> InputStream): ParsedSheet {
-        if (sizeBytes > MAX_BYTES) throw BulkFileException("File is ${co.tay.app.core.utilities.Format.bytes(sizeBytes)}. The limit is ${co.tay.app.core.utilities.Format.bytes(MAX_BYTES)}.")
+        if (sizeBytes > MAX_BYTES) throw BulkFileException(tr("File is {size}. The limit is {limit}.", "size" to co.tay.app.core.utilities.Format.bytes(sizeBytes), "limit" to co.tay.app.core.utilities.Format.bytes(MAX_BYTES)))
         val limited = { LimitedInputStream(open(), MAX_BYTES) }
         val kind = kindOf(fileName, open)
         try {
             return when (kind) {
                 Kind.Xlsx -> parseXlsx(fileName, sizeBytes, limited)
                 Kind.Csv -> parseCsv(fileName, sizeBytes, limited)
-                Kind.LegacyXls -> throw BulkFileException("Old .xls files can't be read. Save the sheet as .xlsx or .csv and try again.")
-                Kind.Unknown -> throw BulkFileException("Upload a .csv or .xlsx file.")
+                Kind.LegacyXls -> throw BulkFileException(tr("Old .xls files can't be read. Save the sheet as .xlsx or .csv and try again."))
+                Kind.Unknown -> throw BulkFileException(tr("Upload a .csv or .xlsx file."))
             }
         } catch (e: BulkFileException) {
             throw e
         } catch (e: XlsxFormatException) {
-            throw BulkFileException(e.message ?: "Could not read this file.")
+            throw BulkFileException(e.message ?: tr("Could not read this file."))
         } catch (e: CsvFormatException) {
-            throw BulkFileException(e.message ?: "Could not read this file.")
+            throw BulkFileException(e.message ?: tr("Could not read this file."))
         } catch (e: LimitedInputStream.TooLarge) {
-            throw BulkFileException("File is larger than ${co.tay.app.core.utilities.Format.bytes(MAX_BYTES)}.")
+            throw BulkFileException(tr("File is larger than {limit}.", "limit" to co.tay.app.core.utilities.Format.bytes(MAX_BYTES)))
         } catch (e: IOException) {
-            throw BulkFileException("Could not read this file.")
+            throw BulkFileException(tr("Could not read this file."))
         }
     }
 
@@ -186,17 +193,17 @@ object BulkImport {
     }
 
     private fun build(fileName: String, size: Long, rows: List<TabularRow>): ParsedSheet {
-        if (rows.isEmpty()) throw BulkFileException("The file is empty.")
+        if (rows.isEmpty()) throw BulkFileException(tr("The file is empty."))
         val headers = rows.first().cells.map { it.trim() }
         val data = rows.drop(1)
-        if (data.isEmpty()) throw BulkFileException("No data rows found under the header row.")
-        if (data.size > MAX_ROWS) throw BulkFileException("The file has more than $MAX_ROWS rows. The limit is $MAX_ROWS per upload — split it into smaller files.")
+        if (data.isEmpty()) throw BulkFileException(tr("No data rows found under the header row."))
+        if (data.size > MAX_ROWS) throw BulkFileException(tr("The file has more than {maxRows} rows. The limit is {maxRows} per upload — split it into smaller files.", "maxRows" to MAX_ROWS))
         return ParsedSheet(fileName, size, headers, data)
     }
 
     // ---------- template ----------
 
-    private val INSTRUCTION_ROWS_HEADER = listOf("Column", "How to fill it")
+    private fun instructionRowsHeader() = listOf(tr("Column"), tr("How to fill it"))
 
     /** First two active categories (or the preferred prefixes) for the sample rows, as in the web template. */
     private fun samplePrefix(categories: List<Category>, preferred: String, i: Int): String {
@@ -221,16 +228,16 @@ object BulkImport {
             XlsxSheet(
                 "Instructions",
                 listOf(
-                    INSTRUCTION_ROWS_HEADER,
-                    listOf("Title", "Required. Short action, e.g. \"Submit audit report\"."),
-                    listOf("Description", "Optional details."),
-                    listOf("Category", "Optional. Category prefix or name. Available: $available. Tasks get the next number in that category (e.g. HR-0001)."),
-                    listOf("Priority", "High, Medium or Low. Defaults to Medium."),
-                    listOf("Due Date", "yyyy-mm-dd (or a date cell). Date-only deadlines default to 6:00 PM."),
-                    listOf("Assignee Emails", "Emails of active employees, separated by ; or ,. Leave blank to assign to yourself."),
-                    listOf("Tags", "Optional, separated by commas."),
+                    instructionRowsHeader(),
+                    listOf("Title", tr("Required. Short action, e.g. \"Submit audit report\".")),
+                    listOf("Description", tr("Optional details.")),
+                    listOf("Category", tr("Optional. Category prefix or name. Available: {available}. Tasks get the next number in that category (e.g. HR-0001).", "available" to available)),
+                    listOf("Priority", tr("High, Medium or Low. Defaults to Medium.")),
+                    listOf("Due Date", tr("yyyy-mm-dd (or a date cell). Date-only deadlines default to 6:00 PM.")),
+                    listOf("Assignee Emails", tr("Emails of active employees, separated by ; or ,. Leave blank to assign to yourself.")),
+                    listOf("Tags", tr("Optional, separated by commas.")),
                     listOf("", ""),
-                    listOf("Limits", "Up to $MAX_ROWS rows and ${co.tay.app.core.utilities.Format.bytes(MAX_BYTES)} per file. Keep the header row as the first row of the \"Tasks\" sheet."),
+                    listOf(tr("Limits"), tr("Up to {maxRows} rows and {size} per file. Keep the header row as the first row of the \"Tasks\" sheet.", "maxRows" to MAX_ROWS, "size" to co.tay.app.core.utilities.Format.bytes(MAX_BYTES))),
                 ),
                 columnWidths = listOf(20.0, 90.0),
             ),
@@ -239,7 +246,7 @@ object BulkImport {
 
     /** Row, title and the server's messages for every row that failed validation or import. */
     fun errorReportRows(drafts: List<BulkDraft>, failures: Map<Int, List<String>>): List<List<Any?>> =
-        listOf(listOf<Any?>("Row number", "Title", "Errors")) +
+        listOf(listOf<Any?>(tr("Row number"), tr("Title"), tr("Errors"))) +
             drafts.filter { it.rowNumber in failures }.map { listOf<Any?>(it.rowNumber, it[BulkField.Title], failures.getValue(it.rowNumber).joinToString("; ")) }
 }
 

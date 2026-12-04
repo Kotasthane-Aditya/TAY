@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 export const PRODUCT_NAME = 'tay.co.in';
+/** Display name shown in the app header/sidebar (the domain stays in PRODUCT_NAME for emails and links). */
+export const BRAND_NAME = 'TAY';
 
 /** Placeholder secrets that must never reach production. */
 const DEFAULT_JWT_SECRETS = new Set(['development-only-secret-replace-me', 'replace-with-at-least-32-random-bytes', 'change-me', 'secret']);
@@ -142,6 +144,26 @@ export function config(env = process.env) {
       geminiTimeoutMs: Number(env.GEMINI_TIMEOUT_MS) > 0 ? Number(env.GEMINI_TIMEOUT_MS) : 25000,
       // Gemini 3.x thinking level: MINIMAL | LOW | MEDIUM | HIGH. LOW = fast structured extraction. Empty = model default.
       geminiThinkingLevel: (env.GEMINI_THINKING_LEVEL ?? 'LOW').trim(),
+    },
+    // Server-side speech-to-text (POST /ai/transcribe). STT_PROVIDER=none (default) keeps the endpoint on its legacy
+    // behaviour (echo of a client transcript); STT_PROVIDER=gemini sends the audio to Google's dedicated transcription model
+    // using GEMINI_API_KEY (read from the environment only). The numeric limits are safeguards, not Google quotas.
+    stt: {
+      provider: (env.STT_PROVIDER || 'none').trim().toLowerCase(),
+      geminiApiKey: (env.GEMINI_API_KEY || '').trim(),
+      model: (env.STT_GEMINI_MODEL || '').trim() || 'gemini-3.5-transcribe',
+      // Interactions API revision header; empty omits it.
+      apiRevision: env.STT_API_REVISION === undefined ? '2026-05-20' : env.STT_API_REVISION.trim(),
+      timeoutMs: Number(env.STT_TIMEOUT_MS) > 0 ? Number(env.STT_TIMEOUT_MS) : 30000,
+      maxDurationSeconds: int(env.STT_MAX_DURATION_SECONDS, 120) || 120,
+      maxUploadBytes: (int(env.STT_MAX_UPLOAD_MB, 10) || 10) * 1024 * 1024,
+      ratePerMinute: int(env.STT_RATE_PER_MINUTE, 6),
+      maxConcurrent: int(env.STT_MAX_CONCURRENT, 4) || 4,
+      // Monthly usage caps (0 = unlimited). Per user and across the whole deployment (the spending cap).
+      monthlyRequestsPerUser: int(env.STT_MONTHLY_REQUESTS_PER_USER, 300),
+      monthlySecondsPerUser: int(env.STT_MONTHLY_SECONDS_PER_USER, 7200),
+      monthlyRequestsGlobal: int(env.STT_MONTHLY_REQUESTS_GLOBAL, 30000),
+      monthlySecondsGlobal: int(env.STT_MONTHLY_SECONDS_GLOBAL, 360000),
     },
   };
 }

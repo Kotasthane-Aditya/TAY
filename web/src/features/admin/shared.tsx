@@ -3,6 +3,7 @@ import type { CSSProperties, ReactNode } from 'react'
 import { ApiError } from '@/api/http'
 import { Card, CardHeader } from '@/components/ui/primitives'
 import { cn } from '@/lib/format'
+import { t } from '@/i18n'
 
 // ---------- Errors ----------
 
@@ -10,8 +11,9 @@ export function errorFields(e: unknown): Record<string, string> {
   return e instanceof ApiError && e.fields ? e.fields : {}
 }
 
+/** Text for an error shown to the user, in the interface language (server messages are translated when known, else shown as sent). */
 export function errorMessage(e: unknown, fallback = 'Something went wrong') {
-  return e instanceof Error && e.message ? e.message : fallback
+  return t(e instanceof Error && e.message ? e.message : fallback)
 }
 
 // ---------- Chart theme (recharts) ----------
@@ -59,10 +61,10 @@ export function Legend({ items }: { items: { label: string; color: string }[] })
 
 // ---------- Formatting ----------
 
-export function fmtHours(h: number) {
+export function fmtHours(h: number, tr: (key: string, vars?: Record<string, string | number>) => string = t) {
   if (!h) return '—'
-  if (h > 48) return `${(h / 24).toFixed(1)} days`
-  return `${h.toFixed(h < 10 ? 1 : 0)} h`
+  if (h > 48) return tr('{value} days', { value: (h / 24).toFixed(1) })
+  return tr('{value} h', { value: h.toFixed(h < 10 ? 1 : 0) })
 }
 
 export const pct = (n: number) => `${Math.round(n)}%`

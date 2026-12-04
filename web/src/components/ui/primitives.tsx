@@ -1,6 +1,7 @@
 import { forwardRef, useId, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 import { Loader2 } from 'lucide-react'
 import { cn, initials } from '@/lib/format'
+import { useT } from '@/i18n'
 
 // ---------- Button ----------
 
@@ -132,7 +133,8 @@ type SelectProps = SelectHTMLAttributes<HTMLSelectElement> & {
   hint?: ReactNode
   error?: string
   wrapperClassName?: string
-  options: { value: string; label: string; disabled?: boolean }[]
+  /** `group` renders the option inside an <optgroup> with that label (ungrouped options come first). */
+  options: { value: string; label: string; disabled?: boolean; group?: string }[]
   placeholder?: string
 }
 
@@ -150,10 +152,23 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
           {...rest}
         >
           {placeholder !== undefined && <option value="">{placeholder}</option>}
-          {options.map((o) => (
-            <option key={o.value} value={o.value} disabled={o.disabled}>
-              {o.label}
-            </option>
+          {options
+            .filter((o) => !o.group)
+            .map((o) => (
+              <option key={o.value} value={o.value} disabled={o.disabled}>
+                {o.label}
+              </option>
+            ))}
+          {[...new Set(options.map((o) => o.group).filter((g): g is string => !!g))].map((g) => (
+            <optgroup key={g} label={g}>
+              {options
+                .filter((o) => o.group === g)
+                .map((o) => (
+                  <option key={o.value} value={o.value} disabled={o.disabled}>
+                    {o.label}
+                  </option>
+                ))}
+            </optgroup>
           ))}
         </select>
       )}
@@ -239,11 +254,12 @@ export function CardHeader({ title, subtitle, action, className }: { title: Reac
   )
 }
 
-export function Spinner({ className, label = 'Loading' }: { className?: string; label?: string }) {
+export function Spinner({ className, label }: { className?: string; label?: string }) {
+  const { t } = useT()
   return (
     <span role="status" className={cn('inline-flex items-center gap-2 text-sm text-muted', className)}>
       <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-      <span className="sr-only">{label}</span>
+      <span className="sr-only">{label ?? t('Loading')}</span>
     </span>
   )
 }
@@ -295,13 +311,13 @@ export function EmptyState({ icon, title, body, action, className }: { icon?: Re
 }
 
 export function ErrorState({ error, onRetry }: { error: Error; onRetry?: () => void }) {
+  const { t } = useT()
   return (
     <div role="alert" className="flex flex-col items-center gap-3 rounded-lg border border-danger/30 bg-danger-soft p-6 text-center">
-      <p className="text-sm font-medium text-danger">{error.message || 'Something went wrong'}</p>
+      <p className="text-sm font-medium text-danger">{error.message || t('Something went wrong')}</p>
       {onRetry && (
         <Button size="sm" variant="secondary" onClick={onRetry}>
-          Try again
-        </Button>
+          {t('Try again')}</Button>
       )}
     </div>
   )
@@ -327,16 +343,29 @@ export function StatCard({ label, value, icon, tone = 'brand', hint, onClick }: 
       {icon && <span className={cn('rounded-xl p-2.5', tones[tone])}>{icon}</span>}
       <span className="min-w-0">
         <span className="block text-xs font-medium tracking-wide text-subtle uppercase">{label}</span>
-        <span className="block text-2xl font-semibold text-fg tabular-nums">{value}</span>
+        <span className="block text-2xl font-semibold text-fg tabular-nums">{typeof value === 'number' ? value.toLocaleString('en-IN') : value}</span>
         {hint && <span className="block text-xs text-muted">{hint}</span>}
       </span>
     </Comp>
   )
 }
 
-export function Segmented<T extends string>({ value, onChange, options, label }: { value: T; onChange: (v: T) => void; options: { value: T; label: ReactNode; icon?: ReactNode }[]; label: string }) {
+export function Segmented<T extends string>({
+  value,
+  onChange,
+  options,
+  label,
+  fullWidthOnMobile,
+}: {
+  value: T
+  onChange: (v: T) => void
+  options: { value: T; label: ReactNode; icon?: ReactNode }[]
+  label: string
+  /** Stretch to the container on phones, each option sharing the width equally. */
+  fullWidthOnMobile?: boolean
+}) {
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex rounded-lg border border-border bg-surface-2 p-0.5">
+    <div role="radiogroup" aria-label={label} className={cn('rounded-lg border border-border bg-surface-2 p-0.5', fullWidthOnMobile ? 'flex w-full sm:inline-flex sm:w-auto' : 'inline-flex')}>
       {options.map((o) => (
         <button
           key={o.value}
@@ -344,7 +373,11 @@ export function Segmented<T extends string>({ value, onChange, options, label }:
           role="radio"
           aria-checked={value === o.value}
           onClick={() => onChange(o.value)}
-          className={cn('inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors', value === o.value ? 'bg-surface text-fg shadow-sm' : 'text-muted hover:text-fg')}
+          className={cn(
+            'inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
+            fullWidthOnMobile && 'flex-1 sm:flex-none',
+            value === o.value ? 'bg-surface text-fg shadow-sm' : 'text-muted hover:text-fg',
+          )}
         >
           {o.icon}
           {o.label}

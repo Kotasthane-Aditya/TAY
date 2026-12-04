@@ -43,6 +43,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.TimeZone
 import javax.inject.Inject
+import co.tay.app.core.i18n.tr
 
 /** Form as it was when an AI suggestion arrived (rows are diffed against it, Undo restores it) plus what was applied. */
 data class PolishState(val suggestion: PolishTaskResponse, val base: TaskFormState, val applied: Set<PolishField> = emptySet())
@@ -192,8 +193,8 @@ class TaskFormViewModel @Inject constructor(
             is AppResult.Success -> {
                 val task = r.value.data
                 reminders.schedule(task)
-                if (r.value.queued) messenger.warning("Saved offline", "The task will sync when you’re back online.")
-                else messenger.success("Task created", if (task.number != null) "${task.number} · ${task.title}" else task.title)
+                if (r.value.queued) messenger.warning(tr("Saved offline"), tr("The task will sync when you’re back online."))
+                else messenger.success(tr("Task created"), if (task.number != null) "${task.number} · ${task.title}" else task.title)
                 if (another) {
                     _state.update { it.copy(form = TaskFormLogic.emptyForm(user?.id).copy(categoryId = s.form.categoryId, assigneeIds = s.form.assigneeIds, teamId = s.form.teamId), errors = emptyMap(), polish = null, resetTick = it.resetTick + 1) }
                     queue.clear()
@@ -227,7 +228,7 @@ class TaskFormViewModel @Inject constructor(
                     else -> null
                 }
                 if (r is AppResult.Failure) { handleError(r.error); return }
-            } else skipped += "follow-up"
+            } else skipped += "followUp"
         }
         if (newFiles.isNotEmpty()) {
             if (canServer) {
@@ -235,10 +236,17 @@ class TaskFormViewModel @Inject constructor(
                 if (r is AppResult.Failure) { handleError(r.error); return }
             } else skipped += "attachments"
         }
-        if (!hasPatch && !followChanged && newFiles.isEmpty()) messenger.info("No changes to save")
+        if (!hasPatch && !followChanged && newFiles.isEmpty()) messenger.info(tr("No changes to save"))
         else {
-            if (queued) messenger.warning("Saved offline", "Your changes will sync when you’re back online.") else messenger.success("Task updated")
-            if (skipped.isNotEmpty()) messenger.warning("Couldn’t update ${skipped.joinToString(" and ")} offline", "Edit them again once you’re online.")
+            if (queued) messenger.warning(tr("Saved offline"), tr("Your changes will sync when you’re back online.")) else messenger.success(tr("Task updated"))
+            if (skipped.isNotEmpty()) messenger.warning(
+                when {
+                    skipped.size > 1 -> tr("Couldn’t update follow-up and attachments offline")
+                    skipped.first() == "followUp" -> tr("Couldn’t update follow-up offline")
+                    else -> tr("Couldn’t update attachments offline")
+                },
+                tr("Edit them again once you’re online."),
+            )
         }
         _effects.send(FormEffect.Saved(current.id.takeUnless { Ids.isLocal(it) }, created = false))
     }
@@ -260,10 +268,10 @@ class TaskFormViewModel @Inject constructor(
                 is AppResult.Failure -> {
                     _state.update { it.copy(polishing = false) }
                     messenger.error(
-                        "Couldn’t improve this task",
+                        tr("Couldn’t improve this task"),
                         when (r.error.kind) {
-                            ErrorKind.AiUnavailable -> "The AI service is unavailable right now. Your text is unchanged."
-                            ErrorKind.Offline, ErrorKind.Network -> "You’re offline — try again once you’re connected."
+                            ErrorKind.AiUnavailable -> tr("The AI service is unavailable right now. Your text is unchanged.")
+                            ErrorKind.Offline, ErrorKind.Network -> tr("You’re offline — try again once you’re connected.")
                             else -> r.error.message
                         },
                     )
@@ -285,7 +293,7 @@ class TaskFormViewModel @Inject constructor(
             val p = s.polish ?: return@update s
             s.copy(form = TaskFormLogic.undoPolish(s.form, p.base, p.applied), polish = p.copy(applied = emptySet()))
         }
-        messenger.info("AI changes undone")
+        messenger.info(tr("AI changes undone"))
     }
 
     override fun dismissPolish() { _state.update { it.copy(polish = null) } }

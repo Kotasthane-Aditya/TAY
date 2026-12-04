@@ -12,22 +12,24 @@ import { taskCommands } from '@/store/taskStore'
 import { toast, useUiStore } from '@/store/uiStore'
 import { useAuthStore } from '@/store/authStore'
 import { connectivity } from '@/offline/connectivity'
+import { t, useT, tx } from '@/i18n'
 
 function reportResult(queued: boolean, ok: string) {
-  toast(queued ? { kind: 'warning', title: 'Saved offline', body: `${ok} — will sync when you reconnect.` } : { kind: 'success', title: ok })
+  toast(queued ? { kind: 'warning', title: t('Saved offline'), body: t('{message} — will sync when you reconnect.', { message: ok }) } : { kind: 'success', title: ok })
 }
 
 // ---------- Snooze / reschedule ----------
 
 const PRESETS = [
-  { label: '1 hour', at: () => addHours(new Date(), 1) },
-  { label: '3 hours', at: () => addHours(new Date(), 3) },
-  { label: 'Tomorrow 9 AM', at: () => setMinutes(setHours(addDays(startOfDay(new Date()), 1), 9), 0) },
-  { label: 'In 2 days', at: () => setMinutes(setHours(addDays(startOfDay(new Date()), 2), 9), 0) },
-  { label: 'Next week', at: () => setMinutes(setHours(addDays(startOfDay(new Date()), 7), 9), 0) },
+  { label: tx('1 hour'), at: () => addHours(new Date(), 1) },
+  { label: tx('3 hours'), at: () => addHours(new Date(), 3) },
+  { label: tx('Tomorrow 9 AM'), at: () => setMinutes(setHours(addDays(startOfDay(new Date()), 1), 9), 0) },
+  { label: tx('In 2 days'), at: () => setMinutes(setHours(addDays(startOfDay(new Date()), 2), 9), 0) },
+  { label: tx('Next week'), at: () => setMinutes(setHours(addDays(startOfDay(new Date()), 7), 9), 0) },
 ]
 
 export function SnoozeModal({ task, open, onClose, onDone }: { task: Task; open: boolean; onClose: () => void; onDone: (t: Task) => void }) {
+  const { t } = useT()
   const user = useAuthStore((s) => s.user)!
   // Assignees of a manager-owned task may only snooze the reminder; deadline moves need approval.
   const canMoveDeadline = !task.orgId || task.createdBy === user.id || user.permissions.includes('task.assign')
@@ -39,11 +41,11 @@ export function SnoozeModal({ task, open, onClose, onDone }: { task: Task; open:
 
   async function submit() {
     const iso = fromLocalInput(until)
-    if (!iso || new Date(iso) <= new Date()) return setError('Pick a time in the future')
+    if (!iso || new Date(iso) <= new Date()) return setError(t('Pick a time in the future'))
     setBusy(true)
     try {
       const res = await taskCommands.snooze(task, { target, until: iso, reason: reason.trim() || undefined })
-      reportResult(res.queued, target === 'deadline' ? `Deadline moved to ${fmtDate(iso, true)}` : `Reminder snoozed until ${fmtDate(iso, true)}`)
+      reportResult(res.queued, target === 'deadline' ? t('Deadline moved to {date}', { date: fmtDate(iso, true) }) : t('Reminder snoozed until {date}', { date: fmtDate(iso, true) }))
       onDone(res.data)
       onClose()
     } catch (e) {
@@ -57,15 +59,14 @@ export function SnoozeModal({ task, open, onClose, onDone }: { task: Task; open:
     <Modal
       open={open}
       onClose={onClose}
-      title="Snooze or reschedule"
+      title={t('Snooze or reschedule')}
       description={task.title}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
+            {t('Cancel')}</Button>
           <Button onClick={submit} loading={busy}>
-            {target === 'deadline' ? 'Reschedule' : 'Snooze'}
+            {target === 'deadline' ? t('Reschedule') : t('Snooze')}
           </Button>
         </>
       }
@@ -73,27 +74,27 @@ export function SnoozeModal({ task, open, onClose, onDone }: { task: Task; open:
       <div className="space-y-4">
         {canMoveDeadline ? (
           <Segmented
-            label="What to move"
+            label={t('What to move')}
             value={target}
             onChange={setTarget}
             options={[
-              { value: 'reminder', label: 'Reminder' },
-              { value: 'deadline', label: 'Deadline' },
+              { value: 'reminder', label: t('Reminder') },
+              { value: 'deadline', label: t('Deadline') },
             ]}
           />
         ) : (
-          <p className="rounded-lg bg-info-soft p-3 text-sm text-info">The deadline is set by your manager. You can snooze the reminder here, or request an extension to move the deadline.</p>
+          <p className="rounded-lg bg-info-soft p-3 text-sm text-info">{t('The deadline is set by your manager. You can snooze the reminder here, or request an extension to move the deadline.')}</p>
         )}
         <div className="flex flex-wrap gap-2">
           {PRESETS.map((p) => (
             <button key={p.label} type="button" onClick={() => setUntil(toLocalInput(p.at().toISOString()))} className="rounded-full border border-border px-3 py-1 text-sm text-muted hover:border-brand hover:text-fg">
-              {p.label}
+              {t(p.label)}
             </button>
           ))}
         </div>
-        <Input type="datetime-local" label="Until" value={until} onChange={(e) => setUntil(e.target.value)} error={error} min={toLocalInput(new Date().toISOString())} />
-        {target === 'deadline' && task.dueAt && <p className="text-xs text-subtle">Current deadline: {fmtDate(task.dueAt, true)}. The change is recorded in the deadline history.</p>}
-        <Textarea label="Reason (optional)" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Waiting on inputs from finance" className="min-h-16" />
+        <Input type="datetime-local" label={t('Until')} value={until} onChange={(e) => setUntil(e.target.value)} error={error} min={toLocalInput(new Date().toISOString())} />
+        {target === 'deadline' && task.dueAt && <p className="text-xs text-subtle">{t('Current deadline: {date}. The change is recorded in the deadline history.', { date: fmtDate(task.dueAt, true) })}</p>}
+        <Textarea label={t('Reason (optional)')} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={t('e.g. Waiting on inputs from finance')} className="min-h-16" />
       </div>
     </Modal>
   )
@@ -102,6 +103,7 @@ export function SnoozeModal({ task, open, onClose, onDone }: { task: Task; open:
 // ---------- Extension request ----------
 
 export function ExtensionModal({ task, open, onClose, onDone }: { task: Task; open: boolean; onClose: () => void; onDone: () => void }) {
+  const { t } = useT()
   const base = task.dueAt && new Date(task.dueAt) > new Date() ? new Date(task.dueAt) : new Date()
   const [date, setDate] = useState(toLocalInput(addDays(base, 2).toISOString()))
   const [reason, setReason] = useState('')
@@ -111,14 +113,14 @@ export function ExtensionModal({ task, open, onClose, onDone }: { task: Task; op
   async function submit() {
     const iso = fromLocalInput(date)
     const errs: Record<string, string> = {}
-    if (!iso || (task.dueAt && iso <= task.dueAt)) errs.requestedDueAt = 'Pick a date after the current deadline'
-    if (reason.trim().length < 5) errs.reason = 'Give a short reason (at least 5 characters)'
+    if (!iso || (task.dueAt && iso <= task.dueAt)) errs.requestedDueAt = t('Pick a date after the current deadline')
+    if (reason.trim().length < 5) errs.reason = t('Give a short reason (at least 5 characters)')
     setErrors(errs)
     if (Object.keys(errs).length) return
     setBusy(true)
     try {
       const res = await taskCommands.requestExtension(task, { requestedDueAt: iso!, reason: reason.trim() })
-      reportResult(res.queued, 'Extension request sent to your manager')
+      reportResult(res.queued, t('Extension request sent to your manager'))
       onDone()
       onClose()
     } catch (e) {
@@ -133,27 +135,25 @@ export function ExtensionModal({ task, open, onClose, onDone }: { task: Task; op
     <Modal
       open={open}
       onClose={onClose}
-      title="Request more time"
-      description="Your request is routed to your manager or admin for approval."
+      title={t('Request more time')}
+      description={t('Your request is routed to your manager or admin for approval.')}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
+            {t('Cancel')}</Button>
           <Button onClick={submit} loading={busy}>
-            Send request
-          </Button>
+            {t('Send request')}</Button>
         </>
       }
     >
       <div className="space-y-4">
         <div className="rounded-lg bg-surface-2 p-3 text-sm">
           <p className="text-muted">
-            Current deadline: <span className="font-medium text-fg">{fmtDate(task.dueAt, true)}</span>
+            {t('Current deadline:')} <span className="font-medium text-fg">{fmtDate(task.dueAt, true)}</span>
           </p>
         </div>
-        <Input type="datetime-local" label="New deadline requested" required value={date} onChange={(e) => setDate(e.target.value)} error={errors.requestedDueAt} />
-        <Textarea label="Reason" required value={reason} onChange={(e) => setReason(e.target.value)} error={errors.reason} placeholder="Explain what is blocking you and what the extra time is for" />
+        <Input type="datetime-local" label={t('New deadline requested')} required value={date} onChange={(e) => setDate(e.target.value)} error={errors.requestedDueAt} />
+        <Textarea label={t('Reason')} required value={reason} onChange={(e) => setReason(e.target.value)} error={errors.reason} placeholder={t('Explain what is blocking you and what the extra time is for')} />
       </div>
     </Modal>
   )
@@ -162,6 +162,7 @@ export function ExtensionModal({ task, open, onClose, onDone }: { task: Task; op
 // ---------- Mark complete with proof ----------
 
 export function CompleteModal({ task, open, onClose, onDone }: { task: Task; open: boolean; onClose: () => void; onDone: (t: Task) => void }) {
+  const { t } = useT()
   const [note, setNote] = useState('')
   const [files, setFiles] = useState<UploadResponse[]>([])
   const [uploading, setUploading] = useState(false)
@@ -174,14 +175,14 @@ export function CompleteModal({ task, open, onClose, onDone }: { task: Task; ope
     try {
       for (const f of Array.from(list)) {
         if (f.size > 20 * 1024 * 1024) {
-          toast({ kind: 'error', title: `${f.name} is larger than 20 MB` })
+          toast({ kind: 'error', title: t('{name} is larger than 20 MB', { name: f.name }) })
           continue
         }
         const up = await uploadApi.upload(f)
         setFiles((x) => [...x, up])
       }
     } catch (e) {
-      toast({ kind: 'error', title: 'Upload failed', body: (e as Error).message })
+      toast({ kind: 'error', title: t('Upload failed'), body: (e as Error).message })
     } finally {
       setUploading(false)
     }
@@ -191,11 +192,11 @@ export function CompleteModal({ task, open, onClose, onDone }: { task: Task; ope
     setBusy(true)
     try {
       const res = await taskCommands.complete(task, { note: note.trim() || undefined, proofAttachmentIds: files.map((f) => f.id) })
-      reportResult(res.queued, 'Task marked complete')
+      reportResult(res.queued, t('Task marked complete'))
       onDone(res.data)
       onClose()
     } catch (e) {
-      useUiStore.getState().toast({ kind: 'error', title: 'Could not complete task', body: (e as Error).message })
+      useUiStore.getState().toast({ kind: 'error', title: t('Could not complete task'), body: (e as Error).message })
     } finally {
       setBusy(false)
     }
@@ -205,26 +206,24 @@ export function CompleteModal({ task, open, onClose, onDone }: { task: Task; ope
     <Modal
       open={open}
       onClose={onClose}
-      title="Mark as complete"
+      title={t('Mark as complete')}
       description={task.title}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
+            {t('Cancel')}</Button>
           <Button variant="success" onClick={submit} loading={busy} disabled={uploading}>
-            Complete task
-          </Button>
+            {t('Complete task')}</Button>
         </>
       }
     >
       <div className="space-y-4">
-        <Textarea label="Completion notes (optional)" value={note} onChange={(e) => setNote(e.target.value)} placeholder="What was done, links, references…" />
+        <Textarea label={t('Completion notes (optional)')} value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('What was done, links, references…')} />
         <div>
-          <p className="mb-1.5 text-sm font-medium text-fg">Proof / attachments (optional)</p>
+          <p className="mb-1.5 text-sm font-medium text-fg">{t('Proof / attachments (optional)')}</p>
           <label className={`flex cursor-pointer flex-col items-center gap-1 rounded-xl border-2 border-dashed border-border p-5 text-center text-sm text-muted hover:border-brand ${!online ? 'pointer-events-none opacity-50' : ''}`}>
             <Upload className="h-5 w-5" aria-hidden />
-            <span>{uploading ? 'Uploading…' : online ? 'Click to upload images, PDFs or documents (max 20 MB)' : 'File uploads need a connection'}</span>
+            <span>{uploading ? t('Uploading…') : online ? t('Click to upload images, PDFs or documents (max 20 MB)') : t('File uploads need a connection')}</span>
             <input type="file" multiple className="sr-only" onChange={(e) => onFiles(e.target.files)} disabled={!online} accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt" />
           </label>
           {files.length > 0 && (
@@ -234,7 +233,7 @@ export function CompleteModal({ task, open, onClose, onDone }: { task: Task; ope
                   <span className="truncate">{f.name}</span>
                   <span className="flex items-center gap-2 text-xs text-subtle">
                     {fmtBytes(f.size)}
-                    <button onClick={() => setFiles((x) => x.filter((y) => y.id !== f.id))} aria-label={`Remove ${f.name}`}>
+                    <button onClick={() => setFiles((x) => x.filter((y) => y.id !== f.id))} aria-label={t('Remove {name}', { name: f.name })}>
                       <X className="h-4 w-4" />
                     </button>
                   </span>

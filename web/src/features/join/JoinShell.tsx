@@ -2,6 +2,8 @@ import type { CSSProperties, ReactNode } from 'react'
 import { Link } from 'react-router'
 import { contrastText } from '@/store/uiStore'
 import { PRODUCT_NAME, TayMark, TayWordmark } from '@/components/brand/TayLogo'
+import { useT } from '@/i18n'
+import { rich } from '@/lib/rich'
 
 export interface JoinBranding {
   name: string
@@ -20,6 +22,7 @@ function brandStyle(color?: string): CSSProperties | undefined {
 
 /** Centred public layout for the join flow, branded with the organisation when known. */
 export function JoinShell({ branding, children }: { branding?: JoinBranding; children: ReactNode }) {
+  const { t } = useT()
   return (
     <div className="brand-scope flex min-h-screen flex-col bg-bg" style={brandStyle(branding?.primaryColor)}>
       <header className="border-b border-border bg-surface">
@@ -46,19 +49,16 @@ export function JoinShell({ branding, children }: { branding?: JoinBranding; chi
         <a href="/" className="inline-flex items-center gap-1.5 hover:text-fg">
           <TayMark size={16} />
           <span>
-            Powered by <span className="font-medium">tay.co.in</span>
+            {rich(t('Powered by {brand}'), { brand: <span className="font-medium">tay.co.in</span> })}
           </span>
         </a>
-        <nav className="flex gap-4" aria-label="Legal">
+        <nav className="flex gap-4" aria-label={t('Legal')}>
           <Link to="/terms" className="hover:text-fg">
-            Terms
-          </Link>
+            {t('Terms')}</Link>
           <Link to="/privacy" className="hover:text-fg">
-            Privacy
-          </Link>
+            {t('Privacy')}</Link>
           <Link to="/support" className="hover:text-fg">
-            Support
-          </Link>
+            {t('Support')}</Link>
         </nav>
       </footer>
     </div>

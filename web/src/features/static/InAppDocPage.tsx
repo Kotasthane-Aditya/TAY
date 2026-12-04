@@ -3,18 +3,22 @@ import { PageHeader } from '@/components/ui/primitives'
 import { homePathFor, useAuthStore } from '@/store/authStore'
 import { cn } from '@/lib/format'
 import { DOCS, isDocKey, NotFoundContent } from './content'
+import { useT, tx } from '@/i18n'
 
 const ORDER = ['about', 'support', 'contact', 'terms', 'privacy'] as const
+// Short names for the in-page tabs.
+const TAB_LABEL = { about: tx('About'), support: tx('Support center'), contact: tx('Contact us'), terms: tx('Terms of Use'), privacy: tx('Privacy Policy') } as const
 
 export default function InAppDocPage() {
+  const { t } = useT()
   const { doc } = useParams()
   const user = useAuthStore((s) => s.user)
-  if (!isDocKey(doc)) return <NotFoundContent homeTo={homePathFor(user)} homeLabel="Back to dashboard" />
+  if (!isDocKey(doc)) return <NotFoundContent homeTo={homePathFor(user)} homeLabel={t('Back to dashboard')} />
   const { title, subtitle, Component } = DOCS[doc]
   return (
     <div>
-      <PageHeader title={title} subtitle={subtitle} breadcrumb="Help & legal" />
-      <nav aria-label="Help pages" className="-mt-2 mb-6 flex gap-1 overflow-x-auto border-b border-border">
+      <PageHeader title={t(title)} subtitle={t(subtitle)} breadcrumb={t('Help & legal')} />
+      <nav aria-label={t('Help pages')} className="-mt-2 mb-6 flex gap-1 overflow-x-auto border-b border-border">
         {ORDER.map((k) => {
           const Icon = DOCS[k].icon
           const active = k === doc
@@ -29,7 +33,7 @@ export default function InAppDocPage() {
               )}
             >
               <Icon className="h-4 w-4" aria-hidden />
-              {DOCS[k].title.replace(' tay.co.in', '')}
+              {t(TAB_LABEL[k])}
             </Link>
           )
         })}

@@ -21,6 +21,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
+import co.tay.app.core.i18n.tr
 
 /** Pure scheduling rules (unit tested). */
 object ReminderPlan {
@@ -98,9 +99,9 @@ class ReminderWorker @AssistedInject constructor(
         val body = buildString {
             if (!number.isNullOrBlank()) append(number).append(" · ")
             append(title)
-            if (due != null) append("\nDue ").append(Format.date(due, withTime = true))
+            if (due != null) append("\n").append(tr("Due {date}", "date" to Format.date(due, withTime = true)))
         }
-        TaskNotifications.show(context, ReminderPlan.notificationId(id), "Reminder", body, DeepLinks.taskUri(id))
+        TaskNotifications.show(context, ReminderPlan.notificationId(id), tr("Reminder"), body, DeepLinks.taskUri(id))
         return Result.success()
     }
 

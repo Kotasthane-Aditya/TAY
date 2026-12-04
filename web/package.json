@@ -9,7 +9,8 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "typecheck": "tsc -b"
+    "typecheck": "tsc -b",
+    "test": "node --test \"src/i18n/*.test.ts\" \"src/lib/voice/*.test.ts\" \"src/lib/*.test.ts\""
   },
   "dependencies": {
     "chrono-node": "^2.10.2",

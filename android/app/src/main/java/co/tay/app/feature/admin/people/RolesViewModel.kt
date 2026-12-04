@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import co.tay.app.core.i18n.tr
 
 /** Selection sentinel for the "new custom role" editor. */
 const val NEW_ROLE = "__new__"
@@ -122,7 +123,7 @@ class RolesViewModel @Inject constructor(
             when (result) {
                 is AppResult.Success -> {
                     val saved = result.value
-                    messenger.success(if (s.isNew) "Role created" else "Role updated", if (s.isNew) null else "Changes apply immediately to everyone with this role.")
+                    messenger.success(if (s.isNew) tr("Role created") else tr("Role updated"), if (s.isNew) null else tr("Changes apply immediately to everyone with this role."))
                     load()
                     _state.update { it.copy(saving = false) }
                     select(saved.id)
@@ -131,7 +132,7 @@ class RolesViewModel @Inject constructor(
                 }
                 is AppResult.Failure -> {
                     _state.update { it.copy(saving = false, errors = result.error.fields) }
-                    messenger.error("Could not save role", result.error.message)
+                    messenger.error(tr("Could not save role"), result.error.message)
                 }
             }
         }
@@ -148,14 +149,14 @@ class RolesViewModel @Inject constructor(
         viewModelScope.launch {
             when (val r = org.deleteRole(role.id)) {
                 is AppResult.Success -> {
-                    messenger.success("Role \"${role.name}\" deleted")
+                    messenger.success(tr("Role \"{name}\" deleted", "name" to role.name))
                     _state.update { it.copy(confirmDelete = false, saving = false, selected = null) }
                     load()
                 }
                 is AppResult.Failure -> {
                     // e.g. 409 "Reassign members before deleting this role": the server decides.
                     _state.update { it.copy(confirmDelete = false, saving = false) }
-                    messenger.error("Could not delete role", r.error.message)
+                    messenger.error(tr("Could not delete role"), r.error.message)
                 }
             }
         }

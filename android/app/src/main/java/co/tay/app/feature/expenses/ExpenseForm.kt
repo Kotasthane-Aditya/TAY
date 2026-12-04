@@ -2,14 +2,18 @@ package co.tay.app.feature.expenses
 
 import co.tay.app.core.utilities.patch
 import co.tay.app.data.remote.dto.CreateExpenseRequest
+import co.tay.app.domain.model.EntryType
 import co.tay.app.domain.model.Expense
 import co.tay.app.domain.model.ExpenseCategory
 import co.tay.app.domain.model.ExpenseSource
 import kotlinx.serialization.json.JsonObject
 import java.time.LocalDate
+import co.tay.app.core.i18n.tr
 
 /** State of the manual add/edit form. [editing] is the original expense in edit mode (online only, like the web). */
 data class ExpenseForm(
+    /** Fixed by the Accounts view the form was opened from (and by the entry when editing); never changed in the form. */
+    val type: EntryType = EntryType.Expense,
     val editing: Expense? = null,
     val amount: String = "",
     val currency: String = "INR",
@@ -27,7 +31,10 @@ data class ExpenseForm(
 
     /** Client-side validation, same rules as the web form (`expenseDraftIssues`). Keys are the API field names. */
     fun validate(today: LocalDate = LocalDate.now()): Map<String, String> =
-        ExpenseRules.issues(amount, description, spentOn?.toString().orEmpty(), today).mapKeys { it.key.wire }
+        ExpenseRules.issues(amount, description, spentOn?.toString().orEmpty(), today).mapKeys { it.key.wire }.toMutableMap().also { m ->
+            if (type == EntryType.Income && description.isBlank() && "description" in m) m["description"] = AccountsCopy.descriptionRequired(type)
+            if (!category.isValidFor(type)) m["category"] = tr("Pick a category")
+        }
 
     fun toCreateRequest(): CreateExpenseRequest = CreateExpenseRequest(
         amount = requireNotNull(ExpenseRules.parseAmount(amount)) { "amount" },
@@ -59,12 +66,13 @@ data class ExpenseForm(
 
     companion object {
         fun forEdit(e: Expense) = ExpenseForm(
-            editing = e, amount = ExpenseDraftFormat.amount(e.amount), currency = e.currency, category = e.category,
+            type = e.type, editing = e, amount = ExpenseDraftFormat.amount(e.amount), currency = e.currency, category = e.category,
             description = e.description, spentOn = runCatching { LocalDate.parse(e.spentOn) }.getOrNull(),
             merchant = e.merchant.orEmpty(), paymentMethod = e.paymentMethod.orEmpty(), taskId = e.taskId.orEmpty(),
         )
 
-        fun forNew(currency: String, description: String = "") = ExpenseForm(currency = currency, description = description)
+        fun forNew(currency: String, description: String = "", type: EntryType = EntryType.Expense) =
+            ExpenseForm(type = type, currency = currency, description = description)
     }
 }
 

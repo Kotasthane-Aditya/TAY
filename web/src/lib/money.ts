@@ -1,23 +1,25 @@
 // Currency helpers for the expenses rough book. Amounts are formatted with the Indian grouping
 // convention (en-IN: 1,00,000) since that is the product's primary market.
 import { format, parseISO } from 'date-fns'
+import { t, tx } from '@/i18n'
+import { fmtPattern } from '@/lib/format'
 
 export const CURRENCIES = ['INR', 'USD', 'EUR', 'GBP', 'AED', 'SGD', 'AUD', 'CAD', 'JPY'] as const
 
 const NAMES: Record<string, string> = {
-  INR: 'Indian rupee',
-  USD: 'US dollar',
-  EUR: 'Euro',
-  GBP: 'British pound',
-  AED: 'UAE dirham',
-  SGD: 'Singapore dollar',
-  AUD: 'Australian dollar',
-  CAD: 'Canadian dollar',
-  JPY: 'Japanese yen',
+  INR: tx('Indian rupee'),
+  USD: tx('US dollar'),
+  EUR: tx('Euro'),
+  GBP: tx('British pound'),
+  AED: tx('UAE dirham'),
+  SGD: tx('Singapore dollar'),
+  AUD: tx('Australian dollar'),
+  CAD: tx('Canadian dollar'),
+  JPY: tx('Japanese yen'),
 }
 
 export function currencyLabel(code: string) {
-  return `${code} — ${NAMES[code] ?? code} (${currencySymbol(code)})`
+  return `${code} — ${NAMES[code] ? t(NAMES[code]) : code} (${currencySymbol(code)})`
 }
 
 const fmtCache = new Map<string, Intl.NumberFormat>()
@@ -58,10 +60,19 @@ export function todayYmd(d = new Date()) {
   return format(d, 'yyyy-MM-dd')
 }
 
-/** "14 Oct" style label for a YYYY-MM-DD date. */
+// Intl equivalents of the date-fns patterns used with fmtYmd (other languages get their own month / weekday names).
+const YMD_INTL: Record<string, Intl.DateTimeFormatOptions> = {
+  'd MMM yyyy': { day: 'numeric', month: 'short', year: 'numeric' },
+  'd MMM': { day: 'numeric', month: 'short' },
+  'EEE, d MMM yyyy': { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' },
+  'MMM yyyy': { month: 'short', year: 'numeric' },
+}
+
+/** "14 Oct" style label for a YYYY-MM-DD date, in the interface language (English output is unchanged). */
 export function fmtYmd(ymd: string, pattern = 'd MMM yyyy') {
   try {
-    return format(parseISO(ymd), pattern)
+    const d = parseISO(ymd)
+    return YMD_INTL[pattern] ? fmtPattern(d, pattern, YMD_INTL[pattern]) : format(d, pattern)
   } catch {
     return ymd
   }

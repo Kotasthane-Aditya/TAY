@@ -59,6 +59,7 @@ import co.tay.app.domain.model.Designation
 import co.tay.app.domain.model.SystemRole
 import com.composables.icons.lucide.ChevronDown
 import com.composables.icons.lucide.Lucide
+import co.tay.app.core.i18n.tr
 
 // Small building blocks shared by the people screens.
 
@@ -127,7 +128,7 @@ fun DesignationPickerField(
     var open by remember { mutableStateOf(false) }
     val c = TayTheme.colors
     val selected = posts.firstOrNull { it.id == value }
-    val text = selected?.name ?: noneLabel ?: "Select a post"
+    val text = selected?.name ?: noneLabel ?: tr("Select a post")
     FieldFrame(label, modifier, required, hint, error) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 48.dp)
@@ -152,7 +153,7 @@ private fun DesignationSheet(title: String, posts: List<Designation>, value: Str
     val search = query.trim().lowercase()
     val matches = if (search.isEmpty()) tree else tree.filter { p -> p.name.lowercase().contains(search) || p.path.any { it.lowercase().contains(search) } }
     TayBottomSheet(onDismiss = onDismiss, title = title) {
-        if (posts.size > 6) SearchField(query, { query = it }, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), placeholder = "Search posts")
+        if (posts.size > 6) SearchField(query, { query = it }, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), placeholder = tr("Search posts"))
         LazyColumn(Modifier.weight(1f, fill = false).imePadding()) {
             if (noneLabel != null && search.isEmpty()) {
                 item(key = "__none__") { PostChoiceRow(noneLabel, null, value.isEmpty(), 0, emptyList(), true, false) { onPick("") } }
@@ -163,7 +164,7 @@ private fun DesignationSheet(title: String, posts: List<Designation>, value: Str
                     if (search.isEmpty()) p.depth.coerceAtMost(8) else 0, p.continues, p.isLast, p.post.status == DesignationStatus.PendingReview,
                 ) { onPick(p.id) }
             }
-            if (matches.isEmpty()) item { Text("No posts match", Modifier.padding(16.dp), color = c.subtle, style = MaterialTheme.typography.bodyMedium) }
+            if (matches.isEmpty()) item { Text(tr("No posts match"), Modifier.padding(16.dp), color = c.subtle, style = MaterialTheme.typography.bodyMedium) }
         }
     }
 }
@@ -184,6 +185,6 @@ private fun PostChoiceRow(name: String, sub: String?, selected: Boolean, depth: 
             Text(name, style = MaterialTheme.typography.bodyMedium, color = c.fg)
             sub?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.subtle) }
         }
-        if (pending) TayBadge("Pending", tone = Tone.Warning)
+        if (pending) TayBadge(tr("Pending"), tone = Tone.Warning)
     }
 }

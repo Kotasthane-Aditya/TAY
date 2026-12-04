@@ -61,6 +61,7 @@ import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.CircleAlert
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.X
+import co.tay.app.core.i18n.tr
 
 /** Returns an action that moves focus to the next field (the design-system text fields do not do it on IME "Next"). */
 @Composable
@@ -99,7 +100,7 @@ fun PasswordStrength(password: String, modifier: Modifier = Modifier) {
     val score = PasswordRules.score(password)
     val label = PasswordRules.label(password)
     val barColor = when { score <= 2 -> c.danger; score == 3 -> c.warning; else -> c.success }
-    Column(modifier.fillMaxWidth().semantics(mergeDescendants = true) { stateDescription = "Password strength: $label" }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier.fillMaxWidth().semantics(mergeDescendants = true) { stateDescription = tr("Password strength: {label}", "label" to label) }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 repeat(5) { i ->
@@ -113,7 +114,7 @@ fun PasswordStrength(password: String, modifier: Modifier = Modifier) {
                 val ok = r.test(password)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(if (ok) Lucide.Check else Lucide.X, null, Modifier.size(14.dp), tint = if (ok) c.success else c.subtle)
-                    Text(r.label + if (ok) " (met)" else " (not met)", style = MaterialTheme.typography.bodySmall, color = if (ok) c.success else c.subtle)
+                    Text(if (ok) tr("{rule} (met)", "rule" to r.label) else tr("{rule} (not met)", "rule" to r.label), style = MaterialTheme.typography.bodySmall, color = if (ok) c.success else c.subtle)
                 }
             }
         }
@@ -125,11 +126,20 @@ fun PasswordStrength(password: String, modifier: Modifier = Modifier) {
 fun TermsCheckbox(checked: Boolean, onCheckedChange: (Boolean) -> Unit, onOpenLink: (AuthLink) -> Unit, modifier: Modifier = Modifier, error: String? = null) {
     val c = TayTheme.colors
     val linkStyle = TextLinkStyles(SpanStyle(color = c.brandStrong, fontWeight = FontWeight.Medium, textDecoration = TextDecoration.Underline))
+    val termsText = tr("Terms of Use")
+    val privacyText = tr("Privacy Policy")
+    // One whole-sentence key; the two link ranges are located by the placeholder values so any word order works.
+    val sentence = tr("I agree to the {terms} and {privacy}", "terms" to termsText, "privacy" to privacyText)
     val text = buildAnnotatedString {
-        append("I agree to the ")
-        withLink(LinkAnnotation.Clickable("terms", linkStyle) { onOpenLink(AuthLink.Terms) }) { append("Terms of Use") }
-        append(" and ")
-        withLink(LinkAnnotation.Clickable("privacy", linkStyle) { onOpenLink(AuthLink.Privacy) }) { append("Privacy Policy") }
+        append(sentence)
+        val t = sentence.indexOf(termsText)
+        if (t >= 0) {
+            addLink(LinkAnnotation.Clickable("terms", linkStyle) { onOpenLink(AuthLink.Terms) }, t, t + termsText.length)
+            val p = sentence.indexOf(privacyText, t + termsText.length).takeIf { it >= 0 } ?: sentence.indexOf(privacyText)
+            if (p >= 0 && (p + privacyText.length <= t || p >= t + termsText.length)) {
+                addLink(LinkAnnotation.Clickable("privacy", linkStyle) { onOpenLink(AuthLink.Privacy) }, p, p + privacyText.length)
+            }
+        }
     }
     Column(modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -161,7 +171,7 @@ fun OtpCodeField(
         value = value,
         onValueChange = { onValueChange(it.filter(Char::isDigit).take(length)) },
         modifier = modifier.fillMaxWidth().focusRequester(focusRequester).onFocusChanged { focused = it.isFocused }
-            .semantics { contentDescription = "Verification code, ${value.length} of $length digits entered" },
+            .semantics { contentDescription = tr("Verification code, {entered} of {total} digits entered", "entered" to value.length, "total" to length) },
         enabled = enabled,
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),

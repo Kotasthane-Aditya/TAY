@@ -15,7 +15,7 @@
 //                                           to the env value and are re-activated (nothing else is touched)
 // No tasks, expenses or notifications are created. The org's join link is created on first GET /org/invite
 // (so nothing in the seeded data depends on FIELD_ENCRYPTION_KEY_BASE64).
-import { config, PRODUCT_NAME } from '../config.js';
+import { config, BRAND_NAME, PRODUCT_NAME } from '../config.js';
 import { createDb } from '../db.js';
 import { hashSecret } from '../auth/service.js';
 import { addMember, provisionOrganization } from '../domain/provision.js';
@@ -105,7 +105,7 @@ async function main() {
         // provisionOrganization: Administrator/Manager/Employee roles, Director → Manager → Executive posts (the
         // owner holds Director, joined today), the "General" department and default notification rules.
         ({ orgId } = await provisionOrganization(tx, { ownerId: adminId, accountType: 'business', name: ORG_NAME, timezone: TZ }));
-        await tx.query('UPDATE organizations SET currency = ?, branding = ? WHERE id = UUID_TO_BIN(?)', ['INR', JSON.stringify({ appName: PRODUCT_NAME, primaryColor: '#4f46e5' }), orgId]);
+        await tx.query('UPDATE organizations SET currency = ?, branding = ? WHERE id = UUID_TO_BIN(?)', ['INR', JSON.stringify({ appName: BRAND_NAME, primaryColor: '#4f46e5' }), orgId]);
         await tx.query('UPDATE users SET default_organization_id = UUID_TO_BIN(?) WHERE id = UUID_TO_BIN(?)', [orgId, adminId]);
         done.push(`${by.admin.email}: created (Administrator, Director) with organisation "${ORG_NAME}"`);
       }

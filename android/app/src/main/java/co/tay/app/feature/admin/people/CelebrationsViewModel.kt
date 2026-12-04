@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import javax.inject.Inject
+import co.tay.app.core.i18n.tr
 
 /** "Fill in missing dates" flow for admins (employee.manage). */
 data class MissingDatesState(
@@ -121,14 +122,14 @@ class CelebrationsViewModel @Inject constructor(
         viewModelScope.launch {
             when (val r = org.updateEmployee(u.id, patch)) {
                 is AppResult.Success -> {
-                    messenger.success("${u.name} updated")
+                    messenger.success(tr("{name} updated", "name" to u.name))
                     updateMissing { it.copy(saving = false, editing = null, employees = Loadable.Loading) }
                     loadEmployees()
                     refresh()
                 }
                 is AppResult.Failure -> {
                     updateMissing { it.copy(saving = false, errors = r.error.fields) }
-                    messenger.error("Could not save dates", r.error.message)
+                    messenger.error(tr("Could not save dates"), r.error.message)
                 }
             }
         }

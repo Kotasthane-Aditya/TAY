@@ -37,6 +37,7 @@ import co.tay.app.core.navigation.LocalCurrentUser
 import com.composables.icons.lucide.CircleAlert
 import com.composables.icons.lucide.Lucide
 import java.time.LocalDate
+import co.tay.app.core.i18n.tr
 
 /**
  * One of About / Support / Contact / Terms / Privacy. [inApp] = the signed-in "Help & legal" version (document tabs, no
@@ -64,8 +65,8 @@ fun DocScreen(
         title = doc.title, onBack = onBack,
         actions = {
             if (!inApp) {
-                if (user == null) TextButton(onClick = onSignIn) { Text("Sign in", style = MaterialTheme.typography.labelLarge, color = c.brandStrong) }
-                else TextButton(onClick = onOpenApp) { Text("Open app", style = MaterialTheme.typography.labelLarge, color = c.brandStrong) }
+                if (user == null) TextButton(onClick = onSignIn) { Text(tr("Sign in"), style = MaterialTheme.typography.labelLarge, color = c.brandStrong) }
+                else TextButton(onClick = onOpenApp) { Text(tr("Open app"), style = MaterialTheme.typography.labelLarge, color = c.brandStrong) }
             }
         },
     ) { padding ->
@@ -116,16 +117,16 @@ private fun PublicFooter(current: DocKey, onOpenDoc: (DocKey) -> Unit) {
 /** Shown for a `HelpDoc` route with an unknown document name (web `NotFoundContent`). */
 @Composable
 fun DocNotFoundScreen(onBack: () -> Unit, onGetHelp: () -> Unit) {
-    ScreenScaffold(title = "Not found", onBack = onBack) { padding ->
+    ScreenScaffold(title = tr("Not found"), onBack = onBack) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             EmptyState(
-                title = "We couldn’t find that page",
-                body = "The link may be broken, or the page may have moved. Check the address, or head back to somewhere familiar.",
+                title = tr("We couldn’t find that page"),
+                body = tr("The link may be broken, or the page may have moved. Check the address, or head back to somewhere familiar."),
                 icon = Lucide.CircleAlert,
                 action = {
                     androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TayButton("Go back", onBack)
-                        TayButton("Get help", onGetHelp, variant = co.tay.app.core.designsystem.components.ButtonVariant.Ghost)
+                        TayButton(tr("Go back"), onBack)
+                        TayButton(tr("Get help"), onGetHelp, variant = co.tay.app.core.designsystem.components.ButtonVariant.Ghost)
                     }
                 },
             )

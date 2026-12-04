@@ -1,6 +1,13 @@
 package co.tay.app.core.designsystem.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.material3.IconButton
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -80,6 +87,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
+import co.tay.app.core.i18n.tr
 
 @Composable
 private fun tayFieldColors(error: Boolean): TextFieldColors {
@@ -151,7 +159,8 @@ fun TayTextField(
             onValueChange = { v -> onValueChange(if (maxLength != null) v.take(maxLength) else v) },
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             enabled = enabled, readOnly = readOnly, isError = error != null,
-            placeholder = placeholder?.let { { Text(it) } },
+            // A one-line field never grows a second line for its hint: a long placeholder is cut with "…" instead.
+            placeholder = placeholder?.let { { if (singleLine) Text(it, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) else Text(it) } },
             leadingIcon = leadingIcon?.let { { Icon(it, null, Modifier.size(18.dp)) } },
             trailingIcon = trailing,
             singleLine = singleLine, minLines = minLines, maxLines = maxLines,
@@ -171,7 +180,7 @@ fun PasswordField(
     value: String,
     onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier,
-    label: String? = "Password",
+    label: String? = tr("Password"),
     error: String? = null,
     hint: String? = null,
     imeAction: ImeAction = ImeAction.Done,
@@ -183,17 +192,46 @@ fun PasswordField(
         keyboardType = KeyboardType.Password, imeAction = imeAction, onImeAction = onImeAction,
         visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
         trailing = {
-            TayIconButton(if (visible) Lucide.EyeOff else Lucide.Eye, if (visible) "Hide password" else "Show password", { visible = !visible })
+            TayIconButton(if (visible) Lucide.EyeOff else Lucide.Eye, if (visible) tr("Hide password") else tr("Show password"), { visible = !visible })
         },
     )
 }
 
 @Composable
-fun SearchField(value: String, onValueChange: (String) -> Unit, modifier: Modifier = Modifier, placeholder: String = "Search") {
+fun SearchField(value: String, onValueChange: (String) -> Unit, modifier: Modifier = Modifier, placeholder: String = tr("Search")) {
     TayTextField(
         value, onValueChange, modifier, placeholder = placeholder, leadingIcon = Lucide.Search, imeAction = ImeAction.Search,
-        trailing = if (value.isNotEmpty()) ({ TayIconButton(Lucide.X, "Clear search", { onValueChange("") }) }) else null,
+        trailing = if (value.isNotEmpty()) ({ TayIconButton(Lucide.X, tr("Clear search"), { onValueChange("") }) }) else null,
     )
+}
+
+/**
+ * A slim (40dp) single-line search box for list headers where vertical space matters. The placeholder never wraps: it is
+ * cut with an ellipsis instead. Same look as [SearchField] (surface, border, brand focus ring, clear button).
+ */
+@Composable
+fun CompactSearchField(value: String, onValueChange: (String) -> Unit, modifier: Modifier = Modifier, placeholder: String = tr("Search")) {
+    val c = TayTheme.colors
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val text = MaterialTheme.typography.bodyMedium
+    Row(
+        modifier.height(40.dp).clip(AppShapes.control).background(c.surface).border(if (focused) 2.dp else 1.dp, if (focused) c.brand else c.border, AppShapes.control),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Lucide.Search, null, Modifier.padding(start = 12.dp, end = 8.dp).size(18.dp), tint = c.subtle)
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (value.isEmpty()) Text(placeholder, style = text, color = c.subtle, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            androidx.compose.foundation.text.BasicTextField(
+                value = value, onValueChange = onValueChange, modifier = Modifier.fillMaxWidth().semantics { contentDescription = placeholder },
+                singleLine = true, textStyle = text.copy(color = c.fg), cursorBrush = androidx.compose.ui.graphics.SolidColor(c.brand),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), interactionSource = interaction,
+            )
+        }
+        if (value.isNotEmpty()) {
+            IconButton(onClick = { onValueChange("") }, Modifier.size(40.dp)) { Icon(Lucide.X, tr("Clear search"), Modifier.size(18.dp), tint = c.subtle) }
+        } else Spacer(Modifier.width(12.dp))
+    }
 }
 
 data class Option<T>(val value: T, val label: String, val enabled: Boolean = true, val hint: String? = null)
@@ -207,7 +245,7 @@ fun <T> TayDropdown(
     onSelected: (T) -> Unit,
     modifier: Modifier = Modifier,
     label: String? = null,
-    placeholder: String = "Select…",
+    placeholder: String = tr("Select…"),
     error: String? = null,
     hint: String? = null,
     required: Boolean = false,
@@ -248,13 +286,13 @@ fun <T> TayPickerField(
     onChange: (Set<T>) -> Unit,
     modifier: Modifier = Modifier,
     label: String? = null,
-    placeholder: String = "Select…",
+    placeholder: String = tr("Select…"),
     multi: Boolean = true,
     error: String? = null,
     hint: String? = null,
     required: Boolean = false,
     enabled: Boolean = true,
-    sheetTitle: String = label ?: "Select",
+    sheetTitle: String = label ?: tr("Select"),
 ) {
     var open by remember { mutableStateOf(false) }
     val summary = options.filter { it.value in selected }.joinToString(", ") { it.label }
@@ -313,12 +351,12 @@ private fun <T> PickerSheet(title: String, options: List<Option<T>>, selected: S
                     if (!multi && on) Icon(Lucide.Check, null, Modifier.size(18.dp), tint = TayTheme.colors.brand)
                 }
             }
-            if (shown.isEmpty()) item { Text("No matches", Modifier.padding(16.dp), color = TayTheme.colors.subtle, style = MaterialTheme.typography.bodyMedium) }
+            if (shown.isEmpty()) item { Text(tr("No matches"), Modifier.padding(16.dp), color = TayTheme.colors.subtle, style = MaterialTheme.typography.bodyMedium) }
         }
         if (multi) {
             Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TayButton("Clear", { draft = emptySet() }, Modifier.weight(1f), variant = ButtonVariant.Outline)
-                TayButton("Done", { onChange(draft); onDismiss() }, Modifier.weight(1f))
+                TayButton(tr("Clear"), { draft = emptySet() }, Modifier.weight(1f), variant = ButtonVariant.Outline)
+                TayButton(tr("Done"), { onChange(draft); onDismiss() }, Modifier.weight(1f))
             }
         }
     }
@@ -391,7 +429,7 @@ fun DateField(
     onChange: (LocalDate?) -> Unit,
     modifier: Modifier = Modifier,
     label: String? = null,
-    placeholder: String = "Select date",
+    placeholder: String = tr("Select date"),
     error: String? = null,
     hint: String? = null,
     required: Boolean = false,
@@ -422,7 +460,7 @@ fun DateField(
                     open = false
                 }) { Text("OK") }
             },
-            dismissButton = { TextButton({ open = false }) { Text("Cancel") } },
+            dismissButton = { TextButton({ open = false }) { Text(tr("Cancel")) } },
         ) { DatePicker(state) }
     }
 }
@@ -435,7 +473,7 @@ fun DateTimeField(
     onChange: (LocalDateTime?) -> Unit,
     modifier: Modifier = Modifier,
     label: String? = null,
-    placeholder: String = "Select date & time",
+    placeholder: String = tr("Select date & time"),
     error: String? = null,
     hint: String? = null,
     required: Boolean = false,
@@ -451,8 +489,8 @@ fun DateTimeField(
         val state = rememberDatePickerState(initialSelectedDateMillis = (pickedDate ?: LocalDate.now()).atStartOfDay(ZoneId.of("UTC")).toInstant().toEpochMilli())
         DatePickerDialog(
             onDismissRequest = { step = 0 },
-            confirmButton = { TextButton({ state.selectedDateMillis?.let { pickedDate = Instant.ofEpochMilli(it).atZone(ZoneId.of("UTC")).toLocalDate(); step = 2 } }) { Text("Next") } },
-            dismissButton = { TextButton({ step = 0 }) { Text("Cancel") } },
+            confirmButton = { TextButton({ state.selectedDateMillis?.let { pickedDate = Instant.ofEpochMilli(it).atZone(ZoneId.of("UTC")).toLocalDate(); step = 2 } }) { Text(tr("Next")) } },
+            dismissButton = { TextButton({ step = 0 }) { Text(tr("Cancel")) } },
         ) { DatePicker(state) }
     }
     if (step == 2) {
@@ -461,7 +499,7 @@ fun DateTimeField(
         AlertDialog(
             onDismissRequest = { step = 0 },
             confirmButton = { TextButton({ pickedDate?.let { onChange(LocalDateTime.of(it, LocalTime.of(state.hour, state.minute))) }; step = 0 }) { Text("OK") } },
-            dismissButton = { TextButton({ step = 1 }) { Text("Back") } },
+            dismissButton = { TextButton({ step = 1 }) { Text(tr("Back")) } },
             text = { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TimePicker(state) } },
         )
     }
@@ -477,7 +515,7 @@ private fun TextLikeBox(text: String, isPlaceholder: Boolean, hasError: Boolean,
     ) {
         Icon(Lucide.CalendarDays, null, Modifier.size(18.dp), tint = c.subtle)
         Text(text, Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 10.dp), style = MaterialTheme.typography.bodyMedium, color = if (isPlaceholder) c.subtle else c.fg)
-        if (onClear != null) TayIconButton(Lucide.X, "Clear", onClear) else Box(Modifier.size(10.dp))
+        if (onClear != null) TayIconButton(Lucide.X, tr("Clear"), onClear) else Box(Modifier.size(10.dp))
     }
 }
 

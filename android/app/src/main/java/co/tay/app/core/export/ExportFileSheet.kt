@@ -28,6 +28,7 @@ import com.composables.icons.lucide.Download
 import com.composables.icons.lucide.ExternalLink
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Share
+import co.tay.app.core.i18n.tr
 
 /**
  * "Your file is ready": preview/open in another app, share, or save to a location chosen with the Storage Access Framework.
@@ -50,11 +51,11 @@ fun ExportFileSheet(
         try { context.startActivity(intent); onDismiss() } catch (_: ActivityNotFoundException) { onError(failure) }
     }
     val size = runCatching { Format.bytes(file.file.length()) }.getOrDefault("")
-    TayBottomSheet(onDismiss = onDismiss, title = "File ready") {
-        Text("${file.displayName}${if (size.isNotEmpty()) " · $size" else ""}", Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodyMedium, color = TayTheme.colors.muted)
-        ActionRow(Lucide.ExternalLink, if (file.mimeType == ExportedFile.MIME_PDF) "Preview / open" else "Open") { launch(openIntent(), "No app on this device can open this file. Try Share or Save instead.") }
-        ActionRow(Lucide.Share, "Share") { launch(shareIntent(), "Nothing to share this file with.") }
-        ActionRow(Lucide.Download, "Save to device") { save.launch(file.displayName) }
+    TayBottomSheet(onDismiss = onDismiss, title = tr("File ready")) {
+        Text(if (size.isNotEmpty()) tr("{name} · {size}", "name" to file.displayName, "size" to size) else file.displayName, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodyMedium, color = TayTheme.colors.muted)
+        ActionRow(Lucide.ExternalLink, if (file.mimeType == ExportedFile.MIME_PDF) tr("Preview / open") else tr("Open")) { launch(openIntent(), tr("No app on this device can open this file. Try Share or Save instead.")) }
+        ActionRow(Lucide.Share, tr("Share")) { launch(shareIntent(), tr("Nothing to share this file with.")) }
+        ActionRow(Lucide.Download, tr("Save to device")) { save.launch(file.displayName) }
     }
 }
 

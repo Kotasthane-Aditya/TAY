@@ -38,7 +38,7 @@ android {
             dimension = "env"
             applicationIdSuffix = ".dev"
             versionNameSuffix = "-dev"
-            resValue("string", "app_name", "tay (dev)")
+            resValue("string", "app_name", "TAY (dev)")
             buildConfigField("String", "API_BASE_URL", "\"${apiUrl("tay.devApiUrl", "http://10.0.2.2:3000/api/v1/")}\"")
             buildConfigField("String", "ENV_NAME", "\"dev\"")
         }
@@ -46,13 +46,13 @@ android {
             dimension = "env"
             applicationIdSuffix = ".staging"
             versionNameSuffix = "-staging"
-            resValue("string", "app_name", "tay (staging)")
+            resValue("string", "app_name", "TAY (staging)")
             buildConfigField("String", "API_BASE_URL", "\"${apiUrl("tay.stagingApiUrl", "https://staging-api.tay.co.in/api/v1/")}\"")
             buildConfigField("String", "ENV_NAME", "\"staging\"")
         }
         create("prod") {
             dimension = "env"
-            resValue("string", "app_name", "tay.co.in")
+            resValue("string", "app_name", "TAY")
             buildConfigField("String", "API_BASE_URL", "\"${apiUrl("tay.prodApiUrl", "https://api.tay.co.in/api/v1/")}\"")
             buildConfigField("String", "ENV_NAME", "\"prod\"")
         }
@@ -96,6 +96,9 @@ android {
     packaging {
         resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "/META-INF/LICENSE*", "/META-INF/DEPENDENCIES")
     }
+
+    // Exported Room schemas feed MigrationTestHelper in the instrumented migration test.
+    sourceSets.getByName("androidTest").assets.srcDir("$projectDir/schemas")
 
     testOptions {
         unitTests.isReturnDefaultValues = true
@@ -179,6 +182,7 @@ dependencies {
     androidTestImplementation(libs.espresso.core)
     androidTestImplementation(libs.compose.ui.test.junit4)
     androidTestImplementation(libs.hilt.testing)
+    androidTestImplementation(libs.room.testing)
     androidTestImplementation(libs.work.testing)
     androidTestImplementation(libs.kotlinx.coroutines.test)
     kspAndroidTest(libs.hilt.compiler)

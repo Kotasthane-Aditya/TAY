@@ -4,6 +4,7 @@ import { Field } from '@/components/ui/primitives'
 import { ApiError } from '@/api/http'
 import { cn } from '@/lib/format'
 import { TayMark } from '@/components/brand/TayLogo'
+import { t, useT, tx } from '@/i18n'
 
 /** Compact brand header used on every auth screen (the left panel is hidden on small screens). */
 export function AuthHeader({ title, subtitle, icon }: { title: ReactNode; subtitle?: ReactNode; icon?: ReactNode }) {
@@ -36,19 +37,20 @@ export function FormAlert({ children, tone = 'danger' }: { children: ReactNode; 
 }
 
 /** Splits an unknown error into field errors + a general message. */
-export function splitError(e: unknown): { fields: Record<string, string>; message?: string; code?: string } {
+export function splitError(e: unknown): { fields: Record<string, string>; message?: string; code?: string; original?: string } {
   if (e instanceof ApiError) {
     const fields = e.fields ?? {}
     const hasFields = Object.keys(fields).length > 0
-    return { fields, message: hasFields && e.code === 'VALIDATION_FAILED' ? undefined : e.message, code: e.code }
+    return { fields, message: hasFields && e.code === 'VALIDATION_FAILED' ? undefined : e.message, code: e.code, original: e.original ?? e.message }
   }
-  return { fields: {}, message: (e as Error)?.message || 'Something went wrong. Please try again.' }
+  return { fields: {}, message: t((e as Error)?.message || 'Something went wrong. Please try again.') }
 }
 
 type PasswordInputProps = InputHTMLAttributes<HTMLInputElement> & { label: ReactNode; hint?: ReactNode; error?: string }
 
 /** Password input with a show/hide toggle. */
 export const PasswordInput = forwardRef<HTMLInputElement, PasswordInputProps>(function PasswordInput({ label, hint, error, required, className, ...rest }, ref) {
+  const { t } = useT()
   const [show, setShow] = useState(false)
   return (
     <Field label={label} hint={hint} error={error} required={required}>
@@ -71,8 +73,8 @@ export const PasswordInput = forwardRef<HTMLInputElement, PasswordInputProps>(fu
           <button
             type="button"
             onClick={() => setShow((s) => !s)}
-            className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-r-lg text-subtle hover:text-fg"
-            aria-label={show ? 'Hide password' : 'Show password'}
+            className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-e-lg text-subtle hover:text-fg"
+            aria-label={show ? t('Hide password') : t('Show password')}
             aria-pressed={show}
           >
             {show ? <EyeOff className="h-4 w-4" aria-hidden /> : <Eye className="h-4 w-4" aria-hidden />}
@@ -86,10 +88,10 @@ export const PasswordInput = forwardRef<HTMLInputElement, PasswordInputProps>(fu
 // ---------- Password rules (mirror the server: 8+ chars, upper, lower, number) ----------
 
 export const PASSWORD_RULES = [
-  { id: 'len', label: 'At least 8 characters', test: (p: string) => p.length >= 8 },
-  { id: 'upper', label: 'An uppercase letter', test: (p: string) => /[A-Z]/.test(p) },
-  { id: 'lower', label: 'A lowercase letter', test: (p: string) => /[a-z]/.test(p) },
-  { id: 'num', label: 'A number', test: (p: string) => /\d/.test(p) },
+  { id: 'len', label: tx('At least 8 characters'), test: (p: string) => p.length >= 8 },
+  { id: 'upper', label: tx('An uppercase letter'), test: (p: string) => /[A-Z]/.test(p) },
+  { id: 'lower', label: tx('A lowercase letter'), test: (p: string) => /[a-z]/.test(p) },
+  { id: 'num', label: tx('A number'), test: (p: string) => /\d/.test(p) },
 ]
 
 export function passwordValid(p: string) {
@@ -97,10 +99,11 @@ export function passwordValid(p: string) {
 }
 
 export function PasswordStrength({ password }: { password: string }) {
+  const { t } = useT()
   const passed = PASSWORD_RULES.filter((r) => r.test(password)).length
   const bonus = password.length >= 12 || /[^A-Za-z0-9]/.test(password) ? 1 : 0
   const score = password ? Math.min(passed + (passed === 4 ? bonus : 0), 5) : 0
-  const label = !password ? 'Enter a password' : score <= 2 ? 'Weak' : score === 3 ? 'Fair' : score === 4 ? 'Good' : 'Strong'
+  const label = !password ? t('Enter a password') : score <= 2 ? t('Weak') : score === 3 ? t('Fair') : score === 4 ? t('Good') : t('Strong')
   const barTone = score <= 2 ? 'bg-danger' : score === 3 ? 'bg-warning' : 'bg-success'
   return (
     <div className="space-y-2">
@@ -111,7 +114,7 @@ export function PasswordStrength({ password }: { password: string }) {
           ))}
         </div>
         <span className="w-16 text-right text-xs font-medium text-muted" aria-live="polite">
-          <span className="sr-only">Password strength: </span>
+          <span className="sr-only">{t('Password strength:')}</span>
           {label}
         </span>
       </div>
@@ -122,8 +125,8 @@ export function PasswordStrength({ password }: { password: string }) {
             <li key={r.id} className={cn('flex items-center gap-1.5 text-xs', ok ? 'text-success' : 'text-subtle')}>
               {ok ? <Check className="h-3.5 w-3.5" aria-hidden /> : <X className="h-3.5 w-3.5" aria-hidden />}
               <span>
-                {r.label}
-                <span className="sr-only">{ok ? ' (met)' : ' (not met)'}</span>
+                <span aria-hidden>{t(r.label)}</span>
+                <span className="sr-only">{ok ? t('{rule} (met)', { rule: t(r.label) }) : t('{rule} (not met)', { rule: t(r.label) })}</span>
               </span>
             </li>
           )

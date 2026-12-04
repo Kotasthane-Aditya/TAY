@@ -271,6 +271,7 @@ Auth required. **Response** `{ "ok": true }`. **Server notes.** Revoke the acces
 | `categoryId` | `string[]` | |
 | `assigneeId` | `string[]` | any-of |
 | `scope` | `mine` (default) \| `assigned` \| `org` | `mine` = created by **or** assigned to me; `assigned` = assigned to me; `org` = all visible (403 without `task.view_all`) |
+| `kind` | `individual` \| `organizational` | Optional, **replaces `scope` when present** (clients still send a legacy `scope` too so older servers keep working: `individual` → `mine`; `organizational` → `org` with `task.view_all`, otherwise `mine`, never `assigned`, because `assigned` hides the tasks a person created for others; clients then narrow the superset with the same rule). `individual` = created by me and assigned to nobody but me (a personal to-do). `organizational` = every other task I can see: tasks others assigned to me or I delegated, and the whole organisation for callers with `task.view_all`. Unknown value → 422 `fields.kind`. Individual accounts have no organisation and do not use it |
 | `dueFrom`, `dueTo` | ISO | inclusive, compared to `dueAt` |
 | `tag` | string | exact tag |
 | `sort` | `dueAt` (default; no-due last) \| `-dueAt` \| `priority` (high first) \| `-updatedAt` \| `createdAt` | |
@@ -663,24 +664,37 @@ With `dryRun:false`, successful rows return `{ rowNumber, ok:true, taskId:"t_…
 
 ### `POST /ai/transcribe` (multipart)
 
+> **Updated for multilingual voice input.** Full, frozen details: `docs/multilingual-voice/01-CONTRACT.md`. The summary below is additive;
+> the original fields keep working.
+
 **Form fields**:
 
-- `audio` (Blob, `intake.webm`, `audio/webm;codecs=opus`);
-- `language` (BCP-47, e.g. `en-IN`);
-- `durationMs`;
-- `transcriptHint` (**mock only**: the browser's Web Speech transcript).
+- `audio`: 16 kHz mono 16-bit PCM WAV (`intake.wav`, `audio/wav`). Other containers are accepted best-effort (webm, ogg, mp4/m4a, mp3, flac, aac). Max 120 s and 10 MB;
+- `language`: `auto` (default) | `en-IN` | `hi-IN` | `mr-IN` (`en*`/`hi*`/`mr*` are normalised; any other value is a 422, never silently English);
+- `client`: `web` | `android` (logging only);
+- `durationMs`: informational;
+- `transcriptHint`: **legacy**. The browser's own transcript; echoed back only when server speech-to-text is disabled or the user has not consented. New clients must not send it.
 
-**Response** `TranscribeResponse`
+**Response** `TranscribeResponse` (additive; there is **no** `confidence` any more because the provider gives none)
 ```json
-{ "transcript": "Remind me to schedule interviews for the two backend candidates tomorrow morning", "language": "en-IN", "confidence": 0.9, "durationMs": 6400 }
+{ "transcript": "उद्या morning 10 वाजता client meeting ठेव.", "language": "mr-IN", "detectedLanguage": "mr-IN", "requestedLanguage": "auto",
+  "languageUncertain": false, "suggestedLanguage": "hi-IN", "possiblyIncomplete": false,
+  "transcriptionProvider": "gemini", "transcriptionModel": "gemini-3.5-transcribe", "processingStatus": "completed", "durationMs": 6400 }
 ```
-**Errors**: 503 `AI_UNAVAILABLE` ("Speech service unavailable…"); 422 for unsupported audio.
+`detectedLanguage` is present only when reliably determined; `languageUncertain` / `suggestedLanguage` / `possiblyIncomplete` are advisory flags for the UI.
+
+**Errors**: 403 `SPEECH_CONSENT_REQUIRED` (audio without consent); 422 `VALIDATION_FAILED` (`fields.audio` / `fields.language`: empty, too short/long/large, corrupt, unsupported, no speech); 429 `RATE_LIMITED`
+(per-user per-minute) or `SPEECH_QUOTA_EXCEEDED` (monthly cap); 503 `AI_UNAVAILABLE` (disabled, not configured, provider failure): clients fall back to on-device dictation.
 
 **Server notes**
-- Stream the audio to the STT provider.
-- Encrypt the stored audio (TM-065).
-- Respect `language`.
-- The client uses this endpoint when on-device STT is unavailable.
+- Gemini's dedicated transcription model (`gemini-3.5-transcribe`, Interactions API), key only on the server; behind the `STT_PROVIDER` flag (default `none`).
+- Audio is held in memory only: never written to disk, never stored, never logged; transcripts are never logged.
+- Consent is a server-side append-only ledger; usage is counted per user per month (see `docs/multilingual-voice/04-PRIVACY-CONSENT-COST.md`).
+
+### `GET /ai/speech/config` and `PUT /ai/speech/consent`
+
+`GET /ai/speech/config` → `{ enabled, reason, provider?, model?, languages, limits, consent:{ required, version, status, grantedAt?, disclosure:{title, body, bullets} } }`.
+`PUT /ai/speech/consent` `{ granted, version }` → the `consent` object (422 if `version` is not the current one). See `docs/multilingual-voice/01-CONTRACT.md` §3–4.
 
 ### `POST /ai/extract`
 
@@ -921,6 +935,24 @@ Same query parameters as `GET /expenses`. **Response** `ExpenseSummaryResponse`
 
 ---
 
+## 10c. Income (Accounts)
+
+The expenses rough book is the **Accounts** page: it also records money received. Income mirrors §10b exactly, on its own URL prefix, and shares the table (`expenses.entry_type`, migration `007_accounts_income.sql`).
+
+| Expenses (§10b, unchanged) | Income |
+|---|---|
+| `GET /expenses`, `GET /expenses/summary` | `GET /income`, `GET /income/summary` |
+| `POST /expenses` | `POST /income` |
+| `PATCH /expenses/:id`, `DELETE /expenses/:id` | `PATCH /income/:id`, `DELETE /income/:id` |
+
+* Same query (`from`, `to`, `category`, `scope=mine|team`, `userId`, `q`), same request/response shapes, same owner-only edit/delete, same `scope=team` rule (business account + `expense.view_all`; the permission covers team income too).
+* Every `Expense` object (both prefixes) now has `"type": "expense" | "income"`. `/expenses` only ever returns and touches expenses, `/income` only income: an income id is a 404 under `/expenses` and vice versa.
+* **Income categories** (`category`): `salary | business | freelance | investment | refund | gift | other`. Expense categories are unchanged and are rejected for income (422 `fields.category` "Pick a category") and vice versa. Wording: "Describe the income".
+* `clientId` idempotency is per prefix. Voice/quick-add (`/ai/...`) still only produces **expenses**.
+* **Not migrated yet**: when `expenses.entry_type` does not exist, every `/income*` route answers **503 `FEATURE_UNAVAILABLE`** ("Income tracking is not available on this server yet") and `/expenses*` keeps working unchanged. An older server without these routes answers 404. Clients treat 404/503 on `/income` as "income not available" and must never fall back to `/expenses`.
+
+---
+
 ## 11. Dashboards (TM-054 / TM-055 / TM-056)
 
 ### `GET /dashboard/personal`
@@ -988,7 +1020,7 @@ GET /reports?from=2026-09-07&to=2026-10-07&categoryId=cat_fin&categoryId=cat_ops
 |---|---|
 | `from`, `to` | Dates or ISO strings. Defaults: the last 30 days. Expanded to start and end of day |
 | `categoryId[]`, `assigneeId[]`, `priority[]`, `status[]` | any-of filters |
-| `groupBy` | `day` (`dd MMM`) \| `week` (default, `Wk dd MMM`, week start) \| `month` (`MMM yyyy`) |
+| `groupBy` | `day` (`dd MMM`) \| `week` (default, `Wk dd MMM`, labelled by the week's **Monday**; weeks run Monday–Sunday) \| `month` (`MMM yyyy`). For ranges of about a year or more (≥ 330 days) day and week labels also carry the year (`dd MMM yyyy`) so two years never merge |
 
 **Response** `ReportResponse`
 ```json

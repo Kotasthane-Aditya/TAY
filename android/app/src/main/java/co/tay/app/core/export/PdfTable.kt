@@ -2,6 +2,7 @@ package co.tay.app.core.export
 
 import kotlin.math.max
 import kotlin.math.min
+import co.tay.app.core.i18n.tr
 
 // Generic paginating table renderer. Layout is pure Kotlin (a page model of draw commands) so it is unit-testable on the JVM;
 // PdfPageRenderer (Android) paints the model into an android.graphics.pdf.PdfDocument.
@@ -148,7 +149,7 @@ class PdfTableBuilder(private val measurer: PdfTextMeasurer, private val style: 
 
             fun sectionTitle(cont: Boolean) {
                 val t = section.title ?: return
-                val text = if (cont) "$t (continued)" else t
+                val text = if (cont) tr("{title} (continued)", "title" to t) else t
                 val lines = PdfText.wrap(text, contentW, s.sectionSize, true, measurer)
                 drawLines(lines, s.margin, s.sectionSize, true, s.text)
                 y += 4f
@@ -180,7 +181,7 @@ class PdfTableBuilder(private val measurer: PdfTextMeasurer, private val style: 
 
             if (section.rows.isEmpty()) {
                 y += lineH(s.bodySize) + s.cellPadY
-                page.draws += PdfDraw.Text(s.margin + s.cellPadX, y - lineH(s.bodySize) * 0.22f, "No data", s.bodySize, false, s.muted)
+                page.draws += PdfDraw.Text(s.margin + s.cellPadX, y - lineH(s.bodySize) * 0.22f, tr("No data"), s.bodySize, false, s.muted)
                 y += s.cellPadY + 8f
                 continue
             }
@@ -219,7 +220,7 @@ class PdfTableBuilder(private val measurer: PdfTextMeasurer, private val style: 
         val total = pages.size
         pages.forEachIndexed { i, p ->
             val base = ph - s.margin + 4f
-            val label = "Page ${i + 1} of $total"
+            val label = tr("Page {value} of {total}", "value" to i + 1, "total" to total)
             p.draws += PdfDraw.Text(pw - s.margin, base, label, s.smallSize, false, s.muted, PdfAlign.End)
             footer?.takeIf { it.isNotBlank() }?.let {
                 val avail = contentW - measurer.width(label, s.smallSize, false) - 12f

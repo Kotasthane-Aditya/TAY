@@ -37,6 +37,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import co.tay.app.core.common.AppMessenger
 import co.tay.app.core.common.AppResult
+import co.tay.app.core.datastore.UserPreferences
 import co.tay.app.core.designsystem.AppShapes
 import co.tay.app.core.designsystem.TayTheme
 import co.tay.app.core.designsystem.components.ButtonSize
@@ -55,6 +56,7 @@ import co.tay.app.domain.repository.AuthRepository
 import co.tay.app.feature.auth.components.AuthLink
 import co.tay.app.feature.auth.components.AuthScaffold
 import co.tay.app.feature.auth.components.FormAlert
+import co.tay.app.feature.capture.VoiceLanguages
 import co.tay.app.feature.join.JoinLink
 import com.composables.icons.lucide.ArrowLeft
 import com.composables.icons.lucide.ArrowRight
@@ -80,17 +82,22 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import co.tay.app.core.i18n.tr
+import co.tay.app.core.i18n.trk
 
 val ONBOARDING_SIZES = listOf("1-10", "11-50", "51-200", "201-1000", "1000+")
+/** English wire values (sent to the API and stored); display them with `tr(it)`. */
 val ONBOARDING_INDUSTRIES = listOf(
-    "Professional services", "Information technology", "Manufacturing", "Healthcare", "Education", "Retail & e-commerce", "Finance & insurance",
-    "Real estate & construction", "Logistics", "Non-profit", "Government", "Other",
+    trk("Professional services"), trk("Information technology"), trk("Manufacturing"), trk("Healthcare"), trk("Education"), trk("Retail & e-commerce"), trk("Finance & insurance"),
+    trk("Real estate & construction"), trk("Logistics"), trk("Non-profit"), trk("Government"), trk("Other"),
 )
 
 data class OnboardingUiState(
     val step: Int = 0,
     val accountType: AccountType = AccountType.Individual,
     val language: String = "en-IN",
+    /** Speech-language preference (local to this device; independent of the profile language). Default Auto. */
+    val voiceLanguage: String = VoiceLanguages.DEFAULT_PREFERENCE,
     val timezone: String = Timezones.device(),
     val orgName: String = "",
     val industry: String = "",
@@ -106,9 +113,9 @@ data class OnboardingUiState(
 ) {
     val steps: List<String>
         get() = when {
-            joining -> listOf("Account type")
-            accountType == AccountType.Business -> listOf("Account type", "Preferences", "Organisation")
-            else -> listOf("Account type", "Preferences")
+            joining -> listOf(tr("Account type"))
+            accountType == AccountType.Business -> listOf(tr("Account type"), tr("Preferences"), tr("Organisation"))
+            else -> listOf(tr("Account type"), tr("Preferences"))
         }
     val isLast get() = step == steps.lastIndex
 }
@@ -120,6 +127,7 @@ sealed interface OnboardingEffect { data class OpenJoin(val token: String) : Onb
 class OnboardingViewModel @Inject constructor(
     private val auth: AuthRepository,
     private val messenger: AppMessenger,
+    private val prefs: UserPreferences,
 ) : ViewModel() {
     private val _state = MutableStateFlow(OnboardingUiState())
     val state: StateFlow<OnboardingUiState> = _state.asStateFlow()
@@ -136,6 +144,7 @@ class OnboardingViewModel @Inject constructor(
     fun selectJoin() = _state.update { it.copy(joining = true, error = null) }
     fun onJoinInput(v: String) = _state.update { it.copy(joinInput = v, joinError = null) }
     fun onLanguage(v: String) = _state.update { it.copy(language = v) }
+    fun onVoiceLanguage(v: String) = _state.update { it.copy(voiceLanguage = VoiceLanguages.selection(v)) }
     fun onTimezone(v: String) = _state.update { it.copy(timezone = v) }
     fun onOrgName(v: String) = _state.update { it.copy(orgName = v, fields = it.fields - "organization.name") }
     fun onIndustry(v: String) = _state.update { it.copy(industry = v) }
@@ -159,11 +168,14 @@ class OnboardingViewModel @Inject constructor(
         val s = _state.value
         val business = s.accountType == AccountType.Business
         if (business && s.orgName.isBlank()) {
-            _state.update { it.copy(fields = mapOf("organization.name" to "Organisation name is required")) }
+            _state.update { it.copy(fields = mapOf("organization.name" to tr("Organisation name is required"))) }
             return
         }
         _state.update { it.copy(busy = true, error = null, fields = emptyMap()) }
         viewModelScope.launch {
+            // Local preference only (never sent to the server, never the profile language). Saved first: the session
+            // update that follows a successful onboarding navigates away and can clear this ViewModel.
+            runCatching { prefs.setVoiceLanguage(s.voiceLanguage) }
             val request = OnboardingRequest(
                 accountType = s.accountType, language = s.language, timezone = s.timezone,
                 organization = if (business) OnboardingOrganization(s.orgName.trim(), s.industry.ifEmpty { null }, s.size.ifEmpty { null }) else null,
@@ -171,8 +183,8 @@ class OnboardingViewModel @Inject constructor(
             when (val r = auth.onboard(request)) {
                 is AppResult.Success -> {
                     messenger.success(
-                        "You’re all set",
-                        if (business) "${s.orgName.trim()} is ready. Share your join link so employees can join." else "Try capturing your first task by voice.",
+                        tr("You’re all set"),
+                        if (business) tr("{trim} is ready. Share your join link so employees can join.", "trim" to s.orgName.trim()) else tr("Try capturing your first task by voice."),
                     )
                     _state.update { it.copy(busy = false) }
                 }
@@ -201,16 +213,16 @@ fun OnboardingScreen(onOpenLink: (AuthLink) -> Unit, onJoinToken: (String) -> Un
 
 private class TypeInfo(val value: AccountType, val title: String, val tagline: String, val icon: ImageVector, val features: List<Pair<ImageVector, String>>)
 
-private val TYPES = listOf(
+private val TYPES get() = listOf(
     TypeInfo(
-        AccountType.Individual, "Individual", "For your personal and professional tasks", Lucide.UserIcon,
-        listOf(Lucide.Mic to "Voice & form task capture", Lucide.Bell to "Reminders, snooze & follow-ups", Lucide.ChartColumn to "Personal productivity insights"),
+        AccountType.Individual, tr("Individual"), tr("For your personal and professional tasks"), Lucide.UserIcon,
+        listOf(Lucide.Mic to tr("Voice & form task capture"), Lucide.Bell to tr("Reminders, snooze & follow-ups"), Lucide.ChartColumn to tr("Personal productivity insights")),
     ),
     TypeInfo(
-        AccountType.Business, "Business", "Everything in Individual, plus team tools", Lucide.Building2,
+        AccountType.Business, tr("Business"), tr("Everything in Individual, plus team tools"), Lucide.Building2,
         listOf(
-            Lucide.LayoutDashboard to "Admin dashboard & reports", Lucide.Users to "Assign tasks to employees & teams",
-            Lucide.Hash to "Category-based task numbering", Lucide.Palette to "Your organisation’s branding",
+            Lucide.LayoutDashboard to tr("Admin dashboard & reports"), Lucide.Users to tr("Assign tasks to employees & teams"),
+            Lucide.Hash to tr("Category-based task numbering"), Lucide.Palette to tr("Your organisation’s branding"),
         ),
     ),
 )
@@ -222,10 +234,10 @@ private fun OnboardingContent(state: OnboardingUiState, userName: String?, vm: O
     AuthScaffold(maxWidth = 560.dp, onOpenLink = onOpenLink) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(1f)) {
-                Text("Welcome" + (userName?.trim()?.substringBefore(' ')?.takeIf { it.isNotEmpty() }?.let { ", $it" } ?: ""), style = MaterialTheme.typography.bodyMedium, color = c.muted)
-                Text("Set up your workspace", style = MaterialTheme.typography.headlineSmall, color = c.fg)
+                Text(userName?.trim()?.substringBefore(' ')?.takeIf { it.isNotEmpty() }?.let { tr("Welcome, {name}", "name" to it) } ?: tr("Welcome"), style = MaterialTheme.typography.bodyMedium, color = c.muted)
+                Text(tr("Set up your workspace"), style = MaterialTheme.typography.headlineSmall, color = c.fg)
             }
-            TayButton("Sign out", vm::signOut, variant = ButtonVariant.Ghost, size = ButtonSize.Sm, leadingIcon = Lucide.LogOut)
+            TayButton(tr("Sign out"), vm::signOut, variant = ButtonVariant.Ghost, size = ButtonSize.Sm, leadingIcon = Lucide.LogOut)
         }
         Spacer(Modifier.height(16.dp))
         Stepper(state.steps, state.step)
@@ -234,38 +246,43 @@ private fun OnboardingContent(state: OnboardingUiState, userName: String?, vm: O
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             when (state.step) {
                 0 -> {
-                    StepTitle("How will you use tay.co.in?", "Pick what fits best today. Business accounts create an organisation with you as its administrator.")
+                    StepTitle(tr("How will you use tay.co.in?"), tr("Pick what fits best today. Business accounts create an organisation with you as its administrator."))
                     TYPES.forEach { t ->
                         TypeCard(t, selected = !state.joining && state.accountType == t.value) { vm.selectType(t.value) }
                     }
                     JoinCard(state.joining, vm::selectJoin)
                     if (state.joining) {
                         TayTextField(
-                            state.joinInput, vm::onJoinInput, label = "Paste your company join link or code", placeholder = "https://tay.co.in/join/…",
-                            error = state.joinError, hint = "Your administrator shares this link by email, chat or in person.",
+                            state.joinInput, vm::onJoinInput, label = tr("Paste your company join link or code"), placeholder = "https://tay.co.in/join/…",
+                            error = state.joinError, hint = tr("Your administrator shares this link by email, chat or in person."),
                             keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri, imeAction = ImeAction.Go, onImeAction = vm::next,
                         )
                     }
                 }
                 1 -> {
-                    StepTitle("Language & time zone", "Your language is the default for voice capture. Deadlines like “tomorrow 5pm” are resolved in your time zone.")
+                    StepTitle(tr("Language & time zone"), tr("Your language is the default for voice capture. Deadlines like “tomorrow 5pm” are resolved in your time zone."))
                     TayDropdown(
-                        Languages.SUPPORTED.map { Option(it.code, it.label) }, state.language, vm::onLanguage, label = "Preferred language",
-                        hint = "Changeable any time in Settings",
+                        Languages.SUPPORTED.map { Option(it.code, it.label) }, state.language, vm::onLanguage, label = tr("Preferred language"),
+                        hint = tr("Changeable any time in Settings"),
+                    )
+                    TayDropdown(
+                        VoiceLanguages.all.map { Option(it.code, it.label, hint = if (it.serverCapable) null else VoiceLanguages.ON_DEVICE_ONLY_HINT) },
+                        state.voiceLanguage, vm::onVoiceLanguage, label = tr("Voice input language"),
+                        hint = tr("Auto-detect works for English, हिन्दी and मराठी. Changeable any time in Settings."),
                     )
                     TayPickerField(
                         options = Timezones.zones(state.timezone).map { Option(it, Timezones.label(it)) }, selected = setOf(state.timezone),
-                        onChange = { it.firstOrNull()?.let(vm::onTimezone) }, label = "Time zone", multi = false, hint = "Detected: ${Timezones.device()}",
+                        onChange = { it.firstOrNull()?.let(vm::onTimezone) }, label = tr("Time zone"), multi = false, hint = tr("Detected: {device}", "device" to Timezones.device()),
                     )
                 }
                 else -> {
-                    StepTitle("About your organisation", "You’ll become the administrator. You can invite employees and customise branding next.")
+                    StepTitle(tr("About your organisation"), tr("You’ll become the administrator. You can invite employees and customise branding next."))
                     TayTextField(
-                        state.orgName, vm::onOrgName, label = "Organisation name", required = true, error = state.fields["organization.name"],
+                        state.orgName, vm::onOrgName, label = tr("Organisation name"), required = true, error = state.fields["organization.name"],
                         onImeAction = next, enabled = !state.busy,
                     )
-                    TayDropdown(ONBOARDING_INDUSTRIES.map { Option(it, it) }, state.industry.ifEmpty { null }, vm::onIndustry, label = "Industry", placeholder = "Select industry")
-                    TayDropdown(ONBOARDING_SIZES.map { Option(it, "$it employees") }, state.size.ifEmpty { null }, vm::onSize, label = "Company size", placeholder = "Select size")
+                    TayDropdown(ONBOARDING_INDUSTRIES.map { Option(it, tr(it)) }, state.industry.ifEmpty { null }, vm::onIndustry, label = tr("Industry"), placeholder = tr("Select industry"))
+                    TayDropdown(ONBOARDING_SIZES.map { Option(it, tr("{size} employees", "size" to it)) }, state.size.ifEmpty { null }, vm::onSize, label = tr("Company size"), placeholder = tr("Select size"))
                 }
             }
             state.error?.let { FormAlert(it) }
@@ -273,9 +290,9 @@ private fun OnboardingContent(state: OnboardingUiState, userName: String?, vm: O
 
         Spacer(Modifier.height(20.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            TayButton("Back", vm::back, variant = ButtonVariant.Ghost, enabled = state.step > 0 && !state.busy, leadingIcon = Lucide.ArrowLeft)
+            TayButton(tr("Back"), vm::back, variant = ButtonVariant.Ghost, enabled = state.step > 0 && !state.busy, leadingIcon = Lucide.ArrowLeft)
             TayButton(
-                when { state.joining -> "Open join page"; state.isLast -> "Finish setup"; else -> "Continue" }, vm::next, loading = state.busy,
+                when { state.joining -> tr("Open join page"); state.isLast -> tr("Finish setup"); else -> tr("Continue") }, vm::next, loading = state.busy,
             )
         }
     }
@@ -294,7 +311,7 @@ private fun StepTitle(title: String, subtitle: String) {
 private fun Stepper(steps: List<String>, current: Int) {
     val c = TayTheme.colors
     Row(
-        Modifier.fillMaxWidth().semantics { contentDescription = "Step ${current + 1} of ${steps.size}: ${steps[current.coerceIn(0, steps.lastIndex)]}" },
+        Modifier.fillMaxWidth().semantics { contentDescription = tr("Step {value} of {size}: {value2}", "value" to current + 1, "size" to steps.size, "value2" to steps[current.coerceIn(0, steps.lastIndex)]) },
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         steps.forEachIndexed { i, label ->
@@ -360,8 +377,8 @@ private fun JoinCard(selected: Boolean, onClick: () -> Unit) {
     ) {
         IconBadge(Lucide.Link2, selected)
         Column(Modifier.weight(1f)) {
-            Text("Join my company", style = MaterialTheme.typography.titleSmall, color = c.fg)
-            Text("Your employer already uses tay.co.in and shared a join link with you", style = MaterialTheme.typography.bodySmall, color = c.muted)
+            Text(tr("Join my company"), style = MaterialTheme.typography.titleSmall, color = c.fg)
+            Text(tr("Your employer already uses tay.co.in and shared a join link with you"), style = MaterialTheme.typography.bodySmall, color = c.muted)
         }
         if (selected) CheckDot()
     }

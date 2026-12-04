@@ -4,12 +4,13 @@
 import { addMinutes, differenceInHours, eachDayOfInterval, endOfDay, format, startOfDay, startOfWeek, subDays } from 'date-fns'
 import type { HttpMethod, MockHandler } from '../http'
 import type * as C from '../contracts'
-import type { ActivityEntry, ActivityType, AppNotification, Category, Designation, Expense, ExpenseCategory, OrgInvite, Permission, Priority, RoleDef, Task, TaskStatus, User } from '@/types/models'
-import { EXPENSE_CATEGORIES } from '@/types/models'
+import type { ActivityEntry, ActivityType, AppNotification, Category, Designation, EntryCategory, EntryType, Expense, OrgInvite, Permission, Priority, RoleDef, Task, TaskStatus, User } from '@/types/models'
+import { categoriesFor as entryCategoriesFor, isCategoryOf, onlyType } from '@/lib/accounts'
 import { db, persist, type StoredDesignation, type StoredInvite, type StoredJoinRequest } from './db'
 import { extract, parseExpenses, polishTask } from './nlp'
 import { env } from '@/config/env'
 import { uid } from '@/lib/id'
+import { filterByKind, isTaskKind } from '@/lib/taskKind'
 
 type Ctx = { user: User; query: Record<string, unknown>; body: any; params: Record<string, string> }
 type PublicCtx = Omit<Ctx, 'user'> & { user?: User }
@@ -404,6 +405,17 @@ route('PATCH', '/me', ({ user, body }) => {
   return user
 })
 
+// Interface-language preference (same contract as the real backend: GET/PUT /user/preferences). Kept per user in memory.
+const UI_LANGUAGES = ['en', 'hi', 'mr', 'gu', 'bn', 'ta', 'te', 'kn', 'ml', 'pa', 'or', 'as', 'ur', 'sa', 'ks', 'kok', 'sd', 'mni', 'br', 'doi', 'sat', 'mai']
+const uiLanguageByUser = new Map<string, string>()
+route('GET', '/user/preferences', ({ user }) => ({ language: uiLanguageByUser.get(user.id) ?? null }))
+route('PUT', '/user/preferences', ({ user, body }) => {
+  const code = (body as { language?: unknown } | undefined)?.language
+  if (typeof code !== 'string' || !UI_LANGUAGES.includes(code)) fail(422, 'VALIDATION_FAILED', 'Please fix the highlighted fields', { fields: { language: 'Pick a supported language' } })
+  uiLanguageByUser.set(user.id, code as string)
+  return { language: code }
+})
+
 route('POST', '/me/onboarding', ({ user, body }) => {
   const b = body as C.OnboardingRequest
   if (user.onboarded) fail(409, 'DUPLICATE', 'Onboarding already completed')
@@ -455,10 +467,16 @@ route('GET', '/directory', ({ user }) => {
 route('GET', '/tasks', ({ user, query }) => {
   const q = query as Record<string, any>
   let list = visibleTasks(user).map(refreshStatus)
-  const scope = q.scope ?? 'mine'
-  if (scope === 'assigned') list = list.filter((t) => t.assigneeIds.includes(user.id))
-  else if (scope === 'mine') list = list.filter((t) => t.assigneeIds.includes(user.id) || t.createdBy === user.id)
-  else if (scope === 'org') requirePerm(user, 'task.view_all')
+  if (q.kind !== undefined && !isTaskKind(q.kind)) fail(422, 'VALIDATION_FAILED', 'Unknown task kind', { fields: { kind: 'Must be individual or organizational' } })
+  if (q.kind) {
+    // `kind` replaces the legacy `scope` (visibleTasks already adds the whole organisation for task.view_all).
+    list = filterByKind(list, q.kind, user.id)
+  } else {
+    const scope = q.scope ?? 'mine'
+    if (scope === 'assigned') list = list.filter((t) => t.assigneeIds.includes(user.id))
+    else if (scope === 'mine') list = list.filter((t) => t.assigneeIds.includes(user.id) || t.createdBy === user.id)
+    else if (scope === 'org') requirePerm(user, 'task.view_all')
+  }
   const status = asArray(q.status)
   const priority = asArray(q.priority)
   const cats = asArray(q.categoryId)
@@ -772,10 +790,42 @@ route('POST', '/extensions/:id/decision', ({ user, params, body }) => {
 
 // ----- AI -----
 route('POST', '/ai/transcribe', ({ body }) => {
-  // The real service streams audio to STT. The mock returns the browser-side transcript hint if supplied.
+  // The real service runs speech-to-text on the audio. The mock has no STT: it only echoes a browser-side transcript hint.
   const hint = typeof body?.transcriptHint === 'string' ? body.transcriptHint : ''
   if (!hint) fail(503, 'AI_UNAVAILABLE', 'Speech service unavailable in mock mode. Type or use browser dictation.')
-  return { transcript: hint, language: body.language ?? 'en-IN', confidence: 0.9, durationMs: Number(body.durationMs ?? 0) } satisfies C.TranscribeResponse
+  const requested = typeof body?.language === 'string' && body.language ? body.language : 'auto'
+  return {
+    transcript: hint,
+    language: requested === 'auto' ? '' : requested,
+    requestedLanguage: requested,
+    transcriptionProvider: 'client',
+    processingStatus: 'client_transcript',
+    durationMs: Number(body.durationMs ?? 0),
+  } satisfies C.TranscribeResponse
+})
+
+// Server speech-to-text is never available in demo mode; clients fall back to on-device dictation.
+const MOCK_SPEECH_CONSENT: C.SpeechConsent = {
+  required: true,
+  version: '2026-11-v1',
+  status: 'not_granted',
+  disclosure: { title: 'Voice transcription', body: 'Speech transcription is not available in demo mode.', bullets: [] },
+}
+
+route('GET', '/ai/speech/config', () => {
+  return {
+    enabled: false,
+    reason: 'disabled',
+    languages: ['auto', 'en-IN', 'hi-IN', 'mr-IN'],
+    limits: { maxDurationSeconds: 120, maxUploadBytes: 10485760 },
+    consent: MOCK_SPEECH_CONSENT,
+  } satisfies C.SpeechConfig
+})
+
+route('PUT', '/ai/speech/consent', ({ body }) => {
+  const b = body as { granted?: unknown; version?: unknown }
+  validate({ version: b?.version !== MOCK_SPEECH_CONSENT.version && 'Unknown consent version' })
+  return { ...MOCK_SPEECH_CONSENT, status: b.granted ? 'granted' : 'withdrawn' } satisfies C.SpeechConsent
 })
 
 route('POST', '/ai/extract', ({ user, body }) => {
@@ -880,7 +930,7 @@ route('GET', '/reports', ({ user, query }) => {
   if (st) tasks = tasks.filter((t) => st.includes(t.status))
 
   const groupBy = (q.groupBy ?? 'week') as 'day' | 'week' | 'month'
-  const keyOf = (d: Date) => (groupBy === 'day' ? format(d, 'dd MMM') : groupBy === 'month' ? format(d, 'MMM yyyy') : `Wk ${format(startOfWeek(d), 'dd MMM')}`)
+  const keyOf = (d: Date) => (groupBy === 'day' ? format(d, 'dd MMM') : groupBy === 'month' ? format(d, 'MMM yyyy') : `Wk ${format(startOfWeek(d, { weekStartsOn: 1 }), 'dd MMM')}`)
   const periods = Array.from(new Set(eachDayOfInterval({ start: from, end: to }).map(keyOf)))
   const completed = tasks.filter((t) => t.status === 'completed')
   const onTime = completed.filter((t) => !t.dueAt || new Date(t.completedAt!) <= new Date(t.dueAt))
@@ -1569,12 +1619,13 @@ function isFutureYmd(v: string) {
   return v > format(addMinutes(new Date(), 24 * 60), 'yyyy-MM-dd')
 }
 
-function expenseIssues(b: Partial<C.CreateExpenseRequest>, partial: boolean) {
+function expenseIssues(b: Partial<C.CreateExpenseRequest>, partial: boolean, type: EntryType) {
   const has = (k: keyof C.CreateExpenseRequest) => !partial || b[k] !== undefined
   validate({
     amount: has('amount') && (typeof b.amount !== 'number' || !isFinite(b.amount) || b.amount <= 0 ? 'Enter an amount greater than 0' : b.amount > 10_000_000 && 'That amount looks too large'),
-    category: has('category') && !EXPENSE_CATEGORIES.includes(b.category as ExpenseCategory) && 'Pick a category',
-    description: has('description') && (!b.description?.trim() ? 'Add a short description' : b.description.trim().length > 200 && 'Keep it under 200 characters'),
+    // Expense categories are rejected for income and vice versa.
+    category: has('category') && !isCategoryOf(type, b.category) && 'Pick a category',
+    description: has('description') && (!b.description?.trim() ? (type === 'income' ? 'Describe the income' : 'Add a short description') : b.description.trim().length > 200 && 'Keep it under 200 characters'),
     spentOn: has('spentOn') && (!isValidYmd(b.spentOn) ? 'Pick a valid date' : isFutureYmd(b.spentOn) && 'The date can’t be in the future'),
     currency: b.currency !== undefined && !CURRENCY_CODES.includes(b.currency) && 'Unsupported currency',
     merchant: b.merchant !== undefined && b.merchant.length > 120 && 'Keep it under 120 characters',
@@ -1585,17 +1636,32 @@ function withUserName(e: Expense): Expense {
   return { ...e, userName: db().users.find((u) => u.id === e.userId)?.name }
 }
 
-/** Applies the shared ExpenseQuery filters (GET /expenses and /expenses/summary). */
-function queryExpenses(user: User, q: Record<string, unknown>) {
+/**
+ * Test hook for the "older server / unmigrated database" paths of the income views:
+ * `localStorage.tm_mock_income = '404'` (no /income routes) or `'503'` (FEATURE_UNAVAILABLE). Unset = available.
+ */
+function incomeGate() {
+  let mode: string | null = null
+  try {
+    mode = localStorage.getItem('tm_mock_income')
+  } catch {
+    /* storage unavailable */
+  }
+  if (mode === '404') fail(404, 'NOT_FOUND', 'Route not found')
+  if (mode === '503') fail(503, 'FEATURE_UNAVAILABLE', 'Income tracking is not available on this server yet')
+}
+
+/** Applies the shared ExpenseQuery filters (GET /expenses|/income and their /summary). */
+function queryEntries(user: User, q: Record<string, unknown>, type: EntryType) {
   const scope = q.scope === 'team' ? 'team' : 'mine'
   let list: Expense[]
   if (scope === 'team') {
     const orgId = requireOrg(user)
     requirePerm(user, 'expense.view_all')
-    list = db().expenses.filter((e) => e.orgId === orgId)
+    list = onlyType(db().expenses, type).filter((e) => e.orgId === orgId)
     const users = asArray(q.userId)
     if (users) list = list.filter((e) => users.includes(e.userId))
-  } else list = db().expenses.filter((e) => e.userId === user.id)
+  } else list = onlyType(db().expenses, type).filter((e) => e.userId === user.id)
   if (q.from) list = list.filter((e) => e.spentOn >= String(q.from).slice(0, 10))
   if (q.to) list = list.filter((e) => e.spentOn <= String(q.to).slice(0, 10))
   const cats = asArray(q.category)
@@ -1607,101 +1673,126 @@ function queryExpenses(user: User, q: Record<string, unknown>) {
   return { scope, list: list.sort((a, b) => b.spentOn.localeCompare(a.spentOn) || b.createdAt.localeCompare(a.createdAt)) }
 }
 
-function ownExpense(user: User, id: string) {
-  const e = db().expenses.find((x) => x.id === id)
-  if (!e) return fail(404, 'NOT_FOUND', 'Expense not found')
+function ownEntry(user: User, id: string, type: EntryType) {
+  const label = type === 'income' ? 'Income' : 'Expense'
+  // An income id is a 404 under /expenses and vice versa.
+  const e = onlyType(db().expenses, type).find((x) => x.id === id)
+  if (!e) return fail(404, 'NOT_FOUND', `${label} not found`)
   if (e.userId !== user.id) {
     // Team viewers can see but never change other people's entries.
-    if (e.orgId && e.orgId === user.orgId && can(user, 'expense.view_all')) fail(403, 'FORBIDDEN', 'Only the person who logged this expense can change it')
-    fail(404, 'NOT_FOUND', 'Expense not found')
+    if (e.orgId && e.orgId === user.orgId && can(user, 'expense.view_all')) fail(403, 'FORBIDDEN', `Only the person who logged this ${label.toLowerCase()} can change it`)
+    fail(404, 'NOT_FOUND', `${label} not found`)
   }
   return e
 }
 
-route('GET', '/expenses', ({ user, query }) => queryExpenses(user, query).list.map(withUserName))
+/** Registers the five routes of one Accounts prefix. `/income*` mirrors `/expenses*` and only touches income. */
+function registerEntryRoutes(type: EntryType, prefix: '/expenses' | '/income') {
+  const gate = type === 'income' ? incomeGate : () => {}
+  const clientKey = (userId: string, clientId: string) => (type === 'income' ? `income:${userId}:${clientId}` : `${userId}:${clientId}`)
 
-route('GET', '/expenses/summary', ({ user, query }) => {
-  const { scope, list } = queryExpenses(user, query)
-  const to = query.to ? new Date(`${String(query.to).slice(0, 10)}T00:00:00`) : new Date()
-  const from = query.from ? new Date(`${String(query.from).slice(0, 10)}T00:00:00`) : subDays(to, 29)
-  const days = from <= to && (to.getTime() - from.getTime()) / 864e5 <= 366 ? eachDayOfInterval({ start: from, end: to }) : []
-  const sum = (xs: Expense[]) => Math.round(xs.reduce((a, e) => a + e.amount, 0) * 100) / 100
-  const byCategory = EXPENSE_CATEGORIES.map((category) => {
-    const xs = list.filter((e) => e.category === category)
-    return { category, total: sum(xs), count: xs.length }
+  route('GET', prefix, ({ user, query }) => {
+    gate()
+    return queryEntries(user, query, type).list.map(withUserName)
   })
-    .filter((r) => r.count > 0)
-    .sort((a, b) => b.total - a.total)
-  const res: C.ExpenseSummaryResponse = {
-    currency: currencyFor(user),
-    total: sum(list),
-    count: list.length,
-    byCategory,
-    byDay: days.map((d) => {
-      const key = format(d, 'yyyy-MM-dd')
-      return { date: key, total: sum(list.filter((e) => e.spentOn === key)) }
-    }),
-  }
-  if (scope === 'team') {
-    const ids = Array.from(new Set(list.map((e) => e.userId)))
-    res.byUser = ids
-      .map((userId) => {
-        const xs = list.filter((e) => e.userId === userId)
-        return { userId, name: names([userId])[0], total: sum(xs), count: xs.length }
+
+  route('GET', `${prefix}/summary`, ({ user, query }) => {
+    gate()
+    const { scope, list: all } = queryEntries(user, query, type)
+    // Same rule as the real server: totals are in the workspace currency, other currencies are reported separately.
+    const currency = currencyFor(user)
+    const list = all.filter((e) => e.currency === currency)
+    const others = Array.from(new Set(all.filter((e) => e.currency !== currency).map((e) => e.currency))).sort()
+    const to = query.to ? new Date(`${String(query.to).slice(0, 10)}T00:00:00`) : new Date()
+    const from = query.from ? new Date(`${String(query.from).slice(0, 10)}T00:00:00`) : subDays(to, 29)
+    const days = from <= to && (to.getTime() - from.getTime()) / 864e5 <= 366 ? eachDayOfInterval({ start: from, end: to }) : []
+    const sum = (xs: Expense[]) => Math.round(xs.reduce((a, e) => a + e.amount, 0) * 100) / 100
+    const byCategory = entryCategoriesFor(type)
+      .map((category) => {
+        const xs = list.filter((e) => e.category === category)
+        return { category: category as EntryCategory, total: sum(xs), count: xs.length }
       })
+      .filter((r) => r.count > 0)
       .sort((a, b) => b.total - a.total)
-  }
-  return res
-})
+    const res: C.ExpenseSummaryResponse = {
+      currency,
+      total: sum(list),
+      count: list.length,
+      byCategory,
+      byDay: days.map((d) => {
+        const key = format(d, 'yyyy-MM-dd')
+        return { date: key, total: sum(list.filter((e) => e.spentOn === key)) }
+      }),
+    }
+    if (others.length) res.otherCurrencies = others.map((c) => ({ currency: c, total: sum(all.filter((e) => e.currency === c)), count: all.filter((e) => e.currency === c).length }))
+    if (scope === 'team') {
+      const ids = Array.from(new Set(list.map((e) => e.userId)))
+      res.byUser = ids
+        .map((userId) => {
+          const xs = list.filter((e) => e.userId === userId)
+          return { userId, name: names([userId])[0], total: sum(xs), count: xs.length }
+        })
+        .sort((a, b) => b.total - a.total)
+    }
+    return res
+  })
 
-route('POST', '/expenses', ({ user, body }) => {
-  const b = body as C.CreateExpenseRequest
-  validate({ clientId: !b?.clientId && 'clientId is required' })
-  // Idempotency: offline retries with the same clientId return the original entry.
-  const existingId = db().expenseClientIds[`${user.id}:${b.clientId}`]
-  const existing = existingId && db().expenses.find((e) => e.id === existingId)
-  if (existing) return withUserName(existing)
-  expenseIssues(b, false)
-  if (b.taskId && !visibleTasks(user).some((t) => t.id === b.taskId)) fail(422, 'VALIDATION_FAILED', 'Unknown task', { fields: { taskId: 'Pick one of your tasks' } })
-  const e: Expense = {
-    id: uid('exp'),
-    orgId: user.orgId,
-    userId: user.id,
-    amount: Math.round(b.amount * 100) / 100,
-    currency: b.currency ?? currencyFor(user),
-    category: b.category,
-    description: b.description.trim(),
-    spentOn: b.spentOn,
-    paymentMethod: b.paymentMethod?.trim() || undefined,
-    merchant: b.merchant?.trim() || undefined,
-    source: ['text', 'voice', 'form'].includes(b.source) ? b.source : 'form',
-    taskId: b.taskId,
-    createdAt: nowIso(),
-  }
-  db().expenses.push(e)
-  db().expenseClientIds[`${user.id}:${b.clientId}`] = e.id
-  return withUserName(e)
-})
+  route('POST', prefix, ({ user, body }) => {
+    gate()
+    const b = body as C.CreateExpenseRequest
+    validate({ clientId: !b?.clientId && 'clientId is required' })
+    // Idempotency (per prefix): offline retries with the same clientId return the original entry.
+    const existingId = db().expenseClientIds[clientKey(user.id, b.clientId)]
+    const existing = existingId && onlyType(db().expenses, type).find((e) => e.id === existingId)
+    if (existing) return withUserName(existing)
+    expenseIssues(b, false, type)
+    if (b.taskId && !visibleTasks(user).some((t) => t.id === b.taskId)) fail(422, 'VALIDATION_FAILED', 'Unknown task', { fields: { taskId: 'Pick one of your tasks' } })
+    const e: Expense = {
+      id: uid(type === 'income' ? 'inc' : 'exp'),
+      type,
+      orgId: user.orgId,
+      userId: user.id,
+      amount: Math.round(b.amount * 100) / 100,
+      currency: b.currency ?? currencyFor(user),
+      category: b.category,
+      description: b.description.trim(),
+      spentOn: b.spentOn,
+      paymentMethod: b.paymentMethod?.trim() || undefined,
+      merchant: b.merchant?.trim() || undefined,
+      source: ['text', 'voice', 'form'].includes(b.source) ? b.source : 'form',
+      taskId: b.taskId,
+      createdAt: nowIso(),
+    }
+    db().expenses.push(e)
+    db().expenseClientIds[clientKey(user.id, b.clientId)] = e.id
+    return withUserName(e)
+  })
 
-route('PATCH', '/expenses/:id', ({ user, params, body }) => {
-  const e = ownExpense(user, params.id)
-  const b = (body ?? {}) as C.UpdateExpenseRequest
-  expenseIssues(b, true)
-  if (b.taskId && !visibleTasks(user).some((t) => t.id === b.taskId)) fail(422, 'VALIDATION_FAILED', 'Unknown task', { fields: { taskId: 'Pick one of your tasks' } })
-  if (b.amount !== undefined) e.amount = Math.round(b.amount * 100) / 100
-  if (b.description !== undefined) e.description = b.description.trim()
-  if (b.merchant !== undefined) e.merchant = b.merchant.trim() || undefined
-  if (b.paymentMethod !== undefined) e.paymentMethod = b.paymentMethod.trim() || undefined
-  for (const k of ['currency', 'category', 'spentOn', 'taskId'] as const) if (b[k] !== undefined) (e as any)[k] = b[k] || undefined
-  e.updatedAt = nowIso()
-  return withUserName(e)
-})
+  route('PATCH', `${prefix}/:id`, ({ user, params, body }) => {
+    gate()
+    const e = ownEntry(user, params.id, type)
+    const b = (body ?? {}) as C.UpdateExpenseRequest
+    expenseIssues(b, true, type)
+    if (b.taskId && !visibleTasks(user).some((t) => t.id === b.taskId)) fail(422, 'VALIDATION_FAILED', 'Unknown task', { fields: { taskId: 'Pick one of your tasks' } })
+    if (b.amount !== undefined) e.amount = Math.round(b.amount * 100) / 100
+    if (b.description !== undefined) e.description = b.description.trim()
+    if (b.merchant !== undefined) e.merchant = b.merchant.trim() || undefined
+    if (b.paymentMethod !== undefined) e.paymentMethod = b.paymentMethod.trim() || undefined
+    for (const k of ['currency', 'category', 'spentOn', 'taskId'] as const) if (b[k] !== undefined) (e as any)[k] = b[k] || undefined
+    e.updatedAt = nowIso()
+    return withUserName(e)
+  })
 
-route('DELETE', '/expenses/:id', ({ user, params }) => {
-  const e = ownExpense(user, params.id)
-  db().expenses = db().expenses.filter((x) => x.id !== e.id)
-  return { ok: true }
-})
+  route('DELETE', `${prefix}/:id`, ({ user, params }) => {
+    gate()
+    const e = ownEntry(user, params.id, type)
+    db().expenses = db().expenses.filter((x) => x.id !== e.id)
+    return { ok: true }
+  })
+}
+
+registerEntryRoutes('expense', '/expenses')
+registerEntryRoutes('income', '/income')
 
 // ----- People: birthdays & work anniversaries -----
 

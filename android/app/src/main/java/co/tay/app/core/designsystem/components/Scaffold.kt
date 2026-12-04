@@ -23,6 +23,7 @@ import co.tay.app.core.designsystem.TayTheme
 import com.composables.icons.lucide.ArrowLeft
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Menu
+import co.tay.app.core.i18n.tr
 
 /** Provided by the app shell on windows where navigation is a modal drawer; null when navigation is always visible. */
 val LocalOpenDrawer = compositionLocalOf<(() -> Unit)?> { null }
@@ -55,8 +56,8 @@ fun ScreenScaffold(
                 title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() }) },
                 navigationIcon = {
                     when {
-                        onBack != null -> TayIconButton(Lucide.ArrowLeft, "Back", onBack, tint = c.fg)
-                        openDrawer != null -> TayIconButton(Lucide.Menu, "Open navigation menu", openDrawer, tint = c.fg)
+                        onBack != null -> TayIconButton(Lucide.ArrowLeft, tr("Back"), onBack, tint = c.fg)
+                        openDrawer != null -> TayIconButton(Lucide.Menu, tr("Open navigation menu"), openDrawer, tint = c.fg)
                     }
                 },
                 actions = actions,

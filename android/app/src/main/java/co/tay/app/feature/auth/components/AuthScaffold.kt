@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -28,6 +29,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -43,6 +45,7 @@ import co.tay.app.core.designsystem.components.TayCard
 import co.tay.app.core.designsystem.components.TayIconButton
 import com.composables.icons.lucide.ArrowLeft
 import com.composables.icons.lucide.Lucide
+import co.tay.app.core.i18n.tr
 
 /** The widest the auth card gets, on any screen. */
 val AuthCardMaxWidth = 440.dp
@@ -60,12 +63,14 @@ fun TayWordmark(modifier: Modifier = Modifier) {
     )
 }
 
-/** The product mark + wordmark header used on every auth screen. */
+/**
+ * The product logo (two check marks above "TAY") used on every auth screen. It is a vector (sharp at any density) and sits on a
+ * white chip so the blue artwork stays readable in the dark theme too.
+ */
 @Composable
 fun TayBrandHeader(modifier: Modifier = Modifier) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Image(painterResource(R.drawable.ic_tay_mark), contentDescription = null, modifier = Modifier.size(36.dp))
-        TayWordmark()
+    Box(modifier.background(Color.White, RoundedCornerShape(14.dp)).padding(horizontal = 10.dp, vertical = 8.dp)) {
+        Image(painterResource(R.drawable.ic_tay_logo), contentDescription = "tay.co.in", modifier = Modifier.height(64.dp))
     }
 }
 
@@ -96,7 +101,7 @@ fun AuthScaffold(
             ) {
                 Column(Modifier.widthIn(max = maxWidth).fillMaxWidth(), horizontalAlignment = Alignment.Start) {
                     if (onBack != null) {
-                        TayIconButton(Lucide.ArrowLeft, "Back", onBack, tint = c.fg, modifier = Modifier.padding(start = 0.dp))
+                        TayIconButton(Lucide.ArrowLeft, tr("Back"), onBack, tint = c.fg, modifier = Modifier.padding(start = 0.dp))
                     }
                     TayBrandHeader(Modifier.padding(vertical = 8.dp))
                     Spacer(Modifier.height(12.dp))
@@ -115,7 +120,11 @@ fun AuthScaffold(
     }
 }
 
-enum class AuthLink(val label: String) { About("About"), Contact("Contact"), Terms("Terms"), Privacy("Privacy"), Support("Support") }
+enum class AuthLink {
+    About, Contact, Terms, Privacy, Support;
+
+    val label: String get() = when (this) { About -> tr("About"); Contact -> tr("Contact"); Terms -> tr("Terms"); Privacy -> tr("Privacy"); Support -> tr("Support") }
+}
 
 /** Page heading inside the card (web `AuthHeader`). */
 @Composable

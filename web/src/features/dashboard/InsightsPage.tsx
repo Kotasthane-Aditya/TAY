@@ -1,18 +1,19 @@
 import { useMemo } from 'react'
-import { differenceInHours, eachDayOfInterval, format, startOfWeek, subDays } from 'date-fns'
+import { eachDayOfInterval, format, subDays } from 'date-fns'
 import { AlertTriangle, CheckCircle2, Clock, Gauge } from 'lucide-react'
-import type { ProductivityStats, ReportResponse } from '@/api/contracts'
+import type { ProductivityStats } from '@/api/contracts'
 import type { Priority, Task } from '@/types/models'
 import { ApiError } from '@/api/http'
-import { dashboardApi, reportApi } from '@/api/services'
+import { dashboardApi } from '@/api/services'
 import { ErrorState, PageHeader, Skeleton, StatCard } from '@/components/ui/primitives'
 import { ChartCard, ChartLegend, SimpleBarChart, StatusDonut, TrendChart } from '@/components/charts'
 import { OfflineBadge } from '@/components/tasks/taskActions'
 import { useAsync } from '@/hooks/useAsync'
-import { PRIORITY_LABEL } from '@/lib/format'
-import { usePermission } from '@/store/authStore'
+import { fmtPattern, fmtPeriod, PRIORITY_LABEL } from '@/lib/format'
+import { categoryBreakdown, computeTurnaround, fmtHoursShort, onTimeText, onTimeTone } from '@/lib/stats'
 import { useLookupStore } from '@/store/lookupStore'
 import { fetchTasks, useTaskStore } from '@/store/taskStore'
+import { useT } from '@/i18n'
 
 /** Mirrors the server's ProductivityStats so the page still works from the offline cache. */
 function computeStats(tasks: Task[]): ProductivityStats {
@@ -32,83 +33,63 @@ function computeStats(tasks: Task[]): ProductivityStats {
   }
 }
 
-/** Weekly average turnaround (created → completed) over the last 30 days. */
-function computeTurnaround(tasks: Task[]) {
-  const since = subDays(new Date(), 30)
-  const weeks = Array.from(new Set(eachDayOfInterval({ start: since, end: new Date() }).map((d) => format(startOfWeek(d), 'dd MMM'))))
-  const done = tasks.filter((t) => t.completedAt && new Date(t.completedAt) >= since)
-  const avg = (xs: number[]) => (xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : 0)
-  const hours = (t: Task) => Math.max(differenceInHours(new Date(t.completedAt!), new Date(t.createdAt)), 1)
-  return {
-    series: weeks.map((w) => ({ period: `Wk ${w}`, avgHours: avg(done.filter((t) => format(startOfWeek(new Date(t.completedAt!)), 'dd MMM') === w).map(hours)) })),
-    avgHours: avg(done.map(hours)),
-  }
-}
+const NoData = ({ children }: { children: string }) => <p className="flex h-full items-center justify-center px-4 text-center text-sm text-subtle">{children}</p>
 
-const fmtHours = (h: number) => (h >= 48 ? `${Math.round(h / 24)}d` : `${h}h`)
 const PRIORITY_COLOR: Record<Priority, string> = { high: 'var(--danger)', medium: 'var(--warning)', low: 'var(--info)' }
 
 export default function InsightsPage() {
+  const { t } = useT()
   const revision = useTaskStore((s) => s.revision)
-  const canReport = usePermission('report.view')
   const categories = useLookupStore((s) => s.categories)
 
+  // Everything on this page is about the signed-in user's own tasks. (The /reports endpoint covers the whole organisation
+  // for admins and managers, so it is not used here: it made "your" on-time rate and turnaround organisation-wide.)
   const { data, error, loading, reload } = useAsync(async () => {
-    const [tasksRes, dash, report] = await Promise.all([
+    const [tasksRes, dash] = await Promise.all([
       fetchTasks({ scope: 'mine' }),
       dashboardApi.personal().catch((e) => {
         if (e instanceof ApiError && e.retryable) return undefined
         throw e
       }),
-      canReport ? reportApi.run({ from: subDays(new Date(), 30).toISOString(), to: new Date().toISOString(), groupBy: 'week' }).catch(() => undefined as ReportResponse | undefined) : Promise.resolve(undefined),
     ])
-    return { tasks: tasksRes.items, fromCache: tasksRes.fromCache || !dash, stats: dash?.stats ?? computeStats(tasksRes.items), report }
-  }, [revision, canReport])
+    return { tasks: tasksRes.items, fromCache: tasksRes.fromCache || !dash, stats: dash?.stats ?? computeStats(tasksRes.items) }
+  }, [revision])
 
   const derived = useMemo(() => {
     if (!data) return undefined
     const { tasks } = data
-    const byCat = new Map<string, number>()
-    for (const t of tasks) byCat.set(t.categoryId ?? '', (byCat.get(t.categoryId ?? '') ?? 0) + 1)
-    const categoryData = [...byCat.entries()]
-      .map(([id, count]) => {
-        const c = categories.find((x) => x.id === id)
-        return { name: c?.name ?? 'Uncategorised', count, color: c?.color ?? 'var(--subtle)' }
-      })
-      .sort((a, b) => b.count - a.count)
-      .slice(0, 8)
+    const categoryData = categoryBreakdown(tasks, categories, 8, t)
     const priorityData = (['high', 'medium', 'low'] as Priority[]).map((p) => ({ name: PRIORITY_LABEL[p], value: tasks.filter((t) => t.priority === p).length, color: PRIORITY_COLOR[p] }))
-    const turnaround = data.report ? { series: data.report.turnaround, avgHours: data.report.summary.avgTurnaroundHours } : computeTurnaround(tasks)
-    const onTimeRate = data.report?.summary.onTimeRate ?? data.stats.onTimeRate
-    return { categoryData, priorityData, turnaround, onTimeRate }
-  }, [data, categories])
+    const turnaround = computeTurnaround(tasks)
+    return { categoryData, priorityData, turnaround, onTimeRate: data.stats.onTimeRate }
+  }, [data, categories, t])
 
   if (error && !data) return <ErrorState error={error} onRetry={reload} />
 
   const s = data?.stats
   const statusData = s
     ? [
-        { name: 'Completed', count: s.completed, color: 'var(--success)' },
-        { name: 'Pending', count: s.pending, color: 'var(--subtle)' },
-        { name: 'In progress', count: s.inProgress, color: 'var(--info)' },
-        { name: 'Overdue', count: s.overdue, color: 'var(--danger)' },
+        { name: t('Completed'), count: s.completed, color: 'var(--success)' },
+        { name: t('Pending'), count: s.pending, color: 'var(--subtle)' },
+        { name: t('In progress'), count: s.inProgress, color: 'var(--info)' },
+        { name: t('Overdue'), count: s.overdue, color: 'var(--danger)' },
       ]
     : []
   const trendTotals = s ? { completed: s.trend.reduce((a, b) => a + b.completed, 0), created: s.trend.reduce((a, b) => a + b.created, 0) } : undefined
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Insights" subtitle="How you’re tracking on your own work." actions={data?.fromCache ? <OfflineBadge /> : undefined} />
+      <PageHeader title={t('Insights')} subtitle={t('How you’re tracking on your own work.')} actions={data?.fromCache ? <OfflineBadge /> : undefined} />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {!s || !derived ? (
           Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-20" />)
         ) : (
           <>
-            <StatCard label="Completed" value={s.completed} icon={<CheckCircle2 className="h-5 w-5" />} tone="success" />
-            <StatCard label="Pending" value={s.pending + s.inProgress} hint={`${s.inProgress} in progress`} icon={<Clock className="h-5 w-5" />} tone="info" />
-            <StatCard label="Overdue" value={s.overdue} icon={<AlertTriangle className="h-5 w-5" />} tone={s.overdue ? 'danger' : 'success'} />
-            <StatCard label="On-time rate" value={`${derived.onTimeRate}%`} hint={derived.turnaround.avgHours ? `Avg turnaround ${fmtHours(derived.turnaround.avgHours)}` : undefined} icon={<Gauge className="h-5 w-5" />} tone={derived.onTimeRate >= 80 ? 'success' : derived.onTimeRate >= 60 ? 'warning' : 'danger'} />
+            <StatCard label={t('Completed')} value={s.completed} icon={<CheckCircle2 className="h-5 w-5" />} tone="success" />
+            <StatCard label={t('Pending')} value={s.pending + s.inProgress} hint={t('{inProgress} in progress', { inProgress: s.inProgress })} icon={<Clock className="h-5 w-5" />} tone="info" />
+            <StatCard label={t('Overdue')} value={s.overdue} icon={<AlertTriangle className="h-5 w-5" />} tone={s.overdue ? 'danger' : 'success'} />
+            <StatCard label={t('On-time rate')} value={onTimeText(derived.onTimeRate, s.completed)} hint={derived.turnaround.avgHours ? t('Avg turnaround {hoursShort}', { hoursShort: fmtHoursShort(derived.turnaround.avgHours, t) }) : undefined} icon={<Gauge className="h-5 w-5" />} tone={onTimeTone(derived.onTimeRate, s.completed)} />
           </>
         )}
       </div>
@@ -123,19 +104,19 @@ export default function InsightsPage() {
         s &&
         derived && (
           <div className="grid gap-5 lg:grid-cols-2">
-            <ChartCard title="Completed vs pending" subtitle="All your tasks by status" summary={statusData.map((d) => `${d.name}: ${d.count}`).join(', ')}>
-              <SimpleBarChart data={statusData} xKey="name" colorKey="color" series={[{ key: 'count', label: 'Tasks', color: 'var(--brand)' }]} />
+            <ChartCard title={t('Completed vs pending')} subtitle={t('All your tasks by status')} summary={statusData.map((d) => `${d.name}: ${d.count}`).join(', ')}>
+              <SimpleBarChart data={statusData} xKey="name" colorKey="color" series={[{ key: 'count', label: t('Tasks'), color: 'var(--brand)' }]} />
             </ChartCard>
 
             <ChartCard
-              title="14-day trend"
-              subtitle="Tasks completed vs created per day"
-              summary={`In the last 14 days you completed ${trendTotals!.completed} tasks and created ${trendTotals!.created}.`}
+              title={t('14-day trend')}
+              subtitle={t('Tasks completed vs created per day')}
+              summary={t('In the last 14 days you completed {completed, plural, one {# task} other {# tasks}} and created {created}.', { completed: trendTotals!.completed, created: trendTotals!.created })}
               footer={
                 <ChartLegend
                   items={[
-                    { label: 'Completed', color: 'var(--success)', value: trendTotals!.completed },
-                    { label: 'Created', color: 'var(--brand)', value: trendTotals!.created },
+                    { label: t('Completed'), color: 'var(--success)', value: trendTotals!.completed },
+                    { label: t('Created'), color: 'var(--brand)', value: trendTotals!.created },
                   ]}
                 />
               }
@@ -144,39 +125,43 @@ export default function InsightsPage() {
                 kind="line"
                 data={s.trend}
                 xKey="date"
-                xFormatter={(d) => format(new Date(`${d}T00:00`), 'd MMM')}
+                xFormatter={(d) => fmtPattern(new Date(`${d}T00:00`), 'd MMM', { day: 'numeric', month: 'short' })}
                 series={[
-                  { key: 'completed', label: 'Completed', color: 'var(--success)' },
-                  { key: 'created', label: 'Created', color: 'var(--brand)' },
+                  { key: 'completed', label: t('Completed'), color: 'var(--success)' },
+                  { key: 'created', label: t('Created'), color: 'var(--brand)' },
                 ]}
               />
             </ChartCard>
 
             <ChartCard
-              title="Tasks by category"
-              summary={derived.categoryData.length ? derived.categoryData.map((d) => `${d.name}: ${d.count}`).join(', ') : 'No tasks yet.'}
+              title={t('Tasks by category')}
+              summary={derived.categoryData.length ? derived.categoryData.map((d) => `${d.name}: ${d.count}`).join(', ') : t('No tasks yet.')}
               height={Math.max(200, derived.categoryData.length * 34)}
             >
-              <SimpleBarChart layout="vertical" data={derived.categoryData} xKey="name" colorKey="color" series={[{ key: 'count', label: 'Tasks', color: 'var(--brand)' }]} />
+              {derived.categoryData.length ? <SimpleBarChart layout="vertical" data={derived.categoryData} xKey="name" colorKey="color" series={[{ key: 'count', label: t('Tasks'), color: 'var(--brand)' }]} /> : <NoData>{t('No tasks yet.')}</NoData>}
             </ChartCard>
 
             <ChartCard
-              title="Tasks by priority"
+              title={t('Tasks by priority')}
               summary={derived.priorityData.map((d) => `${d.name}: ${d.value}`).join(', ')}
               height={200}
               footer={<ChartLegend items={derived.priorityData.map((d) => ({ label: d.name, color: d.color, value: d.value }))} />}
             >
-              <StatusDonut data={derived.priorityData} center={data!.tasks.length} centerLabel="tasks" />
+              <StatusDonut data={derived.priorityData} center={data!.tasks.length} centerLabel={t('tasks')} />
             </ChartCard>
 
             <ChartCard
               className="lg:col-span-2"
-              title="Turnaround time"
-              subtitle={data!.report ? 'Average hours from creation to completion, by week (last 30 days, from reports)' : 'Average hours from creation to completion, by week (last 30 days)'}
-              summary={`Average turnaround ${fmtHours(derived.turnaround.avgHours)}. ${derived.turnaround.series.map((p) => `${p.period}: ${p.avgHours} hours`).join(', ')}.`}
+              title={t('Turnaround time')}
+              subtitle={t('Average hours from creation to completion, by week (last 30 days; weeks start on Monday)')}
+              summary={
+                derived.turnaround.series.some((p) => p.avgHours !== null)
+                  ? t('Average turnaround {hoursShort}. {details}.', { hoursShort: fmtHoursShort(derived.turnaround.avgHours, t), details: derived.turnaround.series.map((p) => (p.avgHours === null ? t('{period}: nothing completed', { period: fmtPeriod(p.period) }) : t('{period}: {hours, plural, one {# hour} other {# hours}}', { period: fmtPeriod(p.period), hours: p.avgHours }))).join(', ') })
+                  : t('You have not completed any task in the last 30 days.')
+              }
               height={220}
             >
-              <SimpleBarChart data={derived.turnaround.series} xKey="period" series={[{ key: 'avgHours', label: 'Avg hours', color: 'var(--brand)' }]} yFormatter={(v) => `${v}h`} />
+              {derived.turnaround.series.some((p) => p.avgHours !== null) ? <SimpleBarChart data={derived.turnaround.series.map((p) => ({ ...p, period: fmtPeriod(p.period, 'compact') }))} xKey="period" series={[{ key: 'avgHours', label: t('Avg hours'), color: 'var(--brand)' }]} yFormatter={(v) => t('{count}h', { count: v })} /> : <NoData>{t('No completed tasks in the last 30 days.')}</NoData>}
             </ChartCard>
           </div>
         )

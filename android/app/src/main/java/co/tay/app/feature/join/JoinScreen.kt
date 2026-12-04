@@ -83,6 +83,8 @@ import com.composables.icons.lucide.ShieldCheck
 import com.composables.icons.lucide.User as UserIcon
 import com.composables.icons.lucide.UserPlus
 import java.time.LocalDate
+import co.tay.app.core.i18n.tr
+import co.tay.app.core.utilities.BrandName
 
 /**
  * Public company join page. The whole screen (including the app bar) is themed with the organisation's brand colour; the
@@ -112,7 +114,7 @@ fun JoinScreen(
     // isSystemInDarkTheme is read here so the branded theme follows the device (ThemePref.System resolves it too).
     @Suppress("UNUSED_VARIABLE") val dark = isSystemInDarkTheme()
     TayTheme(pref = ThemePref.System, brandHex = info?.organization?.primaryColor) {
-        ScreenScaffold(title = info?.organization?.name ?: "Join your company", onBack = onBack) { padding ->
+        ScreenScaffold(title = info?.organization?.name ?: tr("Join your company"), onBack = onBack) { padding ->
             JoinBody(state, user, info, vm, padding, onSignIn, onGetHelp, onOpenLink)
         }
     }
@@ -145,13 +147,13 @@ private fun JoinBody(
 private fun InvalidLink(onSignIn: () -> Unit, onGetHelp: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         EmptyState(
-            title = "This join link isn’t valid",
-            body = "It may have been mistyped, turned off or replaced with a new link. Ask your administrator to share the current link.",
+            title = tr("This join link isn’t valid"),
+            body = tr("It may have been mistyped, turned off or replaced with a new link. Ask your administrator to share the current link."),
             icon = Lucide.Link,
             action = {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TayButton("Go to sign in", onSignIn, variant = ButtonVariant.Secondary)
-                    TayButton("Get help", onGetHelp, variant = ButtonVariant.Ghost)
+                    TayButton(tr("Go to sign in"), onSignIn, variant = ButtonVariant.Secondary)
+                    TayButton(tr("Get help"), onGetHelp, variant = ButtonVariant.Ghost)
                 }
             },
         )
@@ -196,7 +198,7 @@ private fun OrgHeader(info: JoinInfoResponse) {
             }
         }
         Column(Modifier.weight(1f)) {
-            Text(info.organization.appName.ifBlank { "tay.co.in" }, style = MaterialTheme.typography.titleSmall, color = c.fg, maxLines = 1)
+            Text(BrandName.display(info.organization.appName), style = MaterialTheme.typography.titleSmall, color = c.fg, maxLines = 1)
             Text(info.organization.name, style = MaterialTheme.typography.bodySmall, color = c.subtle, maxLines = 1)
         }
     }
@@ -221,9 +223,9 @@ private fun JoinForm(state: JoinUiState, user: User?, info: JoinInfoResponse, vm
     ) {
         OrgHeader(info)
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("You’re invited", style = MaterialTheme.typography.labelLarge, color = c.brandStrong)
-            Text("You’re joining $org", style = MaterialTheme.typography.headlineSmall, color = c.fg)
-            Text("Create your account and tell us your post so the right people can assign you work.", style = MaterialTheme.typography.bodyMedium, color = c.muted)
+            Text(tr("You’re invited"), style = MaterialTheme.typography.labelLarge, color = c.brandStrong)
+            Text(tr("You’re joining {org}", "org" to org), style = MaterialTheme.typography.headlineSmall, color = c.fg)
+            Text(tr("Create your account and tell us your post so the right people can assign you work."), style = MaterialTheme.typography.bodyMedium, color = c.muted)
         }
 
         if (user != null) {
@@ -232,38 +234,38 @@ private fun JoinForm(state: JoinUiState, user: User?, info: JoinInfoResponse, vm
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Avatar(user.name, user.avatarColor, size = 40.dp)
                         Column(Modifier.weight(1f)) {
-                            Text("Joining as", style = MaterialTheme.typography.bodySmall, color = c.muted)
+                            Text(tr("Joining as"), style = MaterialTheme.typography.bodySmall, color = c.muted)
                             Text(user.name, style = MaterialTheme.typography.labelLarge, color = c.fg, maxLines = 1)
                             Text(user.email, style = MaterialTheme.typography.bodySmall, color = c.subtle, maxLines = 1)
                         }
                     }
-                    TayButton("Use a different account", vm::signOut, variant = ButtonVariant.Ghost, size = ButtonSize.Sm, leadingIcon = Lucide.LogOut)
+                    TayButton(tr("Use a different account"), vm::signOut, variant = ButtonVariant.Ghost, size = ButtonSize.Sm, leadingIcon = Lucide.LogOut)
                     if (user.orgId != null) {
-                        Text("This account already belongs to an organisation. Sign out and use a different email to join $org.", style = MaterialTheme.typography.bodySmall, color = c.warning)
+                        Text(tr("This account already belongs to an organisation. Sign out and use a different email to join {org}.", "org" to org), style = MaterialTheme.typography.bodySmall, color = c.warning)
                     }
                 }
             }
         } else {
             TayCard {
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Text("Your account", style = MaterialTheme.typography.titleSmall, color = c.fg)
-                    TayTextField(f.name, vm::onName, label = "Full name", leadingIcon = Lucide.UserIcon, required = true, error = fields["name"], onImeAction = next, enabled = !state.busy)
-                    TayTextField(f.email, vm::onEmail, label = "Work email", leadingIcon = Lucide.Mail, required = true, error = fields["email"], keyboardType = KeyboardType.Email, onImeAction = next, enabled = !state.busy)
+                    Text(tr("Your account"), style = MaterialTheme.typography.titleSmall, color = c.fg)
+                    TayTextField(f.name, vm::onName, label = tr("Full name"), leadingIcon = Lucide.UserIcon, required = true, error = fields["name"], onImeAction = next, enabled = !state.busy)
+                    TayTextField(f.email, vm::onEmail, label = tr("Work email"), leadingIcon = Lucide.Mail, required = true, error = fields["email"], keyboardType = KeyboardType.Email, onImeAction = next, enabled = !state.busy)
                     TayTextField(
-                        f.phone, vm::onPhone, label = "Phone (optional)", placeholder = "+91 98765 43210", leadingIcon = Lucide.Phone, error = fields["phone"],
+                        f.phone, vm::onPhone, label = tr("Phone (optional)"), placeholder = "+91 98765 43210", leadingIcon = Lucide.Phone, error = fields["phone"],
                         keyboardType = KeyboardType.Phone, onImeAction = next, enabled = !state.busy,
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         PasswordField(
-                            f.password, vm::onPassword, error = fields["password"], hint = "Already have an account with this email? Enter that account’s password.",
+                            f.password, vm::onPassword, error = fields["password"], hint = tr("Already have an account with this email? Enter that account’s password."),
                             imeAction = ImeAction.Next, onImeAction = next,
                         )
                         if (state.existingAccount) {
-                            Text("This email already has an account — use that account’s password.", style = MaterialTheme.typography.bodySmall, color = c.muted)
+                            Text(tr("This email already has an account — use that account’s password."), style = MaterialTheme.typography.bodySmall, color = c.muted)
                         }
                         PasswordStrength(f.password)
                     }
-                    PasswordField(f.confirm, vm::onConfirm, label = "Confirm password", error = fields["confirm"], imeAction = ImeAction.Next, onImeAction = next)
+                    PasswordField(f.confirm, vm::onConfirm, label = tr("Confirm password"), error = fields["confirm"], imeAction = ImeAction.Next, onImeAction = next)
                 }
             }
         }
@@ -271,15 +273,15 @@ private fun JoinForm(state: JoinUiState, user: User?, info: JoinInfoResponse, vm
         TayCard {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("Your post", style = MaterialTheme.typography.titleSmall, color = c.fg)
-                    Text("Pick the position you hold at $org. Posts are shown in reporting order.", style = MaterialTheme.typography.bodySmall, color = c.muted)
+                    Text(tr("Your post"), style = MaterialTheme.typography.titleSmall, color = c.fg)
+                    Text(tr("Pick the position you hold at {org}. Posts are shown in reporting order.", "org" to org), style = MaterialTheme.typography.bodySmall, color = c.muted)
                 }
                 if (blocked) {
-                    FormAlert("$org hasn’t set up its posts yet. Ask your administrator to add them, then open this link again.")
+                    FormAlert(tr("{org} hasn’t set up its posts yet. Ask your administrator to add them, then open this link again.", "org" to org))
                 } else {
                     DesignationPickerField(
-                        info.designations, f.post, vm::onPost, label = "Post", placeholder = "Choose your post", required = true, error = fields["post"],
-                        extraOption = if (info.allowNewDesignations) ExtraPostOption(NEW_POST, "My post isn’t listed", "Add it — your administrator will review it", Lucide.CirclePlus) else null,
+                        info.designations, f.post, vm::onPost, label = tr("Post"), placeholder = tr("Choose your post"), required = true, error = fields["post"],
+                        extraOption = if (info.allowNewDesignations) ExtraPostOption(NEW_POST, tr("My post isn’t listed"), tr("Add it — your administrator will review it"), Lucide.CirclePlus) else null,
                         enabled = !state.busy,
                     )
                 }
@@ -288,53 +290,53 @@ private fun JoinForm(state: JoinUiState, user: User?, info: JoinInfoResponse, vm
                         Modifier.fillMaxWidth().clip(AppShapes.control).background(c.surface2).border(androidx.compose.foundation.BorderStroke(1.dp, c.borderStrong), AppShapes.control).padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        TayTextField(f.newName, vm::onNewName, label = "New post name", placeholder = "e.g. Procurement Executive", required = true, error = fields["newName"], maxLength = 80, onImeAction = next)
+                        TayTextField(f.newName, vm::onNewName, label = tr("New post name"), placeholder = tr("e.g. Procurement Executive"), required = true, error = fields["newName"], maxLength = 80, onImeAction = next)
                         DesignationPickerField(
-                            info.designations, f.newParentId, vm::onNewParent, label = "Reports to", placeholder = "Not sure", error = fields["newParentId"], noneLabel = "Not sure",
+                            info.designations, f.newParentId, vm::onNewParent, label = tr("Reports to"), placeholder = tr("Not sure"), error = fields["newParentId"], noneLabel = tr("Not sure"),
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Top) {
                             Icon(Lucide.Info, null, Modifier.size(14.dp).padding(top = 2.dp), tint = c.subtle)
-                            Text("Your administrator will review new posts.", style = MaterialTheme.typography.bodySmall, color = c.subtle)
+                            Text(tr("Your administrator will review new posts."), style = MaterialTheme.typography.bodySmall, color = c.subtle)
                         }
                     }
                 }
                 if (info.departments.isNotEmpty()) {
                     TayDropdown(
-                        options = listOf(Option<String?>(null, "None")) + info.departments.map { Option<String?>(it.id, it.name) }, selected = f.departmentId,
-                        onSelected = vm::onDepartment, label = "Department (optional)", placeholder = "Select department", error = fields["departmentId"],
+                        options = listOf(Option<String?>(null, tr("None"))) + info.departments.map { Option<String?>(it.id, it.name) }, selected = f.departmentId,
+                        onSelected = vm::onDepartment, label = tr("Department (optional)"), placeholder = tr("Select department"), error = fields["departmentId"],
                     )
                 }
                 DateField(
-                    f.dateOfBirth?.let(::parseDate), { vm.onDateOfBirth(it?.toString()) }, label = "Date of birth (optional)", error = fields["dateOfBirth"],
-                    hint = "Only the day and month are shown to colleagues.", maxDate = today,
+                    f.dateOfBirth?.let(::parseDate), { vm.onDateOfBirth(it?.toString()) }, label = tr("Date of birth (optional)"), error = fields["dateOfBirth"],
+                    hint = tr("Only the day and month are shown to colleagues."), maxDate = today,
                 )
                 DateField(
-                    f.joinedOn?.let(::parseDate), { vm.onJoinedOn(it?.toString()) }, label = "Date of joining (optional)", error = fields["joinedOn"],
-                    hint = "When you started at $org.", maxDate = today,
+                    f.joinedOn?.let(::parseDate), { vm.onJoinedOn(it?.toString()) }, label = tr("Date of joining (optional)"), error = fields["joinedOn"],
+                    hint = tr("When you started at {org}.", "org" to org), maxDate = today,
                 )
             }
         }
 
         if (info.requiresApproval) {
-            FormAlert("Your administrator will approve your request before you can sign in.", title = "Approval required", tone = Tone.Info)
+            FormAlert(tr("Your administrator will approve your request before you can sign in."), title = tr("Approval required"), tone = Tone.Info)
         }
         if (!signedIn) TermsCheckbox(f.accepted, vm::onAccepted, onOpenLink, error = fields["terms"])
         state.error?.let { FormAlert(it) }
 
         TayButton(
-            if (info.requiresApproval) "Send join request" else "Join $org", submit, Modifier.fillMaxWidth(), size = ButtonSize.Lg,
+            if (info.requiresApproval) tr("Send join request") else tr("Join {org}", "org" to org), submit, Modifier.fillMaxWidth(), size = ButtonSize.Lg,
             loading = state.busy, enabled = !blocked, leadingIcon = if (info.requiresApproval) Lucide.Send else Lucide.UserPlus,
         )
         if (!signedIn) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                 Icon(Lucide.Building, null, Modifier.size(16.dp), tint = c.subtle)
-                Text("  Already a member of $org?", style = MaterialTheme.typography.bodyMedium, color = c.muted)
-                TextButton(onClick = onSignIn) { Text("Sign in", style = MaterialTheme.typography.labelLarge, color = c.brandStrong) }
+                Text(tr("Already a member of {org}?", "org" to org), Modifier.padding(start = 6.dp), style = MaterialTheme.typography.bodyMedium, color = c.muted)
+                TextButton(onClick = onSignIn) { Text(tr("Sign in"), style = MaterialTheme.typography.labelLarge, color = c.brandStrong) }
             }
         }
         // Footer
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalArrangement = Arrangement.Center) {
-            Text("Powered by tay.co.in", Modifier.padding(horizontal = 8.dp, vertical = 14.dp), style = MaterialTheme.typography.labelMedium, color = c.subtle)
+            Text(tr("Powered by tay.co.in"), Modifier.padding(horizontal = 8.dp, vertical = 14.dp), style = MaterialTheme.typography.labelMedium, color = c.subtle)
             listOf(AuthLink.Terms, AuthLink.Privacy, AuthLink.Support).forEach { l ->
                 TextButton(onClick = { onOpenLink(l) }) { Text(l.label, style = MaterialTheme.typography.labelMedium, color = c.subtle) }
             }

@@ -5,3 +5,8 @@ node_modules/
 !.env.example
 storage/
 *.log
+
+# Speech evaluation: generated results, synthetic clips and real recordings are never committed
+eval/speech/results/
+eval/speech/datasets/provisional-synthetic/
+eval/speech/datasets/real/audio/

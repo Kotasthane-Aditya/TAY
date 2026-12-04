@@ -1,23 +1,83 @@
 import { differenceInCalendarDays, format, formatDistanceToNowStrict, isToday, isTomorrow, isYesterday } from 'date-fns'
 import clsx, { type ClassValue } from 'clsx'
+import { currentLanguage, currentLocale, languageOf, t } from '@/i18n'
+import { translate } from '@/i18n/core'
+import type { Vars } from '@/i18n/message'
 
 export const cn = (...v: ClassValue[]) => clsx(v)
+
+// Dates follow the interface language (month and weekday names, "Today", relative times). English keeps the exact original
+// formatting; other languages use Intl with Latin digits so amounts, dates and exports read the same everywhere.
+function dateLocale() {
+  const base = currentLocale()
+  try {
+    return Intl.DateTimeFormat.supportedLocalesOf([`${base}-u-nu-latn`]).length ? `${base}-u-nu-latn` : base
+  } catch {
+    return base
+  }
+}
+const intl = (opts: Intl.DateTimeFormatOptions, d: Date) => new Intl.DateTimeFormat(dateLocale(), opts).format(d)
+const isEnglish = () => currentLanguage() === 'en'
+
+/**
+ * A date with month / weekday names in the interface language. English keeps the date-fns `pattern` exactly as before; other
+ * languages use Intl with `intlOpts` (Latin digits). e.g. fmtPattern(d, 'EEEE d MMMM', { weekday: 'long', day: 'numeric', month: 'long' })
+ */
+export function fmtPattern(d: Date, pattern: string, intlOpts: Intl.DateTimeFormatOptions) {
+  return isEnglish() ? format(d, pattern) : intl(intlOpts, d)
+}
+
+const EN_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+/**
+ * Report period keys come from the server in English ("Wk 23 Nov" / "23 Nov" / "Nov 2026"): show them with month names in the
+ * interface language. English is returned unchanged except in `tick` mode (axis ticks drop the "Wk " prefix). `compact` keeps
+ * English as is but drops the week prefix in other languages (translated prefixes are too long for an axis); `full` says "Week of …".
+ */
+export function fmtPeriod(period: string, mode: 'full' | 'tick' | 'compact' = 'full'): string {
+  const english = isEnglish()
+  if (english) return mode === 'tick' ? period.replace(/^Wk\s+/, '') : period
+  const day = /^(Wk\s+)?(\d{1,2}) ([A-Z][a-z]{2})$/.exec(period)
+  if (day && EN_MONTHS.includes(day[3])) {
+    const date = intl({ day: 'numeric', month: 'short' }, new Date(2024, EN_MONTHS.indexOf(day[3]), +day[2], 12))
+    return day[1] && mode === 'full' ? t('Week of {date}', { date }) : date
+  }
+  const month = /^([A-Z][a-z]{2}) (\d{4})$/.exec(period)
+  if (month && EN_MONTHS.includes(month[1])) return intl({ month: 'short', year: 'numeric' }, new Date(+month[2], EN_MONTHS.indexOf(month[1]), 1, 12))
+  return period
+}
+
+/**
+ * Text for a PDF. jsPDF's built-in fonts only contain Latin letters, so for languages written in another script the PDF keeps
+ * the English text (it would print as boxes otherwise). CSV / Excel exports are Unicode: use plain `t` there.
+ */
+export function pdfT(key: string, vars?: Vars) {
+  const lang = currentLanguage()
+  const latin = lang === 'en' || lang === 'qps' || languageOf(lang).script === 'Latn'
+  return latin ? t(key, vars) : translate(key, vars, 'en')
+}
 
 export function fmtDate(iso?: string, withTime = false) {
   if (!iso) return '—'
   const d = new Date(iso)
-  const time = withTime ? `, ${format(d, 'h:mm a')}` : ''
-  if (isToday(d)) return `Today${time}`
-  if (isTomorrow(d)) return `Tomorrow${time}`
-  if (isYesterday(d)) return `Yesterday${time}`
+  const english = isEnglish()
+  const time = withTime ? `, ${english ? format(d, 'h:mm a') : intl({ hour: 'numeric', minute: '2-digit' }, d)}` : ''
+  if (isToday(d)) return `${t('Today')}${time}`
+  if (isTomorrow(d)) return `${t('Tomorrow')}${time}`
+  if (isYesterday(d)) return `${t('Yesterday')}${time}`
   const diff = differenceInCalendarDays(d, new Date())
-  if (diff > 0 && diff < 7) return `${format(d, 'EEEE')}${time}`
-  return format(d, withTime ? 'd MMM yyyy, h:mm a' : 'd MMM yyyy')
+  if (diff > 0 && diff < 7) return `${english ? format(d, 'EEEE') : intl({ weekday: 'long' }, d)}${time}`
+  if (english) return format(d, withTime ? 'd MMM yyyy, h:mm a' : 'd MMM yyyy')
+  return `${intl({ day: 'numeric', month: 'short', year: 'numeric' }, d)}${time}`
 }
 
+const RELATIVE_UNITS: [Intl.RelativeTimeFormatUnit, number][] = [['year', 31536000], ['month', 2592000], ['day', 86400], ['hour', 3600], ['minute', 60], ['second', 1]]
 export function fmtRelative(iso?: string) {
   if (!iso) return ''
-  return formatDistanceToNowStrict(new Date(iso), { addSuffix: true })
+  const date = new Date(iso)
+  if (isEnglish()) return formatDistanceToNowStrict(date, { addSuffix: true })
+  const seconds = (date.getTime() - Date.now()) / 1000
+  const [unit, size] = RELATIVE_UNITS.find(([, s]) => Math.abs(seconds) >= s) ?? ['second', 1]
+  return new Intl.RelativeTimeFormat(dateLocale(), { numeric: 'auto' }).format(Math.round(seconds / size), unit)
 }
 
 /** ISO -> value for <input type="datetime-local"> in the user's local time. */
@@ -54,5 +114,15 @@ export function dueTone(iso?: string, status?: string): 'danger' | 'warning' | '
   return 'muted'
 }
 
-export const STATUS_LABEL = { pending: 'Pending', in_progress: 'In progress', completed: 'Completed', overdue: 'Overdue' } as const
-export const PRIORITY_LABEL = { high: 'High', medium: 'Medium', low: 'Low' } as const
+// Getters translate at the moment a label is read, so every existing STATUS_LABEL[x] / PRIORITY_LABEL[x] use follows the language.
+export const STATUS_LABEL = {
+  get pending() { return t('Pending') },
+  get in_progress() { return t('In progress') },
+  get completed() { return t('Completed') },
+  get overdue() { return t('Overdue') },
+} as { readonly pending: string; readonly in_progress: string; readonly completed: string; readonly overdue: string }
+export const PRIORITY_LABEL = {
+  get high() { return t('High') },
+  get medium() { return t('Medium') },
+  get low() { return t('Low') },
+} as { readonly high: string; readonly medium: string; readonly low: string }

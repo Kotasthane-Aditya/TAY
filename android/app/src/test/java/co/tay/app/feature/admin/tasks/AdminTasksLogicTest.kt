@@ -102,8 +102,24 @@ class AdminTasksLogicTest {
 
     @Test fun `formatting helpers match the web`() {
         assertEquals("—", fmtHours(0.0)); assertEquals("5.5 h", fmtHours(5.5)); assertEquals("12 h", fmtHours(12.0)); assertEquals("3.0 days", fmtHours(72.0))
-        assertEquals("67%", pct(66.7)); assertEquals("1 task", plural(1, "task")); assertEquals("2 tasks", plural(2, "task"))
+        assertEquals("67%", pct(66.7))
     }
+
+    @Test fun `plural sentences read correctly in English`() {
+        val key = "{count, plural, one {Mark # task complete?} other {Mark # tasks complete?}}"
+        assertEquals("Mark 1 task complete?", co.tay.app.core.i18n.tr(key, "count" to 1))
+        assertEquals("Mark 3 tasks complete?", co.tay.app.core.i18n.tr(key, "count" to 3))
+        assertEquals("Showing 30 of 1 task", co.tay.app.core.i18n.tr("Showing {shown} of {total, plural, one {# task} other {# tasks}}", "shown" to 30, "total" to 1))
+    }
+
+    @Test fun `report and alert labels follow the language at read time`() {
+        assertEquals("Overdue", co.tay.app.feature.admin.dashboard.AlertFilter.Overdue.label)
+        assertEquals("7 days", co.tay.app.feature.admin.reports.RangePreset.Days7.label)
+        assertEquals("Week", co.tay.app.feature.admin.reports.GroupBy.Week.label)
+        assertEquals("Title", BulkField.Title.title); assertEquals("Title", BulkField.Title.label)
+        assertEquals("Excel", co.tay.app.feature.admin.reports.ExportKind.Excel.label)
+    }
+}
 }
 
 class AssignTaskRulesTest {

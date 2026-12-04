@@ -42,6 +42,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import co.tay.app.core.i18n.tr
 
 data class ForgotUiState(val email: String = "", val fieldError: String? = null, val error: String? = null, val busy: Boolean = false)
 
@@ -64,7 +65,7 @@ class ForgotPasswordViewModel @Inject constructor(private val auth: AuthReposito
         val s = _state.value
         if (s.busy) return
         val email = s.email.trim()
-        if (!AuthValidation.isEmail(email)) { _state.update { it.copy(fieldError = "Enter a valid email", error = null) }; return }
+        if (!AuthValidation.isEmail(email)) { _state.update { it.copy(fieldError = tr("Enter a valid email"), error = null) }; return }
         _state.update { it.copy(busy = true, fieldError = null, error = null) }
         viewModelScope.launch {
             when (val r = auth.forgotPassword(email)) {
@@ -85,18 +86,18 @@ fun ForgotPasswordScreen(onBack: () -> Unit, onOtp: (OtpChallenge, String) -> Un
     val c = TayTheme.colors
     AuthScaffold(onBack = onBack, onOpenLink = onOpenLink) {
         AuthHeading(
-            "Reset your password", icon = Lucide.KeyRound,
-            subtitle = "Enter the email you sign in with. If it matches an account, we’ll send a one-time code to verify it’s you.",
+            tr("Reset your password"), icon = Lucide.KeyRound,
+            subtitle = tr("Enter the email you sign in with. If it matches an account, we’ll send a one-time code to verify it’s you."),
         )
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             state.error?.let { FormAlert(it) }
             TayTextField(
-                state.email, vm::onEmail, label = "Email", leadingIcon = Lucide.Mail, required = true, error = state.fieldError,
+                state.email, vm::onEmail, label = tr("Email"), leadingIcon = Lucide.Mail, required = true, error = state.fieldError,
                 keyboardType = KeyboardType.Email, imeAction = ImeAction.Send, onImeAction = vm::submit, enabled = !state.busy,
             )
-            TayButton("Send code", vm::submit, Modifier.fillMaxWidth(), size = ButtonSize.Lg, loading = state.busy)
-            Text("For your security we show the same message whether or not an account exists for this address.", style = MaterialTheme.typography.bodySmall, color = c.subtle)
-            TextButton(onClick = onBack) { Text("Back to sign in", style = MaterialTheme.typography.labelLarge, color = c.brandStrong) }
+            TayButton(tr("Send code"), vm::submit, Modifier.fillMaxWidth(), size = ButtonSize.Lg, loading = state.busy)
+            Text(tr("For your security we show the same message whether or not an account exists for this address."), style = MaterialTheme.typography.bodySmall, color = c.subtle)
+            TextButton(onClick = onBack) { Text(tr("Back to sign in"), style = MaterialTheme.typography.labelLarge, color = c.brandStrong) }
         }
     }
 }

@@ -1,5 +1,6 @@
 import { useId } from 'react'
 import { cn } from '@/lib/format'
+import { DARK_CHECK_PATH, LIGHT_CHECK_PATH, LOGO_BOX, LOGO_COLORS, MARK_BOX, WORDMARK_PATH } from './logoPaths'
 
 export const PRODUCT_NAME = 'tay.co.in'
 
@@ -11,37 +12,58 @@ interface TayMarkProps {
   title?: string
 }
 
-/** The tay.co.in app icon: gradient square, a "t" whose tail sweeps into a check, and an AI sparkle. */
+// The check marks centred in a 64 x 64 tile, using 76 % of its width.
+const TILE = 64
+const MARK_SCALE = Math.min((TILE * 0.76) / MARK_BOX.width, (TILE * 0.76) / MARK_BOX.height)
+const MARK_TX = (TILE - MARK_BOX.width * MARK_SCALE) / 2 - MARK_BOX.x * MARK_SCALE
+const MARK_TY = (TILE - MARK_BOX.height * MARK_SCALE) / 2 - MARK_BOX.y * MARK_SCALE
+
+/**
+ * The TAY check marks on a white rounded tile (app-icon style), for small spots such as the sidebar and the favicon where the
+ * "TAY" letters would be too small to read. The white tile keeps the logo colours readable in the dark theme too.
+ */
 export function TayMark({ size = 32, className, title }: TayMarkProps) {
-  const uid = useId().replace(/:/g, '')
-  const gradientId = `tay-g-${uid}`
-  const titleId = `tay-t-${uid}`
+  const titleId = `tay-t-${useId().replace(/:/g, '')}`
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 64 64"
+      viewBox={`0 0 ${TILE} ${TILE}`}
       width={size}
       height={size}
       className={cn('shrink-0', className)}
       {...(title ? { role: 'img', 'aria-labelledby': titleId } : { 'aria-hidden': true, focusable: false })}
     >
       {title && <title id={titleId}>{title}</title>}
-      <defs>
-        <linearGradient id={gradientId} x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="#6366f1" />
-          <stop offset="0.55" stopColor="#4f46e5" />
-          <stop offset="1" stopColor="#7c3aed" />
-        </linearGradient>
-      </defs>
-      <rect width="64" height="64" rx="16" fill={`url(#${gradientId})`} />
-      <path d="M24 12.5v25c0 6.3 4.6 9.4 10 6.4L52 26" fill="none" stroke="#fff" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M14.5 24h19" fill="none" stroke="#fff" strokeWidth="7" strokeLinecap="round" />
-      <path d="M48 7.5c.7 3.6 2.4 5.3 6 6-3.6.7-5.3 2.4-6 6-.7-3.6-2.4-5.3-6-6 3.6-.7 5.3-2.4 6-6z" fill="#e0e7ff" />
+      <rect width={TILE} height={TILE} rx="14" fill="#fff" />
+      <rect x="0.5" y="0.5" width={TILE - 1} height={TILE - 1} rx="13.5" fill="none" stroke={LOGO_COLORS.dark} strokeOpacity="0.14" />
+      <g transform={`translate(${MARK_TX} ${MARK_TY}) scale(${MARK_SCALE})`}>
+        <path fill={LOGO_COLORS.light} d={LIGHT_CHECK_PATH} />
+        <path fill={LOGO_COLORS.dark} d={DARK_CHECK_PATH} />
+      </g>
     </svg>
   )
 }
 
-/** The "tay.co.in" wordmark text: "tay" in the foreground colour, ".co.in" in the tay brand colour. */
+/** The full TAY logo artwork (check marks above "TAY"), [height] px tall, transparent background. Decorative. */
+export function TayLogoArt({ height, className }: { height: number; className?: string }) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox={`${LOGO_BOX.x} ${LOGO_BOX.y} ${LOGO_BOX.width} ${LOGO_BOX.height}`}
+      height={height}
+      width={Math.round((height * LOGO_BOX.width) / LOGO_BOX.height)}
+      className={cn('block shrink-0', className)}
+      aria-hidden
+      focusable={false}
+    >
+      <path fill={LOGO_COLORS.light} d={LIGHT_CHECK_PATH} />
+      <path fill={LOGO_COLORS.dark} d={DARK_CHECK_PATH} />
+      <path fill={LOGO_COLORS.dark} fillRule="evenodd" d={WORDMARK_PATH} />
+    </svg>
+  )
+}
+
+/** The "tay.co.in" product name in text: "tay" in the foreground colour, ".co.in" in the tay brand colour. */
 export function TayWordmark({ className, tone = 'default' }: { className?: string; tone?: 'default' | 'inverse' }) {
   return (
     <span className={cn('font-display leading-none tracking-[-0.02em] whitespace-nowrap', className)}>
@@ -52,30 +74,34 @@ export function TayWordmark({ className, tone = 'default' }: { className?: strin
 }
 
 const SIZES = {
-  sm: { mark: 24, text: 'text-base', gap: 'gap-2' },
-  md: { mark: 32, text: 'text-lg', gap: 'gap-2.5' },
-  lg: { mark: 44, text: 'text-2xl', gap: 'gap-3' },
+  sm: { logo: 32, mark: 24 },
+  md: { logo: 44, mark: 32 },
+  lg: { logo: 60, mark: 44 },
 } as const
 
 interface TayLogoProps {
   size?: keyof typeof SIZES
-  /** Show the "tay.co.in" text next to the mark (default true). */
+  /** Show the full logo with "TAY" (default true); false shows only the check-mark tile. */
   showWordmark?: boolean
   className?: string
-  /** Extra classes for the wordmark. */
-  wordmarkClassName?: string
-  /** 'inverse' renders the wordmark in white for use on a coloured background. */
+  /** 'inverse' adds a light ring around the logo's white chip, for use on a coloured background. */
   tone?: 'default' | 'inverse'
 }
 
-/** Mark + wordmark. Labelled "tay.co.in" for assistive tech. */
-export function TayLogo({ size = 'md', showWordmark = true, className, wordmarkClassName, tone }: TayLogoProps) {
+/**
+ * The full TAY logo, labelled "tay.co.in" for assistive tech. It sits on a white chip so its blues read on the dark theme and on
+ * brand-coloured panels too (on a white page the chip is invisible).
+ */
+export function TayLogo({ size = 'md', showWordmark = true, className, tone }: TayLogoProps) {
   const s = SIZES[size]
   if (!showWordmark) return <TayMark size={s.mark} title={PRODUCT_NAME} className={className} />
   return (
-    <span className={cn('inline-flex items-center', s.gap, className)} role="img" aria-label={PRODUCT_NAME}>
-      <TayMark size={s.mark} />
-      <TayWordmark tone={tone} className={cn(s.text, wordmarkClassName)} />
+    <span
+      className={cn('inline-flex shrink-0 rounded-xl bg-white p-1', tone === 'inverse' ? 'ring-1 ring-white/30' : 'dark:ring-1 dark:ring-white/10', className)}
+      role="img"
+      aria-label={PRODUCT_NAME}
+    >
+      <TayLogoArt height={s.logo} />
     </span>
   )
 }

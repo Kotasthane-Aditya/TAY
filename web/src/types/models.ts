@@ -291,18 +291,30 @@ export interface AppNotification {
 export const EXPENSE_CATEGORIES = ['travel', 'food', 'fuel', 'office', 'utilities', 'client', 'medical', 'shopping', 'other'] as const
 export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number]
 
-/** Rough-book expense entry: "I spent 450 on a taxi to the client". */
+/** Income uses its own category list; expense and income categories never mix. */
+export const INCOME_CATEGORIES = ['salary', 'business', 'freelance', 'investment', 'refund', 'gift', 'other'] as const
+export type IncomeCategory = (typeof INCOME_CATEGORIES)[number]
+
+/** An Accounts entry is either money spent or money received. */
+export type EntryType = 'expense' | 'income'
+export type EntryCategory = ExpenseCategory | IncomeCategory
+
+/**
+ * Accounts entry. Despite the name it is either an expense ("I spent 450 on a taxi to the client")
+ * or income ("received 50,000 salary"); `type` tells which. Old data and servers omit it = 'expense'.
+ */
 export interface Expense {
   id: string
+  type?: EntryType
   orgId?: string
   userId: string
   userName?: string
   amount: number
   /** ISO 4217, e.g. INR */
   currency: string
-  category: ExpenseCategory
+  category: EntryCategory
   description: string
-  /** YYYY-MM-DD */
+  /** YYYY-MM-DD (the date spent, or received for income) */
   spentOn: string
   paymentMethod?: string
   merchant?: string

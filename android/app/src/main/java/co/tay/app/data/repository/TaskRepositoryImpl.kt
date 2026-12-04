@@ -36,6 +36,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import javax.inject.Inject
 import javax.inject.Singleton
+import co.tay.app.core.i18n.tr
 
 /**
  * Task commands with offline-first behaviour (port of web `taskStore.ts`).
@@ -91,13 +92,18 @@ class TaskRepositoryImpl @Inject constructor(
         val remote = safeApiCall {
             api.list(
                 q = q.q, status = q.status.map { it.wire }.ifEmpty { null }, priority = q.priority.map { it.wire }.ifEmpty { null },
-                categoryId = q.categoryId.ifEmpty { null }, assigneeId = q.assigneeId.ifEmpty { null }, scope = q.scope,
+                categoryId = q.categoryId.ifEmpty { null }, assigneeId = q.assigneeId.ifEmpty { null }, scope = q.scope, kind = q.kind,
                 dueFrom = q.dueFrom, dueTo = q.dueTo, tag = q.tag, sort = q.sort, page = q.page, pageSize = q.pageSize,
             )
         }
         return when (remote) {
             is AppResult.Success -> {
-                val page = remote.value
+                // An older server ignores `kind`: apply the same rule to what it sent (a no-op for a server that knows it).
+                val kind = TaskKind.fromWire(q.kind)
+                val page = remote.value.let { p ->
+                    val kept = TaskKind.filter(p.items, kind, userId)
+                    if (kept.size == p.items.size) p else p.copy(items = kept, total = (p.total - (p.items.size - kept.size)).coerceAtLeast(kept.size))
+                }
                 val pendingIds = pendingLocal.mapTo(HashSet()) { it.id }
                 // Never replace a locally edited, not-yet-synced task with the (older) server copy.
                 dao.upsertAll(page.items.filter { it.id !in pendingIds }.map { it.toEntity(json) })
@@ -117,7 +123,7 @@ class TaskRepositoryImpl @Inject constructor(
     override suspend fun detail(id: String): AppResult<TaskDetail> {
         val local = dao.get(id)?.toTask(json)
         if (Ids.isLocal(id)) return local?.let { TaskDetail(it, emptyList(), emptyList(), true).asSuccess() }
-            ?: AppResult.Failure(ApiError(co.tay.app.core.common.ErrorKind.NotFound, "Task not found"))
+            ?: AppResult.Failure(ApiError(co.tay.app.core.common.ErrorKind.NotFound, tr("Task not found")))
         return when (val r = safeApiCall { api.get(id) }) {
             is AppResult.Success -> {
                 val effective = if (local?.pendingSync == true) local else r.value.task.also { dao.upsert(it.toEntity(json)) }
@@ -162,7 +168,7 @@ class TaskRepositoryImpl @Inject constructor(
         return runOrQueue(
             online = { api.create(request).also { dao.upsert(it.toEntity(json)) } },
             op = OutboxOp.TaskCreate(request),
-            label = "Create “${request.title}”",
+            label = tr("Create “{title}”", "title" to request.title),
             optimistic = {
                 val now = clock.now().toString()
                 val task = Task(
@@ -186,7 +192,7 @@ class TaskRepositoryImpl @Inject constructor(
             forceQueue = Ids.isLocal(task.id),
             online = { api.update(task.id, body).also { dao.upsert(it.toEntity(json)) } },
             op = OutboxOp.TaskUpdate(task.id, body),
-            label = "Update “${task.title}”",
+            label = tr("Update “{title}”", "title" to task.title),
             optimistic = { patchCache(task, patch) },
         )
     }
@@ -200,7 +206,7 @@ class TaskRepositoryImpl @Inject constructor(
             forceQueue = Ids.isLocal(task.id),
             online = { api.complete(task.id, body).also { dao.upsert(it.toEntity(json)) } },
             op = OutboxOp.TaskComplete(task.id, body),
-            label = "Complete “${task.title}”",
+            label = tr("Complete “{title}”", "title" to task.title),
             optimistic = {
                 patchCache(task, co.tay.app.core.utilities.patch {
                     set("status", "completed"); set("completedAt", clock.now().toString()); set("completionNote", note)
@@ -215,7 +221,7 @@ class TaskRepositoryImpl @Inject constructor(
             forceQueue = Ids.isLocal(task.id),
             online = { api.snooze(task.id, body).also { dao.upsert(it.toEntity(json)) } },
             op = OutboxOp.TaskSnooze(task.id, body),
-            label = "Snooze “${task.title}”",
+            label = tr("Snooze “{title}”", "title" to task.title),
             optimistic = {
                 patchCache(task, co.tay.app.core.utilities.patch {
                     if (target == "deadline") {
@@ -231,7 +237,7 @@ class TaskRepositoryImpl @Inject constructor(
         forceQueue = Ids.isLocal(task.id),
         online = { api.remove(task.id); dao.delete(task.id); true },
         op = OutboxOp.TaskDelete(task.id),
-        label = "Delete “${task.title}”",
+        label = tr("Delete “{title}”", "title" to task.title),
         optimistic = { dao.delete(task.id); true },
     )
 
@@ -241,7 +247,7 @@ class TaskRepositoryImpl @Inject constructor(
             forceQueue = Ids.isLocal(task.id),
             online = { extensionApi.create(body) },
             op = OutboxOp.ExtensionCreate(body),
-            label = "Extension request for “${task.title}”",
+            label = tr("Extension request for “{title}”", "title" to task.title),
             optimistic = {
                 ExtensionRequest("queued", task.id, "", task.dueAt, requestedDueAtIso, reason, ExtensionStatus.Pending, createdAt = clock.now().toString())
             },
@@ -270,7 +276,10 @@ class TaskRepositoryImpl @Inject constructor(
 /** Client-side mirror of the server filters, used for the offline cache and the pending overlay (web `filterLocally`). */
 internal fun filterLocally(tasks: List<Task>, q: TaskQuery, userId: String?): List<Task> {
     var list = tasks
-    if (q.scope == "assigned" && userId != null) list = list.filter { userId in it.assigneeIds }
+    val kind = TaskKind.fromWire(q.kind)
+    // `kind` (organisation accounts) replaces the legacy scope, as on the server.
+    if (kind != null) list = TaskKind.filter(list, kind, userId)
+    else if (q.scope == "assigned" && userId != null) list = list.filter { userId in it.assigneeIds }
     else if (q.scope != "org" && userId != null) list = list.filter { userId in it.assigneeIds || it.createdBy == userId }
     if (q.status.isNotEmpty()) list = list.filter { it.status in q.status }
     if (q.priority.isNotEmpty()) list = list.filter { it.priority in q.priority }

@@ -3,6 +3,10 @@ package co.tay.app.feature.admin.tasks
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import co.tay.app.core.common.AppMessenger
+import co.tay.app.domain.model.TaskKind
+import co.tay.app.domain.model.Perm
+import co.tay.app.core.session.SessionManager
+import co.tay.app.core.datastore.UserPreferences
 import co.tay.app.core.common.AppResult
 import co.tay.app.data.remote.dto.CreateTaskRequest
 import co.tay.app.data.remote.dto.FollowUpInput
@@ -14,6 +18,7 @@ import co.tay.app.domain.model.Team
 import co.tay.app.domain.repository.DashboardRepository
 import co.tay.app.domain.repository.LookupRepository
 import co.tay.app.domain.repository.TaskRepository
+import co.tay.app.feature.tasks.voice.TaskFill
 import co.tay.app.core.common.Ids
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
@@ -26,6 +31,7 @@ import kotlinx.coroutines.launch
 import java.time.LocalDateTime
 import java.time.ZoneId
 import javax.inject.Inject
+import co.tay.app.core.i18n.tr
 
 enum class AssignMode { Shared, Separate }
 
@@ -45,6 +51,8 @@ data class AssignTaskForm(
     val mode: AssignMode = AssignMode.Shared,
     val assignees: Set<String> = emptySet(),
     val teamId: String? = null,
+    /** `Voice` when the form was filled from dictated words, so the task shows the microphone like voice-captured tasks. */
+    val source: TaskSource = TaskSource.Form,
 ) {
     fun tagList(): List<String> = tags.split(',').map { it.trim() }.filter { it.isNotEmpty() }
 }
@@ -55,17 +63,17 @@ object AssignTaskRules {
     /** Same checks, same messages as the web form. Keys match the API field names so server errors land on the same inputs. */
     fun validate(f: AssignTaskForm, now: LocalDateTime): Map<String, String> {
         val e = LinkedHashMap<String, String>()
-        if (f.title.isBlank()) e["title"] = "Title is required"
-        if (f.assignees.isEmpty()) e["assigneeIds"] = "Pick at least one person"
+        if (f.title.isBlank()) e["title"] = tr("Title is required")
+        if (f.assignees.isEmpty()) e["assigneeIds"] = tr("Pick at least one person")
         if (f.mode == AssignMode.Shared && f.numberOverride.isNotEmpty() && !NUMBER_RE.matches(f.numberOverride)) {
-            e["numberOverride"] = "Use the format PREFIX-1234 (2–5 capital letters, a dash, 1–6 digits)"
+            e["numberOverride"] = tr("Use the format PREFIX-1234 (2–5 capital letters, a dash, 1–6 digits)")
         }
-        if (f.due != null && f.due.isBefore(now)) e["dueAt"] = "Deadline is in the past"
-        if (f.reminder != null && f.due != null && f.reminder.isAfter(f.due)) e["reminderAt"] = "Reminder should be before the deadline"
+        if (f.due != null && f.due.isBefore(now)) e["dueAt"] = tr("Deadline is in the past")
+        if (f.reminder != null && f.due != null && f.reminder.isAfter(f.due)) e["reminderAt"] = tr("Reminder should be before the deadline")
         if (f.followUp) {
             val d = f.followUpDays.trim().toIntOrNull()
-            if (f.due == null) e["followUp"] = "Set a deadline to schedule a follow-up"
-            if (d == null || d < 0 || d > 60) e["followUp"] = "Enter 0–60 days"
+            if (f.due == null) e["followUp"] = tr("Set a deadline to schedule a follow-up")
+            if (d == null || d < 0 || d > 60) e["followUp"] = tr("Enter 0–60 days")
         }
         return e
     }
@@ -83,7 +91,7 @@ object AssignTaskRules {
         val followUp = if (f.followUp && f.due != null) {
             val days = f.followUpDays.trim().toLongOrNull() ?: 1
             FollowUpInput(
-                note = f.followUpNote.trim().ifEmpty { "Follow up on \"${f.title.trim()}\"" },
+                note = f.followUpNote.trim().ifEmpty { tr("Follow up on \"{trim}\"", "trim" to f.title.trim()) },
                 dueAt = iso(f.due.minusDays(days))!!, urgency = f.priority, aiGenerated = false,
             )
         } else null
@@ -96,7 +104,7 @@ object AssignTaskRules {
             dueAt = dueAt,
             reminderAt = iso(f.reminder),
             tags = f.tagList(),
-            source = TaskSource.Form,
+            source = f.source,
             followUp = followUp,
             assigneeIds = assignees,
         )
@@ -121,6 +129,8 @@ class AssignTaskViewModel @Inject constructor(
     private val dashboard: DashboardRepository,
     private val lookup: LookupRepository,
     private val messenger: AppMessenger,
+    private val prefs: UserPreferences,
+    private val session: SessionManager,
 ) : ViewModel() {
     private val _state = MutableStateFlow(AssignTaskState())
     val state: StateFlow<AssignTaskState> = _state.asStateFlow()
@@ -148,6 +158,11 @@ class AssignTaskViewModel @Inject constructor(
     fun edit(errorKey: String? = null, change: (AssignTaskForm) -> AssignTaskForm) =
         _state.update { s -> s.copy(form = change(s.form), errors = if (errorKey != null && s.errors.containsKey(errorKey)) s.errors - errorKey else s.errors) }
 
+    /** The voice box understood a sentence: put what it found into the form (the user reviews and presses Assign). */
+    fun applyFill(fill: TaskFill) = _state.update { s ->
+        s.copy(form = s.form.withFill(fill), errors = s.errors - setOf("title", "assigneeIds", "dueAt", "categoryId", "reminderAt", "followUp"))
+    }
+
     fun setAssignees(ids: Set<String>, teamId: String?) = edit("assigneeIds") { it.copy(assignees = ids, teamId = teamId) }
 
     fun effectiveTeamId(): String? = _state.value.form.let { AssigneeSelection.effectiveTeamId(it.teamId, lookup.teams.value, it.assignees) }
@@ -169,17 +184,20 @@ class AssignTaskViewModel @Inject constructor(
                     is AppResult.Success -> { created++; if (res.value.queued) queued++ else res.value.data.number?.let { numbers += it } }
                     is AppResult.Failure -> {
                         _state.update { it.copy(busy = false, errors = res.error.fields) }
-                        messenger.error(if (numbers.isNotEmpty()) "Created ${numbers.joinToString(", ")} before an error" else "Could not assign task", res.error.message)
+                        messenger.error(if (numbers.isNotEmpty()) tr("Created {numbers} before an error", "numbers" to numbers.joinToString(", ")) else tr("Could not assign task"), res.error.message)
                         return@launch
                     }
                 }
             }
             clientIds.clear()
             messenger.success(
-                "${plural(created, "task")} assigned",
-                listOfNotNull(numbers.takeIf { it.isNotEmpty() }?.joinToString(", "), queued.takeIf { it > 0 }?.let { "$it queued to sync when you are back online" }).joinToString(" · ").ifEmpty { null },
+                tr("{count, plural, one {# task assigned} other {# tasks assigned}}", "count" to created),
+                listOfNotNull(numbers.takeIf { it.isNotEmpty() }?.joinToString(", "), queued.takeIf { it > 0 }?.let { tr("{it} queued to sync when you are back online", "it" to it) }).joinToString(" · ").ifEmpty { null },
             )
             _state.update { it.copy(busy = false) }
+            // People who may only assign (no TASK_VIEW_ALL) are sent to their own Tasks list afterwards: make sure it opens on
+            // the Organizational view, where the tasks they created for others are, whatever they last chose.
+            session.currentUser?.takeIf { !it.can(Perm.TASK_VIEW_ALL) }?.let { runCatching { prefs.setTaskKind(it.id, TaskKind.Organizational) } }
             _effects.send(AssignTaskEffect.Done)
         }
     }
@@ -187,3 +205,19 @@ class AssignTaskViewModel @Inject constructor(
     /** Test seam. */
     internal fun useClock(now: () -> LocalDateTime, zone: ZoneId) { this.now = now; this.zone = zone }
 }
+
+/** Puts what the voice box found into the Assign form: only what was heard changes; everything else the user already entered stays. */
+internal fun AssignTaskForm.withFill(fill: TaskFill): AssignTaskForm = copy(
+        title = fill.title ?: title,
+        description = fill.description ?: description,
+        categoryId = fill.categoryId ?: categoryId,
+        priority = fill.priority ?: priority,
+        due = fill.due ?: due,
+        tags = if (fill.tags.isNotEmpty()) fill.tags.joinToString(", ") else tags,
+        followUp = if (fill.followUpDays != null) true else followUp,
+        followUpDays = fill.followUpDays?.toString() ?: followUpDays,
+        followUpNote = fill.followUpNote ?: followUpNote,
+        assignees = if (fill.assigneeIds.isNotEmpty()) fill.assigneeIds else assignees,
+        teamId = if (fill.assigneeIds.isNotEmpty()) fill.teamId else teamId,
+        source = if (fill.viaVoice) TaskSource.Voice else source,
+    )

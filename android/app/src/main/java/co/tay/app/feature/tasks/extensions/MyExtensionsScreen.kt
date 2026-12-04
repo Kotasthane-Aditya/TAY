@@ -38,6 +38,7 @@ import co.tay.app.feature.tasks.detail.ExtensionStatusBadge
 import com.composables.icons.lucide.CloudOff
 import com.composables.icons.lucide.Hourglass
 import com.composables.icons.lucide.Lucide
+import co.tay.app.core.i18n.tr
 
 @Composable
 fun MyExtensionsScreen(onOpenTask: (String) -> Unit, vm: MyExtensionsViewModel = hiltViewModel()) {
@@ -46,7 +47,7 @@ fun MyExtensionsScreen(onOpenTask: (String) -> Unit, vm: MyExtensionsViewModel =
     MyExtensionsContent(state, lookups, vm::setFilter, vm::refresh, vm::retry, onOpenTask)
 }
 
-private fun label(s: ExtensionStatus) = when (s) { ExtensionStatus.Pending -> "Pending"; ExtensionStatus.Approved -> "Approved"; ExtensionStatus.Rejected -> "Rejected" }
+private fun label(s: ExtensionStatus) = when (s) { ExtensionStatus.Pending -> tr("Pending"); ExtensionStatus.Approved -> tr("Approved"); ExtensionStatus.Rejected -> tr("Rejected") }
 
 @Composable
 fun MyExtensionsContent(
@@ -58,15 +59,15 @@ fun MyExtensionsContent(
     onOpenTask: (String) -> Unit,
 ) {
     val c = TayTheme.colors
-    ScreenScaffold("My extension requests") { padding ->
+    ScreenScaffold(tr("My extension requests")) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             ContentWidth {
                 Column(Modifier.padding(horizontal = AppDimensions.gutter, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Requests for more time on tasks assigned to you.", style = MaterialTheme.typography.bodyMedium, color = c.muted)
+                    Text(tr("Requests for more time on tasks assigned to you."), style = MaterialTheme.typography.bodyMedium, color = c.muted)
                     val loaded = state.content is Loadable.Content
                     ChoiceChips(
-                        options = listOf<Pair<ExtensionStatus?, String>>(null to "All", *ExtensionStatus.entries.map { it to label(it) }.toTypedArray()).map { (s, l) ->
-                            Option(s, if (!loaded) l else "$l (${if (s == null) state.all.size else state.count(s)})")
+                        options = listOf<Pair<ExtensionStatus?, String>>(null to tr("All"), *ExtensionStatus.entries.map { it to label(it) }.toTypedArray()).map { (s, l) ->
+                            Option(s, if (!loaded) l else tr("{label} ({count})", "label" to l, "count" to (if (s == null) state.all.size else state.count(s))))
                         },
                         selected = setOf(state.filter), onToggle = onFilter, scrollable = true,
                     )
@@ -80,8 +81,8 @@ fun MyExtensionsContent(
                         val list = state.visible
                         if (list.isEmpty()) {
                             EmptyState(
-                                title = if (state.filter == null) "No extension requests yet" else "No ${label(state.filter).lowercase()} requests",
-                                body = "When a deadline set by your manager isn’t realistic, open the task and choose “Request extension”.", icon = Lucide.Hourglass,
+                                title = if (state.filter == null) tr("No extension requests yet") else when (state.filter) { ExtensionStatus.Pending -> tr("No pending requests"); ExtensionStatus.Approved -> tr("No approved requests"); else -> tr("No rejected requests") },
+                                body = tr("When a deadline set by your manager isn’t realistic, open the task and choose “Request extension”."), icon = Lucide.Hourglass,
                             )
                         } else {
                             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = AppDimensions.gutter, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -97,7 +98,7 @@ fun MyExtensionsContent(
 
 @Composable
 private fun OfflineNote() = EmptyState(
-    title = "You’re offline", body = "Extension requests load when you reconnect. Requests you make offline are queued and sent automatically.", icon = Lucide.CloudOff,
+    title = tr("You’re offline"), body = tr("Extension requests load when you reconnect. Requests you make offline are queued and sent automatically."), icon = Lucide.CloudOff,
 )
 
 @Composable
@@ -109,7 +110,7 @@ private fun ExtensionCard(e: ExtensionWithTask, lookups: Lookups, onOpenTask: (S
                 Column(Modifier.weight(1f)) {
                     e.task?.number?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = c.subtle) }
                     Text(e.task?.title.orEmpty(), style = MaterialTheme.typography.titleSmall, color = c.fg, maxLines = 3)
-                    Text("Requested ${Format.relative(e.createdAt)}", style = MaterialTheme.typography.bodySmall, color = c.subtle)
+                    Text(tr("Requested {relative}", "relative" to Format.relative(e.createdAt)), style = MaterialTheme.typography.bodySmall, color = c.subtle)
                 }
                 ExtensionStatusBadge(e.status)
             }
@@ -117,10 +118,11 @@ private fun ExtensionCard(e: ExtensionWithTask, lookups: Lookups, onOpenTask: (S
             Text("“${e.reason}”", style = MaterialTheme.typography.bodyMedium, color = c.muted)
             if (e.decidedAt != null) {
                 Text(
-                    "${label(e.status)} by ${lookups.person(e.decidedBy)?.name ?: "manager"} · ${Format.date(e.decidedAt, true)}" + (e.decisionNote?.let { "\n“$it”" } ?: ""),
+                    (if (e.status == ExtensionStatus.Approved) tr("Approved by {name} · {date}", "name" to (lookups.person(e.decidedBy)?.name ?: tr("manager")), "date" to Format.date(e.decidedAt, true))
+                    else tr("Rejected by {name} · {date}", "name" to (lookups.person(e.decidedBy)?.name ?: tr("manager")), "date" to Format.date(e.decidedAt, true))) + (e.decisionNote?.let { "\n“$it”" } ?: ""),
                     style = MaterialTheme.typography.bodySmall, color = c.muted,
                 )
-            } else Text("Awaiting decision", style = MaterialTheme.typography.bodySmall, color = c.subtle)
+            } else Text(tr("Awaiting decision"), style = MaterialTheme.typography.bodySmall, color = c.subtle)
         }
     }
 }

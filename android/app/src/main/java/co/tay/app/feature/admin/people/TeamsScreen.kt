@@ -46,6 +46,7 @@ import com.composables.icons.lucide.Pencil
 import com.composables.icons.lucide.Plus
 import com.composables.icons.lucide.Trash2
 import com.composables.icons.lucide.UsersRound
+import co.tay.app.core.i18n.tr
 
 @Composable
 fun TeamsScreen(vm: TeamsViewModel = hiltViewModel()) {
@@ -75,9 +76,9 @@ fun TeamsContent(
 ) {
     val c = TayTheme.colors
     ScreenScaffold(
-        title = "Teams",
+        title = tr("Teams"),
         floatingActionButton = {
-            if (state.teams != null) ExtendedFloatingActionButton(onClick = onNew, containerColor = c.brand, contentColor = c.brandFg, icon = { Icon(Lucide.Plus, null) }, text = { Text("New team") })
+            if (state.teams != null) ExtendedFloatingActionButton(onClick = onNew, containerColor = c.brand, contentColor = c.brandFg, icon = { Icon(Lucide.Plus, null) }, text = { Text(tr("New team")) })
         },
     ) { padding ->
         ContentWidth(Modifier.padding(padding)) {
@@ -88,13 +89,13 @@ fun TeamsContent(
                     horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        Text("Group people so you can assign work to a whole team at once", style = MaterialTheme.typography.bodyMedium, color = c.muted)
+                        Text(tr("Group people so you can assign work to a whole team at once"), style = MaterialTheme.typography.bodyMedium, color = c.muted)
                     }
                     if (teams.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                         TayCard {
                             EmptyState(
-                                "No teams yet", body = "Create a team to quickly assign tasks to a group of people.", icon = Lucide.UsersRound,
-                                action = { TayButton("New team", onNew, leadingIcon = Lucide.Plus) },
+                                tr("No teams yet"), body = tr("Create a team to quickly assign tasks to a group of people."), icon = Lucide.UsersRound,
+                                action = { TayButton(tr("New team"), onNew, leadingIcon = Lucide.Plus) },
                             )
                         }
                     }
@@ -106,25 +107,25 @@ fun TeamsContent(
 
     state.editor?.let { e ->
         val options = people.filter { it.active || it.id in e.memberIds }.sortedBy { it.name.lowercase() }
-            .map { Option(it.id, if (it.active) it.name else "${it.name} (deactivated)", hint = it.email.takeIf { m -> m.isNotBlank() }) }
+            .map { Option(it.id, if (it.active) it.name else tr("{name} (deactivated)", "name" to it.name), hint = it.email.takeIf { m -> m.isNotBlank() }) }
         TayDialog(
-            title = if (e.isNew) "New team" else "Edit team", onDismiss = onCloseEditor,
-            confirmLabel = if (e.isNew) "Create team" else "Save changes", onConfirm = onSave, loading = e.saving,
+            title = if (e.isNew) tr("New team") else tr("Edit team"), onDismiss = onCloseEditor,
+            confirmLabel = if (e.isNew) tr("Create team") else tr("Save changes"), onConfirm = onSave, loading = e.saving,
             modifier = Modifier.padding(16.dp),
         ) {
-            TayTextField(e.name, onName, label = "Team name", required = true, placeholder = "e.g. People Ops", error = e.errors["name"], maxLength = 120)
+            TayTextField(e.name, onName, label = tr("Team name"), required = true, placeholder = tr("e.g. People Ops"), error = e.errors["name"], maxLength = 120)
             TayPickerField(
-                options = options, selected = e.memberIds, onChange = onMembers, label = "Members", placeholder = "Select members",
-                error = e.errors["memberIds"], sheetTitle = "Team members",
+                options = options, selected = e.memberIds, onChange = onMembers, label = tr("Members"), placeholder = tr("Select members"),
+                error = e.errors["memberIds"], sheetTitle = tr("Team members"),
             )
-            Text(TeamRules.memberLabel(e.memberIds.size) + " selected", style = MaterialTheme.typography.bodySmall, color = c.subtle)
+            Text(tr("{count, plural, one {# member selected} other {# members selected}}", "count" to e.memberIds.size), style = MaterialTheme.typography.bodySmall, color = c.subtle)
         }
     }
     state.deleting?.let { t ->
         ConfirmDialog(
-            title = "Delete team \"${t.name}\"?",
-            message = "Members keep their accounts and tasks. Tasks previously assigned to this team stay assigned to the same people.",
-            confirmLabel = "Delete team", onConfirm = onConfirmDelete, onDismiss = onCancelDelete, destructive = true, loading = state.deleteBusy,
+            title = tr("Delete team \"{name}\"?", "name" to t.name),
+            message = tr("Members keep their accounts and tasks. Tasks previously assigned to this team stay assigned to the same people."),
+            confirmLabel = tr("Delete team"), onConfirm = onConfirmDelete, onDismiss = onCancelDelete, destructive = true, loading = state.deleteBusy,
         )
     }
 }
@@ -147,15 +148,15 @@ private fun TeamCard(t: Team, people: List<DirectoryEntry>, onEdit: (Team) -> Un
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Avatar(m.name, m.avatarColor, size = 24.dp)
                         Text(m.name, style = MaterialTheme.typography.bodyMedium, color = c.fg, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                        if (!m.active) Text("(deactivated)", style = MaterialTheme.typography.bodySmall, color = c.danger)
+                        if (!m.active) Text(tr("(deactivated)"), style = MaterialTheme.typography.bodySmall, color = c.danger)
                     }
                 }
-                if (members.size > 6) Text("+${members.size - 6} more", style = MaterialTheme.typography.bodySmall, color = c.subtle)
-                if (members.isEmpty()) Text("No members yet.", style = MaterialTheme.typography.bodyMedium, color = c.muted)
+                if (members.size > 6) Text(tr("+{value} more", "value" to members.size - 6), style = MaterialTheme.typography.bodySmall, color = c.subtle)
+                if (members.isEmpty()) Text(tr("No members yet."), style = MaterialTheme.typography.bodyMedium, color = c.muted)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TayButton("Edit", { onEdit(t) }, variant = ButtonVariant.Ghost, size = ButtonSize.Sm, leadingIcon = Lucide.Pencil)
-                TayButton("Delete", { onDelete(t) }, variant = ButtonVariant.Ghost, size = ButtonSize.Sm, leadingIcon = Lucide.Trash2)
+                TayButton(tr("Edit"), { onEdit(t) }, variant = ButtonVariant.Ghost, size = ButtonSize.Sm, leadingIcon = Lucide.Pencil)
+                TayButton(tr("Delete"), { onDelete(t) }, variant = ButtonVariant.Ghost, size = ButtonSize.Sm, leadingIcon = Lucide.Trash2)
             }
         }
     }

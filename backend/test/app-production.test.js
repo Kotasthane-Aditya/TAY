@@ -23,6 +23,7 @@ async function prodApp(extraEnv = {}) {
   const db = {
     query: async (sql) => {
       if (sql === 'SELECT 1') return [[{ 1: 1 }]];
+      if (/information_schema\.columns/.test(sql)) return [[]]; // startup probe for expenses.entry_type: read-only, not a write
       writes.push(sql);
       return [[]];
     },

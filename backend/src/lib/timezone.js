@@ -56,7 +56,8 @@ export const wallStartOfDay = (wall) => wallAt(wall, 0, 0);
 export const wallEndOfDay = (wall) => new Date(wallAt(wall, 0, 0).getTime() + 864e5 - 1);
 export const wallEndOfMonth = (wall) => new Date(Date.UTC(wall.getUTCFullYear(), wall.getUTCMonth() + 1, 0));
 /** Sunday-start week, like date-fns startOfWeek defaults. */
-export const wallStartOfWeek = (wall) => wallAddDays(wallStartOfDay(wall), -wall.getUTCDay());
+/** Monday-based week (ISO, as in India and as the apps' "This week" cards use). */
+export const wallStartOfWeek = (wall) => wallAddDays(wallStartOfDay(wall), -((wall.getUTCDay() + 6) % 7));
 /** Next given weekday strictly after `wall` (date-fns nextFriday semantics). */
 export function wallNextWeekday(wall, weekday) {
   const delta = (weekday - wall.getUTCDay() + 7) % 7 || 7;
@@ -68,6 +69,8 @@ export const wallYmd = (wall) => `${wall.getUTCFullYear()}-${pad(wall.getUTCMont
 export const wallDateString = (wall) => `${DAYS[wall.getUTCDay()]} ${MONTHS[wall.getUTCMonth()]} ${pad(wall.getUTCDate())} ${wall.getUTCFullYear()}`;
 /** date-fns-like labels: 'dd MMM' and 'MMM yyyy'. */
 export const wallDdMmm = (wall) => `${pad(wall.getUTCDate())} ${MONTHS[wall.getUTCMonth()]}`;
+/** dd MMM yyyy: used for report period labels when a range is long enough to repeat the same day/week label in two years. */
+export const wallDdMmmYyyy = (wall) => `${wallDdMmm(wall)} ${wall.getUTCFullYear()}`;
 export const wallMmmYyyy = (wall) => `${MONTHS[wall.getUTCMonth()]} ${wall.getUTCFullYear()}`;
 
 /** Local calendar date (YYYY-MM-DD) of an instant in `tz`. */

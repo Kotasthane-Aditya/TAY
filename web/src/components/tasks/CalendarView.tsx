@@ -4,12 +4,13 @@ import { addMonths, eachDayOfInterval, endOfMonth, endOfWeek, format, isSameDay,
 import { CalendarDays, ChevronLeft, ChevronRight, X } from 'lucide-react'
 import type { Priority, Task } from '@/types/models'
 import { Button, Card, EmptyState } from '@/components/ui/primitives'
-import { cn, fmtDate } from '@/lib/format'
+import { cn, fmtDate, fmtPattern } from '@/lib/format'
 import { useAuthStore } from '@/store/authStore'
 import { taskCommands } from '@/store/taskStore'
 import { toast } from '@/store/uiStore'
 import { TaskCard } from './TaskBits'
 import { canManageTask } from './taskActions'
+import { useT } from '@/i18n'
 
 const CHIP: Record<Priority, string> = {
   high: 'bg-danger-soft text-danger border-danger/30',
@@ -17,7 +18,6 @@ const CHIP: Record<Priority, string> = {
   low: 'bg-info-soft text-info border-info/30',
 }
 const MAX_CHIPS = 3
-const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const dayKey = (d: Date) => format(d, 'yyyy-MM-dd')
 
 /** Visible range for a month grid (Mon–Sun weeks). Use for dueFrom/dueTo. */
@@ -26,6 +26,7 @@ export function calendarRange(month: Date) {
 }
 
 export function CalendarView({ tasks, month, onMonthChange }: { tasks: Task[]; month: Date; onMonthChange: (d: Date) => void }) {
+  const { t } = useT()
   const user = useAuthStore((s) => s.user)
   const [selected, setSelected] = useState<Date>()
   const [dragId, setDragId] = useState<string>()
@@ -37,31 +38,31 @@ export function CalendarView({ tasks, month, onMonthChange }: { tasks: Task[]; m
   }, [month])
   const byDay = useMemo(() => {
     const m = new Map<string, Task[]>()
-    for (const t of tasks) {
-      if (!t.dueAt) continue
-      const k = dayKey(new Date(t.dueAt))
-      m.set(k, [...(m.get(k) ?? []), t])
+    for (const task of tasks) {
+      if (!task.dueAt) continue
+      const k = dayKey(new Date(task.dueAt))
+      m.set(k, [...(m.get(k) ?? []), task])
     }
     for (const list of m.values()) list.sort((a, b) => a.dueAt!.localeCompare(b.dueAt!))
     return m
   }, [tasks])
 
   async function reschedule(taskId: string, day: Date) {
-    const task = tasks.find((t) => t.id === taskId)
+    const task = tasks.find((x) => x.id === taskId)
     if (!task?.dueAt || isSameDay(new Date(task.dueAt), day)) return
     if (!canManageTask(user, task)) {
-      toast({ kind: 'warning', title: 'Ask your manager — request an extension', body: 'Only the task owner can move this deadline. Open the task to request more time.' })
+      toast({ kind: 'warning', title: t('Ask your manager — request an extension'), body: t('Only the task owner can move this deadline. Open the task to request more time.') })
       return
     }
     const old = new Date(task.dueAt)
     const next = new Date(day)
     next.setHours(old.getHours(), old.getMinutes(), 0, 0)
     try {
-      const res = await taskCommands.update(task, { dueAt: next.toISOString(), changeReason: 'Rescheduled from calendar' })
-      const title = `Moved to ${fmtDate(next.toISOString(), true)}`
-      toast(res.queued ? { kind: 'warning', title: 'Saved offline', body: title } : { kind: 'success', title })
+      const res = await taskCommands.update(task, { dueAt: next.toISOString(), changeReason: t('Rescheduled from calendar') })
+      const title = t('Moved to {date}', { date: fmtDate(next.toISOString(), true) })
+      toast(res.queued ? { kind: 'warning', title: t('Saved offline'), body: title } : { kind: 'success', title })
     } catch (e) {
-      toast({ kind: 'error', title: 'Could not reschedule', body: (e as Error).message })
+      toast({ kind: 'error', title: t('Could not reschedule'), body: (e as Error).message })
     }
   }
 
@@ -72,16 +73,15 @@ export function CalendarView({ tasks, month, onMonthChange }: { tasks: Task[]; m
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold text-fg" aria-live="polite">
-          {format(month, 'MMMM yyyy')}
+          {fmtPattern(month, 'MMMM yyyy', { month: 'long', year: 'numeric' })}
         </h2>
         <div className="flex items-center gap-1">
-          <Button variant="secondary" size="icon" aria-label="Previous month" onClick={() => onMonthChange(addMonths(month, -1))}>
+          <Button variant="secondary" size="icon" aria-label={t('Previous month')} onClick={() => onMonthChange(addMonths(month, -1))}>
             <ChevronLeft className="h-4 w-4" />
           </Button>
           <Button variant="secondary" size="sm" onClick={() => onMonthChange(new Date())}>
-            Today
-          </Button>
-          <Button variant="secondary" size="icon" aria-label="Next month" onClick={() => onMonthChange(addMonths(month, 1))}>
+            {t('Today')}</Button>
+          <Button variant="secondary" size="icon" aria-label={t('Next month')} onClick={() => onMonthChange(addMonths(month, 1))}>
             <ChevronRight className="h-4 w-4" />
           </Button>
         </div>
@@ -91,9 +91,9 @@ export function CalendarView({ tasks, month, onMonthChange }: { tasks: Task[]; m
       <div className="hidden gap-4 sm:flex">
         <div className="min-w-0 flex-1 overflow-hidden rounded-[var(--radius-card)] border border-border bg-surface">
           <div className="grid grid-cols-7 border-b border-border bg-surface-2 text-center text-xs font-medium text-subtle">
-            {WEEKDAYS.map((d) => (
-              <div key={d} className="py-2">
-                {d}
+            {days.slice(0, 7).map((d) => (
+              <div key={dayKey(d)} className="py-2">
+                {fmtPattern(d, 'EEE', { weekday: 'short' })}
               </div>
             ))}
           </div>
@@ -136,7 +136,7 @@ export function CalendarView({ tasks, month, onMonthChange }: { tasks: Task[]; m
                       e.stopPropagation()
                       setSelected(d)
                     }}
-                    aria-label={`${format(d, 'EEEE d MMMM')}, ${list.length} task${list.length === 1 ? '' : 's'}`}
+                    aria-label={t('{date}, {count, plural, one {# task} other {# tasks}}', { date: fmtPattern(d, 'EEEE d MMMM', { weekday: 'long', day: 'numeric', month: 'long' }), count: list.length })}
                     aria-pressed={!!isSel}
                     className={cn(
                       'flex h-6 w-6 items-center justify-center self-end rounded-full text-xs font-medium',
@@ -145,22 +145,22 @@ export function CalendarView({ tasks, month, onMonthChange }: { tasks: Task[]; m
                   >
                     {format(d, 'd')}
                   </button>
-                  {list.slice(0, MAX_CHIPS).map((t) => (
+                  {list.slice(0, MAX_CHIPS).map((tk) => (
                     <Link
-                      key={t.id}
-                      to={`/app/tasks/${t.id}`}
+                      key={tk.id}
+                      to={`/app/tasks/${tk.id}`}
                       draggable
                       onClick={(e) => e.stopPropagation()}
                       onDragStart={(e) => {
-                        e.dataTransfer.setData('text/plain', t.id)
+                        e.dataTransfer.setData('text/plain', tk.id)
                         e.dataTransfer.effectAllowed = 'move'
-                        setDragId(t.id)
+                        setDragId(tk.id)
                       }}
                       onDragEnd={() => setDragId(undefined)}
-                      title={`${t.title} — ${format(new Date(t.dueAt!), 'h:mm a')}`}
-                      className={cn('truncate rounded border px-1.5 py-0.5 text-[11px] font-medium', CHIP[t.priority], t.status === 'completed' && 'line-through opacity-60', dragId === t.id && 'opacity-40')}
+                      title={t('{title} — {time}', { title: tk.title, time: fmtPattern(new Date(tk.dueAt!), 'h:mm a', { hour: 'numeric', minute: '2-digit' }) })}
+                      className={cn('truncate rounded border px-1.5 py-0.5 text-[11px] font-medium', CHIP[tk.priority], tk.status === 'completed' && 'line-through opacity-60', dragId === tk.id && 'opacity-40')}
                     >
-                      {t.title}
+                      {tk.title}
                     </Link>
                   ))}
                   {list.length > MAX_CHIPS && (
@@ -172,7 +172,7 @@ export function CalendarView({ tasks, month, onMonthChange }: { tasks: Task[]; m
                       }}
                       className="text-left text-[11px] font-medium text-brand hover:underline"
                     >
-                      +{list.length - MAX_CHIPS} more
+                      {t('+{count} more', { count: list.length - MAX_CHIPS })}
                     </button>
                   )}
                 </div>
@@ -182,24 +182,24 @@ export function CalendarView({ tasks, month, onMonthChange }: { tasks: Task[]; m
         </div>
 
         {selected && (
-          <aside className="w-72 shrink-0" aria-label={`Tasks on ${format(selected, 'd MMMM')}`}>
+          <aside className="w-72 shrink-0" aria-label={t('Tasks on {value}', { value: fmtPattern(selected, 'd MMMM', { day: 'numeric', month: 'long' }) })}>
             <Card className="p-3">
               <div className="mb-2 flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-fg">{format(selected, 'EEEE, d MMM')}</h3>
-                <button onClick={() => setSelected(undefined)} className="rounded p-1 text-subtle hover:bg-surface-2 hover:text-fg" aria-label="Close day panel">
+                <h3 className="text-sm font-semibold text-fg">{fmtPattern(selected, 'EEEE, d MMM', { weekday: 'long', day: 'numeric', month: 'short' })}</h3>
+                <button onClick={() => setSelected(undefined)} className="rounded p-1 text-subtle hover:bg-surface-2 hover:text-fg" aria-label={t('Close day panel')}>
                   <X className="h-4 w-4" />
                 </button>
               </div>
               {selectedTasks.length ? (
                 <ul className="space-y-2">
-                  {selectedTasks.map((t) => (
-                    <li key={t.id}>
-                      <TaskCard task={t} compact />
+                  {selectedTasks.map((tk) => (
+                    <li key={tk.id}>
+                      <TaskCard task={tk} compact />
                     </li>
                   ))}
                 </ul>
               ) : (
-                <p className="py-6 text-center text-sm text-subtle">Nothing due this day.</p>
+                <p className="py-6 text-center text-sm text-subtle">{t('Nothing due this day.')}</p>
               )}
             </Card>
           </aside>
@@ -212,11 +212,11 @@ export function CalendarView({ tasks, month, onMonthChange }: { tasks: Task[]; m
           <ol className="space-y-4">
             {monthDays.map((d) => (
               <li key={dayKey(d)}>
-                <h3 className={cn('mb-1.5 text-xs font-semibold tracking-wide uppercase', isToday(d) ? 'text-brand' : 'text-subtle')}>{isToday(d) ? 'Today · ' : ''}{format(d, 'EEEE d MMM')}</h3>
+                <h3 className={cn('mb-1.5 text-xs font-semibold tracking-wide uppercase', isToday(d) ? 'text-brand' : 'text-subtle')}>{isToday(d) ? t('Today · {date}', { date: fmtPattern(d, 'EEEE d MMM', { weekday: 'long', day: 'numeric', month: 'short' }) }) : fmtPattern(d, 'EEEE d MMM', { weekday: 'long', day: 'numeric', month: 'short' })}</h3>
                 <ul className="space-y-2">
-                  {byDay.get(dayKey(d))!.map((t) => (
-                    <li key={t.id}>
-                      <TaskCard task={t} compact />
+                  {byDay.get(dayKey(d))!.map((tk) => (
+                    <li key={tk.id}>
+                      <TaskCard task={tk} compact />
                     </li>
                   ))}
                 </ul>
@@ -224,10 +224,10 @@ export function CalendarView({ tasks, month, onMonthChange }: { tasks: Task[]; m
             ))}
           </ol>
         ) : (
-          <EmptyState icon={<CalendarDays className="h-5 w-5" />} title="Nothing due this month" body="Tasks with a deadline in this month will appear here." />
+          <EmptyState icon={<CalendarDays className="h-5 w-5" />} title={t('Nothing due this month')} body={t('Tasks with a deadline in this month will appear here.')} />
         )}
       </div>
-      <p className="hidden text-xs text-subtle sm:block">Tip: drag a task to another day to reschedule it (the time of day is kept).</p>
+      <p className="hidden text-xs text-subtle sm:block">{t('Tip: drag a task to another day to reschedule it (the time of day is kept).')}</p>
     </div>
   )
 }

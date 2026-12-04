@@ -5,6 +5,7 @@ import { Button, Input } from '@/components/ui/primitives'
 import { homePathFor, useAuthStore } from '@/store/authStore'
 import type { User } from '@/types/models'
 import { AuthHeader, FormAlert, PasswordInput, splitError } from './shared'
+import { useT } from '@/i18n'
 
 /** Only allow in-app relative redirects (prevents open-redirects via ?next=). */
 function safeNext(next: string | null) {
@@ -13,6 +14,7 @@ function safeNext(next: string | null) {
 }
 
 export default function LoginPage() {
+  const { t } = useT()
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const login = useAuthStore((s) => s.login)
@@ -30,9 +32,9 @@ export default function LoginPage() {
       const user: User = await login({ email: creds.email.trim(), password: creds.password })
       navigate(safeNext(params.get('next')) ?? homePathFor(user), { replace: true })
     } catch (e) {
-      const { fields: f, message, code } = splitError(e)
+      const { fields: f, message, code, original } = splitError(e)
       setFields(f)
-      if (message) setError({ message, kind: code !== 'FORBIDDEN' ? 'failed' : /waiting for approval|verify your email/i.test(message) ? 'pending' : /declined/i.test(message) ? 'declined' : 'deactivated' })
+      if (message) setError({ message, kind: code !== 'FORBIDDEN' ? 'failed' : /waiting for approval|verify your email/i.test(original ?? message) ? 'pending' : /declined/i.test(original ?? message) ? 'declined' : 'deactivated' })
       setBusy(null)
     }
   }
@@ -40,28 +42,26 @@ export default function LoginPage() {
   const onSubmit = (e: FormEvent) => {
     e.preventDefault()
     const f: Record<string, string> = {}
-    if (!email.trim()) f.email = 'Email is required'
-    if (!password) f.password = 'Password is required'
+    if (!email.trim()) f.email = t('Email is required')
+    if (!password) f.password = t('Password is required')
     if (Object.keys(f).length) return setFields(f)
     void signIn({ email, password }, 'form')
   }
 
   return (
     <div>
-      <AuthHeader title="Welcome back" subtitle="Sign in to capture, track and follow up on your tasks." />
+      <AuthHeader title={t('Welcome back')} subtitle={t('Sign in to capture, track and follow up on your tasks.')} />
 
       <form onSubmit={onSubmit} noValidate className="space-y-4">
         <div aria-live="assertive">
           {error && (
             <FormAlert tone={error.kind === 'pending' ? 'info' : 'danger'}>
-              <p className="font-medium">{{ failed: 'Sign-in failed', deactivated: 'Account deactivated', pending: 'Waiting for approval', declined: 'Join request declined' }[error.kind]}</p>
+              <p className="font-medium">{{ failed: t('Sign-in failed'), deactivated: t('Account deactivated'), pending: t('Waiting for approval'), declined: t('Join request declined') }[error.kind]}</p>
               <p className="mt-0.5 opacity-90">{error.message}</p>
               {error.kind === 'failed' && (
                 <p className="mt-1 text-xs opacity-90">
-                  Forgot it?{' '}
                   <Link to="/forgot-password" className="font-medium underline">
-                    Reset your password
-                  </Link>
+                    {t('Forgot it? Reset your password')}</Link>
                 </p>
               )}
             </FormAlert>
@@ -69,7 +69,7 @@ export default function LoginPage() {
         </div>
 
         <Input
-          label="Email"
+          label={t('Email')}
           type="email"
           autoComplete="email"
           inputMode="email"
@@ -82,28 +82,41 @@ export default function LoginPage() {
           autoFocus
         />
         <div>
-          <PasswordInput label="Password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} error={fields.password} />
+          <PasswordInput
+            label={t('Password')}
+            autoComplete="current-password"
+            required
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            // Copying a password from a table or doc often drags a trailing space/newline along, which the server
+            // (correctly) treats as part of the password. Strip surrounding whitespace from pasted text only.
+            onPaste={(e) => {
+              const text = e.clipboardData.getData('text')
+              if (text === text.trim()) return
+              e.preventDefault()
+              const el = e.currentTarget
+              el.setRangeText(text.trim(), el.selectionStart ?? 0, el.selectionEnd ?? 0, 'end')
+              setPassword(el.value)
+            }}
+            error={fields.password}
+          />
           <div className="mt-1.5 text-right">
             <Link to="/forgot-password" className="text-xs font-medium text-brand-strong hover:underline">
-              Forgot password?
-            </Link>
+              {t('Forgot password?')}</Link>
           </div>
         </div>
 
         <Button type="submit" size="lg" className="w-full" loading={busy === 'form'} disabled={!!busy} icon={<LogIn className="h-4 w-4" aria-hidden />}>
-          Sign in
-        </Button>
+          {t('Sign in')}</Button>
       </form>
 
       <p className="mt-6 text-center text-sm text-muted">
-        New here?{' '}
         <Link to="/register" className="font-medium text-brand-strong hover:underline">
-          Create an account
-        </Link>
+          {t('New here? Create an account')}</Link>
       </p>
       <p className="mt-2 flex items-start justify-center gap-1.5 text-center text-xs text-subtle">
         <Building2 className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden />
-        <span>Joining your company? Open the link your administrator shared.</span>
+        <span>{t('Joining your company? Open the link your administrator shared.')}</span>
       </p>
     </div>
   )

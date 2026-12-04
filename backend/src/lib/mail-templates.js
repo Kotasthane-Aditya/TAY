@@ -37,7 +37,7 @@ function layout({ appUrl, preheader, heading, paragraphs = [], code, button, foo
 <tr><td align="center" style="padding:24px 12px;">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;background:#ffffff;border-radius:12px;border-top:4px solid ${BRAND};">
     <tr><td style="padding:28px 32px 8px;">
-      <a href="${escapeHtml(appUrl)}" style="text-decoration:none;"><img src="${escapeHtml(appUrl)}/brand/tay-logo-light.png" width="120" alt="${PRODUCT_NAME}" style="display:block;border:0;height:auto;max-width:120px;"></a>
+      <a href="${escapeHtml(appUrl)}" style="text-decoration:none;"><img src="${escapeHtml(appUrl)}/brand/tay-logo-light.png" width="72" alt="${PRODUCT_NAME}" style="display:block;border:0;height:auto;max-width:72px;"></a>
     </td></tr>
     <tr><td style="padding:16px 32px 8px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
       <h1 style="margin:0 0 16px;font-size:22px;line-height:30px;color:${INK};">${escapeHtml(heading)}</h1>

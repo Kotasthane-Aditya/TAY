@@ -42,6 +42,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import co.tay.app.core.i18n.tr
 
 enum class UploadStatus { Uploading, Done, Failed }
 
@@ -141,14 +142,14 @@ fun UploadRows(items: List<UploadItem>, onRemove: (String) -> Unit, modifier: Mo
                         Text(u.name, style = MaterialTheme.typography.bodyMedium, color = c.fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
                             when (u.status) {
-                                UploadStatus.Uploading -> "Uploading… ${(u.progress * 100).toInt()}%"
+                                UploadStatus.Uploading -> tr("Uploading… {value}%", "value" to (u.progress * 100).toInt())
                                 UploadStatus.Done -> Format.bytes(u.size)
-                                UploadStatus.Failed -> u.error ?: "Upload failed"
+                                UploadStatus.Failed -> u.error ?: tr("Upload failed")
                             },
                             style = MaterialTheme.typography.bodySmall, color = if (u.status == UploadStatus.Failed) c.danger else c.subtle,
                         )
                     }
-                    if (u.status != UploadStatus.Uploading) TayIconButton(Lucide.X, "Remove ${u.name}", { onRemove(u.key) })
+                    if (u.status != UploadStatus.Uploading) TayIconButton(Lucide.X, tr("Remove {name}", "name" to u.name), { onRemove(u.key) })
                 }
                 if (u.status == UploadStatus.Uploading) {
                     LinearProgressIndicator(progress = { u.progress }, modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp), color = c.brand, trackColor = c.surface3)

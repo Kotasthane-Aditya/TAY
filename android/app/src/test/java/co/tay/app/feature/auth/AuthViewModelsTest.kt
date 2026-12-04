@@ -6,6 +6,7 @@ import co.tay.app.core.common.ApiError
 import co.tay.app.core.common.AppMessenger
 import co.tay.app.core.common.AppResult
 import co.tay.app.core.common.ErrorKind
+import co.tay.app.core.datastore.UserPreferences
 import co.tay.app.data.remote.dto.OnboardingRequest
 import co.tay.app.data.remote.dto.OtpChallenge
 import co.tay.app.data.remote.dto.VerifyOtpResponse
@@ -31,6 +32,7 @@ class AuthViewModelsTest {
 
     private val auth = mockk<AuthRepository>(relaxed = true)
     private val messenger = AppMessenger()
+    private val prefs = mockk<UserPreferences>(relaxed = true)
 
     private fun fail(kind: ErrorKind, message: String, status: Int = 0, fields: Map<String, String> = emptyMap()) =
         AppResult.Failure(ApiError(kind, message, status = status, fields = fields))
@@ -175,7 +177,7 @@ class AuthViewModelsTest {
     @Test fun `individual onboarding sends language timezone and no organization`() = runTest {
         val req = slot<OnboardingRequest>()
         coEvery { auth.onboard(capture(req)) } returns AppResult.Success(mockk<User>())
-        val vm = OnboardingViewModel(auth, messenger)
+        val vm = OnboardingViewModel(auth, messenger, prefs)
         vm.onLanguage("hi-IN"); vm.onTimezone("Asia/Kolkata")
         vm.next()                       // to preferences
         assertEquals(1, vm.state.value.step)
@@ -186,8 +188,22 @@ class AuthViewModelsTest {
         assertNull(req.captured.organization)
     }
 
+    @Test fun `onboarding voice language defaults to auto, is saved locally and never changes the profile language`() = runTest {
+        val req = slot<OnboardingRequest>()
+        coEvery { auth.onboard(capture(req)) } returns AppResult.Success(mockk<User>())
+        val vm = OnboardingViewModel(auth, messenger, prefs)
+        assertEquals("auto", vm.state.value.voiceLanguage)
+        vm.onLanguage("en-IN"); vm.onVoiceLanguage("mr-IN")
+        vm.next(); vm.next()
+        assertEquals("en-IN", req.captured.language)
+        coVerify { prefs.setVoiceLanguage("mr-IN") }
+        // Unknown values fall back to auto.
+        vm.onVoiceLanguage("xx-XX")
+        assertEquals("auto", vm.state.value.voiceLanguage)
+    }
+
     @Test fun `business onboarding requires an organisation name`() = runTest {
-        val vm = OnboardingViewModel(auth, messenger)
+        val vm = OnboardingViewModel(auth, messenger, prefs)
         vm.selectType(AccountType.Business)
         vm.next(); vm.next()
         assertEquals(2, vm.state.value.step)
@@ -199,7 +215,7 @@ class AuthViewModelsTest {
     @Test fun `business onboarding sends the organisation and jumps back to the step with a server error`() = runTest {
         val req = slot<OnboardingRequest>()
         coEvery { auth.onboard(capture(req)) } returns fail(ErrorKind.Validation, "x", 422, mapOf("organization.name" to "Too long"))
-        val vm = OnboardingViewModel(auth, messenger)
+        val vm = OnboardingViewModel(auth, messenger, prefs)
         vm.selectType(AccountType.Business)
         vm.next(); vm.next()
         vm.onOrgName("  Acme  "); vm.onIndustry("Logistics"); vm.onSize("11-50")
@@ -213,7 +229,7 @@ class AuthViewModelsTest {
     }
 
     @Test fun `join my company extracts the token and opens the join page`() = runTest {
-        val vm = OnboardingViewModel(auth, messenger)
+        val vm = OnboardingViewModel(auth, messenger, prefs)
         vm.selectJoin()
         vm.onJoinInput("nonsense with spaces")
         vm.next()
@@ -226,7 +242,7 @@ class AuthViewModelsTest {
     }
 
     @Test fun `back never goes below the first step`() {
-        val vm = OnboardingViewModel(auth, messenger)
+        val vm = OnboardingViewModel(auth, messenger, prefs)
         vm.back()
         assertEquals(0, vm.state.value.step)
     }

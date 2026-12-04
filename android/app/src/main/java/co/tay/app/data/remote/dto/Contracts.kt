@@ -163,8 +163,10 @@ data class TaskQuery(
     val priority: List<Priority> = emptyList(),
     val categoryId: List<String> = emptyList(),
     val assigneeId: List<String> = emptyList(),
-    /** "mine" | "assigned" | "org" (org needs task.view_all) */
+    /** "mine" | "assigned" | "org" (org needs task.view_all). Legacy: a server that knows [kind] ignores it when [kind] is set. */
     val scope: String? = null,
+    /** "individual" | "organizational" (business accounts; see [co.tay.app.domain.model.TaskKind]). */
+    val kind: String? = null,
     val dueFrom: String? = null,
     val dueTo: String? = null,
     val tag: String? = null,
@@ -301,8 +303,71 @@ data class ExtensionWithTask(
 
 // ---------- AI ----------
 
+/**
+ * `POST /ai/transcribe` (multilingual voice contract §5). Every field after [durationMs] is additive and optional, so
+ * older servers and the legacy `transcriptHint` echo (`processingStatus = "client_transcript"`) still decode.
+ * [confidence] is no longer returned by the server: treat it as absent.
+ */
 @Serializable
-data class TranscribeResponse(val transcript: String = "", val language: String = "", val confidence: Double = 0.0, val durationMs: Long = 0)
+data class TranscribeResponse(
+    val transcript: String = "",
+    /** Legacy field: detectedLanguage ?? requested language (when not auto) ?? "". */
+    val language: String = "",
+    val confidence: Double? = null,
+    val durationMs: Long = 0,
+    /** Present only when the language was reliably determined (auto mode). Never a confidence number. */
+    val detectedLanguage: String? = null,
+    val requestedLanguage: String? = null,
+    val languageUncertain: Boolean = false,
+    val suggestedLanguage: String? = null,
+    val possiblyIncomplete: Boolean = false,
+    val transcriptionProvider: String? = null,
+    val transcriptionModel: String? = null,
+    val processingStatus: String? = null,
+)
+
+/** `GET /ai/speech/config` (contract §3). */
+@Serializable
+data class SpeechConfig(
+    val enabled: Boolean = false,
+    /** `disabled` | `not_configured` | `consent_storage_unavailable` when [enabled] is false. */
+    val reason: String? = null,
+    val provider: String? = null,
+    val model: String? = null,
+    val languages: List<String> = emptyList(),
+    val limits: SpeechLimits = SpeechLimits(),
+    val consent: SpeechConsent = SpeechConsent(),
+)
+
+@Serializable
+data class SpeechLimits(val maxDurationSeconds: Int = 120, val maxUploadBytes: Long = 10_485_760)
+
+@Serializable
+data class SpeechConsent(
+    val required: Boolean = true,
+    val version: String = "",
+    /** `granted` | `not_granted` | `withdrawn`. */
+    val status: String = SpeechConsent.NOT_GRANTED,
+    val grantedAt: String? = null,
+    val disclosure: SpeechDisclosure = SpeechDisclosure(),
+) {
+    /** True when no consent is needed or the user has granted it. */
+    val satisfied: Boolean get() = !required || status == GRANTED
+    val granted: Boolean get() = status == GRANTED
+
+    companion object {
+        const val GRANTED = "granted"
+        const val NOT_GRANTED = "not_granted"
+        const val WITHDRAWN = "withdrawn"
+    }
+}
+
+@Serializable
+data class SpeechDisclosure(val title: String = "", val body: String = "", val bullets: List<String> = emptyList())
+
+/** `PUT /ai/speech/consent` body (contract §4). */
+@Serializable
+data class SpeechConsentRequest(val granted: Boolean, val version: String)
 
 @Serializable
 data class ExtractRequest(
@@ -413,6 +478,8 @@ data class AiFeedbackRequest(val extractionId: String, val candidateId: String, 
 // ---------- Expenses ----------
 
 data class ExpenseQuery(
+    /** Which prefix to call (`/expenses` or `/income`). Never mixed in one request. */
+    val type: EntryType = EntryType.Expense,
     val from: String? = null,
     val to: String? = null,
     val category: List<ExpenseCategory> = emptyList(),
@@ -439,6 +506,7 @@ data class CreateExpenseRequest(
 
 @Serializable data class ExpenseByCategory(val category: ExpenseCategory = ExpenseCategory.Other, val total: Double = 0.0, val count: Int = 0)
 @Serializable data class ExpenseByDay(val date: String = "", val total: Double = 0.0)
+@Serializable data class ExpenseOtherCurrency(val currency: String = "", val total: Double = 0.0, val count: Int = 0)
 @Serializable data class ExpenseByUser(val userId: String = "", val name: String = "", val total: Double = 0.0, val count: Int = 0)
 
 @Serializable
@@ -449,6 +517,8 @@ data class ExpenseSummaryResponse(
     val byCategory: List<ExpenseByCategory> = emptyList(),
     val byDay: List<ExpenseByDay> = emptyList(),
     val byUser: List<ExpenseByUser>? = null,
+    /** Entries in other currencies; the server leaves them out of every total above. */
+    val otherCurrencies: List<ExpenseOtherCurrency> = emptyList(),
 )
 
 // ---------- People ----------
@@ -630,3 +700,7 @@ data class ReportResponse(
     val byCategory: List<ReportByCategory> = emptyList(),
     val rows: List<ReportRow> = emptyList(),
 )
+
+// ---- interface language preference (GET/PUT /user/preferences) ----
+@Serializable data class UserPreferencesResponse(val language: String? = null)
+@Serializable data class UpdateUserPreferencesRequest(val language: String)

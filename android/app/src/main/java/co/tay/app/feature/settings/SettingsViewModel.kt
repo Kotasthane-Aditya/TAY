@@ -17,7 +17,9 @@ import co.tay.app.domain.model.NotificationPrefs
 import co.tay.app.domain.model.Organization
 import co.tay.app.domain.model.User
 import co.tay.app.data.remote.dto.UpsertCategoryRequest
+import co.tay.app.domain.repository.AiRepository
 import co.tay.app.domain.repository.AuthRepository
+import co.tay.app.feature.capture.VoiceLanguages
 import co.tay.app.domain.repository.OrgRepository
 import co.tay.app.domain.repository.SyncRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -29,6 +31,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import javax.inject.Inject
+import co.tay.app.core.i18n.tr
 
 data class CategoriesState(
     val loading: Boolean = true,
@@ -57,7 +60,10 @@ data class SettingsUiState(
     val pendingChanges: Int = 0,
     val simulatedOffline: Boolean = false,
     val categories: CategoriesState = CategoriesState(),
+    val voice: VoiceSettingsState = VoiceSettingsState(),
 ) {
+    /** The voice-language selector value: a missing saved value means Auto. */
+    val voiceLanguage: String get() = VoiceLanguages.selection(prefs.voiceLanguage)
     val profileDirty: Boolean get() = user != null && profile.dirty(user)
     val prefsDirty: Boolean get() = user != null && (language != user.language || timezone != user.timezone)
 }
@@ -71,6 +77,7 @@ class SettingsViewModel @Inject constructor(
     private val monitor: NetworkMonitor,
     private val sync: SyncRepository,
     private val messenger: AppMessenger,
+    private val ai: AiRepository,
 ) : ViewModel() {
     private val _state = MutableStateFlow(SettingsUiState(simulatedOffline = monitor.simulatedOffline.value))
     val state: StateFlow<SettingsUiState> = _state.asStateFlow()
@@ -95,7 +102,7 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { monitor.simulatedOffline.collect { v -> _state.update { it.copy(simulatedOffline = v) } } }
     }
 
-    private fun message(e: ApiError) = if (e.kind == ErrorKind.Offline || e.kind == ErrorKind.Network) "You're offline. Changes to settings need a connection." else e.message
+    private fun message(e: ApiError) = if (e.kind == ErrorKind.Offline || e.kind == ErrorKind.Network) tr("You're offline. Changes to settings need a connection.") else e.message
 
     // ---------------------------------------------------------------- profile
 
@@ -109,7 +116,7 @@ class SettingsViewModel @Inject constructor(
         _state.update { it.copy(savingProfile = true, profileError = null, profileErrors = emptyMap()) }
         viewModelScope.launch {
             when (val r = auth.updateProfile(s.profile.toPatch(user))) {
-                is AppResult.Success -> { messenger.success("Profile updated"); _state.update { it.copy(savingProfile = false, profile = ProfileForm.of(r.value)) } }
+                is AppResult.Success -> { messenger.success(tr("Profile updated")); _state.update { it.copy(savingProfile = false, profile = ProfileForm.of(r.value)) } }
                 is AppResult.Failure -> _state.update { it.copy(savingProfile = false, profileErrors = r.error.fields, profileError = message(r.error)) }
             }
         }
@@ -131,11 +138,41 @@ class SettingsViewModel @Inject constructor(
             }
             when (val r = auth.updateProfile(body)) {
                 is AppResult.Success -> {
-                    // The capture screen's picker follows the default language the user just chose.
-                    if (s.language != user.language) prefs.setVoiceLanguage(s.language)
-                    messenger.success("Preferences saved"); _state.update { it.copy(savingPrefs = false) }
+                    messenger.success(tr("Preferences saved")); _state.update { it.copy(savingPrefs = false) }
                 }
                 is AppResult.Failure -> _state.update { it.copy(savingPrefs = false, prefsError = message(r.error)) }
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- voice input
+
+    /** The voice-language preference is per device and independent of the profile language. */
+    fun setVoiceLanguage(code: String) { viewModelScope.launch { prefs.setVoiceLanguage(VoiceLanguages.selection(code)) } }
+
+    fun loadSpeechConfig() {
+        if (_state.value.voice.loading) return
+        _state.update { it.copy(voice = it.voice.copy(loading = true, loadFailed = false, error = null)) }
+        viewModelScope.launch {
+            when (val r = ai.speechConfig()) {
+                is AppResult.Success -> _state.update { it.copy(voice = it.voice.copy(config = r.value, loading = false)) }
+                is AppResult.Failure -> _state.update { it.copy(voice = it.voice.copy(loading = false, loadFailed = true)) }
+            }
+        }
+    }
+
+    /** Allow ([granted] = true) or withdraw ([granted] = false) server speech transcription. */
+    fun setSpeechConsent(granted: Boolean) {
+        val config = _state.value.voice.config ?: return
+        if (_state.value.voice.busy) return
+        _state.update { it.copy(voice = it.voice.copy(busy = true, error = null)) }
+        viewModelScope.launch {
+            when (val r = ai.setSpeechConsent(granted, config.consent.version)) {
+                is AppResult.Success -> {
+                    messenger.success(if (granted) "Voice transcription allowed" else "Voice transcription turned off")
+                    _state.update { it.copy(voice = it.voice.copy(config = config.copy(consent = r.value), busy = false)) }
+                }
+                is AppResult.Failure -> _state.update { it.copy(voice = it.voice.copy(busy = false, error = message(r.error))) }
             }
         }
     }
@@ -148,8 +185,8 @@ class SettingsViewModel @Inject constructor(
         _state.update { it.copy(notif = next, notifSaving = key) }
         viewModelScope.launch {
             when (val r = auth.updateProfile(patch { setJson("notificationPrefs", next.toJson()) })) {
-                is AppResult.Success -> { messenger.success("Notification preferences saved"); _state.update { it.copy(notifSaving = null, notif = r.value.notificationPrefs) } }
-                is AppResult.Failure -> { messenger.error("Could not save", message(r.error)); _state.update { it.copy(notifSaving = null, notif = before) } }
+                is AppResult.Success -> { messenger.success(tr("Notification preferences saved")); _state.update { it.copy(notifSaving = null, notif = r.value.notificationPrefs) } }
+                is AppResult.Failure -> { messenger.error(tr("Could not save"), message(r.error)); _state.update { it.copy(notifSaving = null, notif = before) } }
             }
         }
     }
@@ -194,7 +231,7 @@ class SettingsViewModel @Inject constructor(
                 org.updateCategory(e.id, patch { set("name", f.name.trim()); set("type", CategoryRules.wire(f.type)); set("prefix", prefix); set("color", f.color) })
             } ?: org.createCategory(UpsertCategoryRequest(f.name.trim(), f.type, prefix, f.color))
             when (result) {
-                is AppResult.Success -> { messenger.success(if (f.editing != null) "Category updated" else "Category created", "${f.name.trim()} ($prefix)"); cats { it.copy(form = null) }; loadCategories() }
+                is AppResult.Success -> { messenger.success(if (f.editing != null) tr("Category updated") else tr("Category created"), "${f.name.trim()} ($prefix)"); cats { it.copy(form = null) }; loadCategories() }
                 is AppResult.Failure -> cats { it.copy(form = f.copy(busy = false, errors = result.error.fields, error = if (result.error.fields.isEmpty()) message(result.error) else null)) }
             }
         }
@@ -204,7 +241,7 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             when (val r = org.updateCategory(c.id, patch { set("active", !c.active) })) {
                 is AppResult.Success -> loadCategories()
-                is AppResult.Failure -> messenger.error("Could not update category", message(r.error))
+                is AppResult.Failure -> messenger.error(tr("Could not update category"), message(r.error))
             }
         }
     }
@@ -217,7 +254,7 @@ class SettingsViewModel @Inject constructor(
         cats { it.copy(deleteBusy = true, deleteError = null) }
         viewModelScope.launch {
             when (val r = org.deleteCategory(c.id)) {
-                is AppResult.Success -> { messenger.success("Category deleted", c.name); cats { it.copy(deleting = null, deleteBusy = false) }; loadCategories() }
+                is AppResult.Success -> { messenger.success(tr("Category deleted"), c.name); cats { it.copy(deleting = null, deleteBusy = false) }; loadCategories() }
                 is AppResult.Failure -> cats { it.copy(deleteBusy = false, deleteError = message(r.error)) }
             }
         }

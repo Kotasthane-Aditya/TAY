@@ -1,10 +1,12 @@
 // Typed service layer. Components and stores call these, never `http` directly.
 import { http } from './http'
 import type * as C from './contracts'
+import { onlyType, withEntryType } from '@/lib/accounts'
 import type {
   AppNotification,
   Category,
   Designation,
+  EntryType,
   Expense,
   ExtensionRequest,
   FollowUp,
@@ -80,16 +82,31 @@ export const extensionApi = {
   decide: (id: string, b: C.DecideExtensionRequest) => http.post<ExtensionRequest>(`/extensions/${id}/decision`, b),
 }
 
+function audioFilename(audio: Blob) {
+  const t = audio.type.toLowerCase()
+  if (t.includes('wav')) return 'intake.wav'
+  if (t.includes('ogg')) return 'intake.ogg'
+  if (t.includes('mp4') || t.includes('m4a') || t.includes('aac')) return 'intake.m4a'
+  if (t.includes('mpeg') || t.includes('mp3')) return 'intake.mp3'
+  return 'intake.webm'
+}
+
 export const aiApi = {
-  /** Uploads recorded audio for server-side STT. `transcriptHint` is used by the mock only. */
+  /**
+   * Uploads recorded audio for server-side speech-to-text. `language` is 'auto' or one hint code (never two).
+   * `transcriptHint` is legacy and only used by the mock server; the real flow never sends it.
+   */
   transcribe(audio: Blob, language: string, durationMs: number, transcriptHint?: string) {
     const form = new FormData()
-    form.append('audio', audio, 'intake.webm')
+    form.append('audio', audio, audioFilename(audio))
     form.append('language', language)
-    form.append('durationMs', String(durationMs))
+    form.append('client', 'web')
+    form.append('durationMs', String(Math.round(durationMs)))
     if (transcriptHint) form.append('transcriptHint', transcriptHint)
     return http.upload<C.TranscribeResponse>('/ai/transcribe', form)
   },
+  speechConfig: () => http.get<C.SpeechConfig>('/ai/speech/config'),
+  setSpeechConsent: (granted: boolean, version: string) => http.put<C.SpeechConsent>('/ai/speech/consent', { granted, version }),
   extract: (b: C.ExtractRequest) => http.post<C.ExtractResponse>('/ai/extract', b),
   /** 'Improve with AI' on the task form. Never saves anything. */
   polishTask: (b: C.PolishTaskRequest) => http.post<C.PolishTaskResponse>('/ai/polish-task', b),
@@ -99,14 +116,25 @@ export const aiApi = {
   feedback: (b: { extractionId: string; candidateId: string; corrections: string[]; accepted: boolean }) => http.post<{ ok: true }>('/ai/feedback', b),
 }
 
-/** Expenses rough book. 'team' scope needs expense.view_all and is read-only. */
-export const expenseApi = {
-  list: (q: C.ExpenseQuery = {}) => http.get<Expense[]>('/expenses', q as Record<string, unknown>),
-  create: (b: C.CreateExpenseRequest) => http.post<Expense>('/expenses', b),
-  update: (id: string, b: C.UpdateExpenseRequest) => http.patch<Expense>(`/expenses/${id}`, b),
-  remove: (id: string) => http.delete<{ ok: true }>(`/expenses/${id}`),
-  summary: (q: C.ExpenseQuery = {}) => http.get<C.ExpenseSummaryResponse>('/expenses/summary', q as Record<string, unknown>),
+/**
+ * Accounts entries. `/expenses*` only ever returns expenses and `/income*` only income; both are also
+ * filtered by `type` here (a missing type = expense) so an old or misbehaving server can't leak one into the other.
+ * 'team' scope needs expense.view_all (it covers team income too) and is read-only.
+ */
+function entryApiFor(type: EntryType) {
+  const prefix = type === 'income' ? '/income' : '/expenses'
+  const norm = (e: Expense): Expense => withEntryType(e, type)
+  return {
+    list: async (q: C.ExpenseQuery = {}) => onlyType(await http.get<Expense[]>(prefix, q as Record<string, unknown>), type).map(norm),
+    create: async (b: C.CreateExpenseRequest) => norm(await http.post<Expense>(prefix, b)),
+    update: async (id: string, b: C.UpdateExpenseRequest) => norm(await http.patch<Expense>(`${prefix}/${id}`, b)),
+    remove: (id: string) => http.delete<{ ok: true }>(`${prefix}/${id}`),
+    summary: (q: C.ExpenseQuery = {}) => http.get<C.ExpenseSummaryResponse>(`${prefix}/summary`, q as Record<string, unknown>),
+  }
 }
+export const expenseApi = entryApiFor('expense')
+export const incomeApi = entryApiFor('income')
+export const entryApi = (type: EntryType) => (type === 'income' ? incomeApi : expenseApi)
 
 /** Birthdays & work anniversaries (business; employee.manage or task.view_all). */
 export const peopleApi = {

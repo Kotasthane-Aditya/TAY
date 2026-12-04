@@ -36,6 +36,9 @@ data class DashboardUiState(
     val content: Loadable<PersonalDashboardResponse> = Loadable.Loading,
     val refreshing: Boolean = false,
     val online: Boolean = true,
+    /** The task whose checkbox was tapped and is waiting for the user to confirm "mark complete" (the dialog is open). */
+    val confirmingComplete: Task? = null,
+    /** The task being completed right now (confirmed; the dialog shows a spinner until the write finishes). */
     val busyTaskId: String? = null,
     val busyFollowUpId: String? = null,
     val rescheduling: FollowUpWithTask? = null,
@@ -48,7 +51,12 @@ data class DashboardUiState(
 interface DashboardActions {
     fun retry()
     fun refresh()
-    fun complete(task: Task)
+    /** Checkbox tapped: opens the confirmation dialog. Nothing is changed until [confirmComplete]. */
+    fun askComplete(task: Task)
+    /** Dialog dismissed / Cancel: the task is left exactly as it was. */
+    fun cancelComplete()
+    /** Dialog confirmed: marks the task complete. */
+    fun confirmComplete()
     fun markFollowUpDone(f: FollowUpWithTask)
     fun startReschedule(f: FollowUpWithTask?)
     fun reschedule(due: LocalDateTime)
@@ -99,12 +107,27 @@ class DashboardViewModel @Inject constructor(
     override fun retry() = load(silent = false)
     override fun refresh() = load(silent = true, refreshing = true)
 
-    override fun complete(task: Task) {
+    override fun askComplete(task: Task) {
+        // Ignore taps while a completion is being written (a second tap must not open a second dialog or complete twice).
+        if (_state.value.busyTaskId != null) return
+        _state.update { it.copy(confirmingComplete = task) }
+    }
+
+    override fun cancelComplete() {
+        if (_state.value.busyTaskId != null) return // already confirmed: it is being saved, the dialog closes by itself
+        _state.update { it.copy(confirmingComplete = null) }
+    }
+
+    override fun confirmComplete() {
+        val task = _state.value.confirmingComplete ?: return
         if (_state.value.busyTaskId != null) return
         viewModelScope.launch {
             _state.update { it.copy(busyTaskId = task.id) }
-            taskActions.changeStatus(task, TaskStatus.Completed)
-            _state.update { it.copy(busyTaskId = null) }
+            try {
+                taskActions.changeStatus(task, TaskStatus.Completed)
+            } finally {
+                _state.update { it.copy(busyTaskId = null, confirmingComplete = null) }
+            }
         }
     }
 

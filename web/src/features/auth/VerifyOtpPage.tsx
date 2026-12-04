@@ -9,6 +9,8 @@ import { homePathFor, useAuthStore } from '@/store/authStore'
 import { toast } from '@/store/uiStore'
 import { cn } from '@/lib/format'
 import { AuthHeader, FormAlert, splitError } from './shared'
+import { useT } from '@/i18n'
+import { rich } from '@/lib/rich'
 
 const LENGTH = 6
 const RESEND_SECONDS = 30
@@ -23,21 +25,22 @@ interface OtpState {
 }
 
 export default function VerifyOtpPage() {
+  const { t } = useT()
   const location = useLocation()
   const state = location.state as OtpState | null
   if (!state?.challenge) {
     return (
       <EmptyState
         icon={<ShieldCheck className="h-6 w-6" />}
-        title="Verification session not found"
-        body="This page is opened after you register or request a password reset. Start again to get a new code."
+        title={t('Verification session not found')}
+        body={t('This page is opened after you register or request a password reset. Start again to get a new code.')}
         action={
           <div className="flex flex-wrap justify-center gap-2">
             <Link to="/login">
-              <Button variant="secondary">Back to sign in</Button>
+              <Button variant="secondary">{t('Back to sign in')}</Button>
             </Link>
             <Link to="/forgot-password">
-              <Button variant="ghost">Reset password</Button>
+              <Button variant="ghost">{t('Reset password')}</Button>
             </Link>
           </div>
         }
@@ -48,6 +51,7 @@ export default function VerifyOtpPage() {
 }
 
 function OtpForm({ initial }: { initial: OtpState }) {
+  const { t } = useT()
   const navigate = useNavigate()
   const [challenge, setChallenge] = useState(initial.challenge)
   const [digits, setDigits] = useState<string[]>(Array(LENGTH).fill(''))
@@ -60,8 +64,8 @@ function OtpForm({ initial }: { initial: OtpState }) {
 
   useEffect(() => {
     if (cooldown <= 0) return
-    const t = setTimeout(() => setCooldown((c) => c - 1), 1000)
-    return () => clearTimeout(t)
+    const timer = setTimeout(() => setCooldown((c) => c - 1), 1000)
+    return () => clearTimeout(timer)
   }, [cooldown])
 
   useEffect(() => {
@@ -80,10 +84,10 @@ function OtpForm({ initial }: { initial: OtpState }) {
       if (res.kind === 'session') {
         useAuthStore.getState().acceptSession(res.session)
         if (initial.joinOrg) {
-          toast({ kind: 'success', title: `Welcome to ${initial.joinOrg}`, body: 'Your email is verified and you’ve joined the workspace.' })
+          toast({ kind: 'success', title: t('Welcome to {org}', { org: initial.joinOrg }), body: t('Your email is verified and you’ve joined the workspace.') })
           navigate(homePathFor(res.session.user), { replace: true })
         } else {
-          toast({ kind: 'success', title: 'Email verified', body: 'Let’s set up your workspace.' })
+          toast({ kind: 'success', title: t('Email verified'), body: t('Let’s set up your workspace.') })
           navigate('/onboarding', { replace: true })
         }
       } else if (res.kind === 'pending') {
@@ -93,7 +97,7 @@ function OtpForm({ initial }: { initial: OtpState }) {
       }
     } catch (e) {
       const { fields, message } = splitError(e)
-      setError(fields.code ?? message ?? 'Verification failed')
+      setError(fields.code ?? message ?? t('Verification failed'))
       setDigits(Array(LENGTH).fill(''))
       setBusy(false)
       setTimeout(() => focus(0), 0)
@@ -154,7 +158,7 @@ function OtpForm({ initial }: { initial: OtpState }) {
       const c = await authApi.resendOtp(challenge.challengeId)
       setChallenge(c)
       setCooldown(RESEND_SECONDS)
-      setInfo(`A new code was sent to ${c.destinationMasked}.`)
+      setInfo(t('A new code was sent to {destination}.', { destination: c.destinationMasked }))
     } catch (e) {
       setError(splitError(e).message)
     } finally {
@@ -165,7 +169,7 @@ function OtpForm({ initial }: { initial: OtpState }) {
   const onSubmit = (e: FormEvent) => {
     e.preventDefault()
     const code = digits.join('')
-    if (code.length !== LENGTH) return setError('Enter all 6 digits')
+    if (code.length !== LENGTH) return setError(t('Enter all 6 digits'))
     void submit(code)
   }
 
@@ -175,18 +179,19 @@ function OtpForm({ initial }: { initial: OtpState }) {
     <div>
       <AuthHeader
         icon={<MailCheck className="h-5 w-5" aria-hidden />}
-        title={isReset ? 'Check your inbox' : 'Verify your email'}
+        title={isReset ? t('Check your inbox') : t('Verify your email')}
         subtitle={
           <>
-            {isReset ? 'If an account exists for that address, we sent' : 'We sent'} a 6-digit code to{' '}
-            <span className="font-medium text-fg">{challenge.destinationMasked}</span>. It expires in 10 minutes.
-            {initial.joinOrg && <> Verifying your email completes your request to join {initial.joinOrg}.</>}
+            {rich(isReset ? t('If an account exists for that address, we sent a 6-digit code to {destination}. It expires in 10 minutes.') : t('We sent a 6-digit code to {destination}. It expires in 10 minutes.'), {
+              destination: <span className="font-medium text-fg">{challenge.destinationMasked}</span>,
+            })}
+            {initial.joinOrg && <> {t('Verifying your email completes your request to join {org}.', { org: initial.joinOrg })}</>}
           </>
         }
       />
       <form onSubmit={onSubmit} noValidate className="space-y-5">
         <fieldset>
-          <legend className="mb-2 text-sm font-medium text-fg">Verification code</legend>
+          <legend className="mb-2 text-sm font-medium text-fg">{t('Verification code')}</legend>
           <div className="flex justify-between gap-2 sm:gap-3">
             {digits.map((d, i) => (
               <input
@@ -204,7 +209,7 @@ function OtpForm({ initial }: { initial: OtpState }) {
                 autoComplete={i === 0 ? 'one-time-code' : 'off'}
                 maxLength={i === 0 ? LENGTH : 1}
                 disabled={busy}
-                aria-label={`Digit ${i + 1} of ${LENGTH}`}
+                aria-label={t('Digit {n} of {total}', { n: i + 1, total: LENGTH })}
                 aria-invalid={!!error || undefined}
                 className={cn(
                   'h-12 w-full min-w-0 rounded-lg border bg-surface text-center text-xl font-semibold text-fg tabular-nums transition-colors focus:border-brand focus:ring-2 focus:ring-brand-soft focus:outline-none sm:h-14',
@@ -220,27 +225,32 @@ function OtpForm({ initial }: { initial: OtpState }) {
           {info && <FormAlert tone="success">{info}</FormAlert>}
           {(env.useMock || challenge.devCode) && (
             <p className="text-xs text-subtle">
-              {env.useMock ? 'Demo' : 'Development'} code: <span className="font-mono font-semibold text-muted">{challenge.devCode ?? '123456'}</span>
+              {rich(env.useMock ? t('Demo code: {code}') : t('Development code: {code}'), {
+                code: <span className="font-mono font-semibold text-muted">{challenge.devCode ?? '123456'}</span>,
+              })}
             </p>
           )}
         </div>
 
         <Button type="submit" size="lg" className="w-full" loading={busy}>
-          {isReset ? 'Continue' : 'Verify and continue'}
+          {isReset ? t('Continue') : t('Verify and continue')}
         </Button>
 
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-          <span className="text-muted">Didn’t get it?</span>
+          <span className="text-muted">{t('Didn’t get it?')}</span>
           <Button type="button" variant="ghost" size="sm" onClick={resend} disabled={cooldown > 0} loading={resending} icon={<RotateCw className="h-3.5 w-3.5" aria-hidden />}>
-            {cooldown > 0 ? `Resend in ${cooldown}s` : 'Resend code'}
+            {cooldown > 0 ? t('Resend in {cooldown}s', { cooldown: cooldown }) : t('Resend code')}
           </Button>
         </div>
       </form>
       <p className="mt-6 text-center text-sm text-muted">
-        Wrong address?{' '}
-        <Link to={isReset ? '/forgot-password' : initial.joinToken ? `/join/${initial.joinToken}` : '/register'} className="font-medium text-brand-strong hover:underline">
-          Start again
-        </Link>
+        {rich(t('Wrong address? {restart}'), {
+          restart: (
+            <Link to={isReset ? '/forgot-password' : initial.joinToken ? `/join/${initial.joinToken}` : '/register'} className="font-medium text-brand-strong hover:underline">
+              {t('Start again')}
+            </Link>
+          ),
+        })}
       </p>
     </div>
   )

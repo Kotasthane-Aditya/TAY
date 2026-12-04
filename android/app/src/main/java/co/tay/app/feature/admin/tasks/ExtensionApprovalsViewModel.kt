@@ -21,6 +21,7 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import javax.inject.Inject
+import co.tay.app.core.i18n.tr
 
 /** The approve / reject dialog (web `DecisionModal`). */
 data class ExtensionDecision(
@@ -47,11 +48,11 @@ object ExtensionRules {
     /** Same checks as the web dialog. [zone] interprets the picked local time against the current deadline. */
     fun validate(approve: Boolean, date: LocalDateTime?, note: String, currentDueAt: String?, zone: ZoneId): Map<String, String> {
         val e = LinkedHashMap<String, String>()
-        if (!approve && note.isBlank()) e["note"] = "Explain why the request is rejected"
-        if (approve && date == null) e["approvedDueAt"] = "Pick a deadline"
+        if (!approve && note.isBlank()) e["note"] = tr("Explain why the request is rejected")
+        if (approve && date == null) e["approvedDueAt"] = tr("Pick a deadline")
         if (approve && date != null) {
             val current = Format.parse(currentDueAt)?.toInstant()
-            if (current != null && !date.atZone(zone).toInstant().isAfter(current)) e["approvedDueAt"] = "Must be after the current deadline"
+            if (current != null && !date.atZone(zone).toInstant().isAfter(current)) e["approvedDueAt"] = tr("Must be after the current deadline")
         }
         return e
     }
@@ -109,13 +110,13 @@ class ExtensionApprovalsViewModel @Inject constructor(
             val iso = if (d.approve) d.date?.let { Format.toIso(it) } else null
             when (val r = repo.decide(d.ext.id, d.approve, d.note.trim().ifEmpty { null }, iso)) {
                 is AppResult.Success -> {
-                    messenger.success(if (d.approve) "Extension approved" else "Extension rejected", "${d.ext.requesterName} has been notified.")
+                    messenger.success(if (d.approve) tr("Extension approved") else tr("Extension rejected"), tr("{requesterName} has been notified.", "requesterName" to d.ext.requesterName))
                     _state.update { it.copy(decision = null) }
                     load()
                 }
                 is AppResult.Failure -> {
                     _state.update { it.copy(decision = d.copy(busy = false, errors = r.error.fields.mapKeys { (k, _) -> if (k == "decision") "note" else k })) }
-                    messenger.error("Could not save decision", r.error.message)
+                    messenger.error(tr("Could not save decision"), r.error.message)
                 }
             }
         }

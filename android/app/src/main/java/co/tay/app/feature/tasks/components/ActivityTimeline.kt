@@ -44,6 +44,7 @@ import com.composables.icons.lucide.ShieldAlert
 import com.composables.icons.lucide.ThumbsDown
 import com.composables.icons.lucide.ThumbsUp
 import com.composables.icons.lucide.UserPlus
+import co.tay.app.core.i18n.tr
 
 private data class ActivityStyle(val icon: ImageVector, val bg: Color, val fg: Color)
 
@@ -83,7 +84,7 @@ fun ActivityTimeline(
     entries: List<ActivityEntry>,
     actorName: (String) -> String?,
     modifier: Modifier = Modifier,
-    empty: String = "No activity yet.",
+    empty: String = tr("No activity yet."),
 ) {
     val c = TayTheme.colors
     if (entries.isEmpty()) {
@@ -93,12 +94,12 @@ fun ActivityTimeline(
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         entries.forEach { a ->
             val s = styleFor(a.type)
-            val actor = actorName(a.actorId) ?: if (a.actorId == "system" || a.actorId.isEmpty()) "System" else "Someone"
+            val actor = actorName(a.actorId) ?: if (a.actorId == "system" || a.actorId.isEmpty()) tr("System") else tr("Someone")
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.size(32.dp).clip(CircleShape).background(s.bg), contentAlignment = Alignment.Center) { Icon(s.icon, null, Modifier.size(16.dp), tint = s.fg) }
                 Column(Modifier.weight(1f)) {
                     Text(
-                        if (a.type == ActivityType.Comment) "$actor commented" else "$actor ${a.message}",
+                        if (a.type == ActivityType.Comment) tr("{actor} commented", "actor" to actor) else "$actor ${a.message}",
                         style = MaterialTheme.typography.bodyMedium, color = if (a.type == ActivityType.Comment) c.fg else c.muted,
                     )
                     if (a.type == ActivityType.Comment) {

@@ -2,6 +2,7 @@ package co.tay.app.feature.auth
 
 import co.tay.app.core.common.ApiError
 import co.tay.app.core.common.ErrorKind
+import co.tay.app.core.i18n.tr
 
 /** Client-side validation shared by the auth, join and contact forms. Mirrors the web regexes exactly. */
 object AuthValidation {
@@ -18,19 +19,19 @@ class PasswordRule(val id: String, val label: String, val test: (String) -> Bool
 
 /** Same rules as the server's `passwordIssue`: 8+ characters, upper case, lower case and a number. */
 object PasswordRules {
-    val all: List<PasswordRule> = listOf(
-        PasswordRule("len", "At least 8 characters") { it.length >= 8 },
-        PasswordRule("upper", "An uppercase letter") { p -> p.any { it in 'A'..'Z' } },
-        PasswordRule("lower", "A lowercase letter") { p -> p.any { it in 'a'..'z' } },
-        PasswordRule("num", "A number") { p -> p.any { it in '0'..'9' } },
+    val all: List<PasswordRule> get() = listOf(
+        PasswordRule("len", tr("At least 8 characters")) { it.length >= 8 },
+        PasswordRule("upper", tr("An uppercase letter")) { p -> p.any { it in 'A'..'Z' } },
+        PasswordRule("lower", tr("A lowercase letter")) { p -> p.any { it in 'a'..'z' } },
+        PasswordRule("num", tr("A number")) { p -> p.any { it in '0'..'9' } },
     )
 
     fun isValid(password: String) = all.all { it.test(password) }
 
     /** The backend's message for a password that breaks the rules (null when acceptable). */
     fun issue(password: String): String? = when {
-        password.length < 8 -> "Use at least 8 characters"
-        !all[1].test(password) || !all[2].test(password) || !all[3].test(password) -> "Include upper and lower case letters and a number"
+        password.length < 8 -> tr("Use at least 8 characters")
+        !all[1].test(password) || !all[2].test(password) || !all[3].test(password) -> tr("Include upper and lower case letters and a number")
         else -> null
     }
 
@@ -43,11 +44,11 @@ object PasswordRules {
     }
 
     fun label(password: String): String = when (score(password)) {
-        0 -> "Enter a password"
-        1, 2 -> "Weak"
-        3 -> "Fair"
-        4 -> "Good"
-        else -> "Strong"
+        0 -> tr("Enter a password")
+        1, 2 -> tr("Weak")
+        3 -> tr("Fair")
+        4 -> tr("Good")
+        else -> tr("Strong")
     }
 }
 
@@ -60,12 +61,13 @@ fun ApiError.toFormError(): FormError {
     return FormError(fields, if (hasFields && kind == ErrorKind.Validation) null else message, kind)
 }
 
-enum class LoginErrorKind(val title: String) {
-    Failed("Sign-in failed"),
-    Deactivated("Account deactivated"),
-    Locked("Account locked"),
-    Pending("Waiting for approval"),
-    Declined("Join request declined"),
+enum class LoginErrorKind {
+    Failed, Deactivated, Locked, Pending, Declined;
+
+    val title: String get() = when (this) {
+        Failed -> tr("Sign-in failed"); Deactivated -> tr("Account deactivated"); Locked -> tr("Account locked")
+        Pending -> tr("Waiting for approval"); Declined -> tr("Join request declined")
+    }
 }
 
 /** Maps a failed sign-in to the banner variant (web LoginPage). Only 403 responses carry account-state messages. */

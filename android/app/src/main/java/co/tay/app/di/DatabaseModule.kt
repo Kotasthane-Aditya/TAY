@@ -3,6 +3,7 @@ package co.tay.app.di
 import android.content.Context
 import androidx.room.Room
 import co.tay.app.data.local.TayDatabase
+import co.tay.app.data.local.TayMigrations
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -15,7 +16,7 @@ import javax.inject.Singleton
 object DatabaseModule {
     @Provides @Singleton
     fun database(@ApplicationContext context: Context): TayDatabase =
-        Room.databaseBuilder(context, TayDatabase::class.java, "tay.db").build()
+        Room.databaseBuilder(context, TayDatabase::class.java, "tay.db").addMigrations(*TayMigrations.ALL).build()
 
     @Provides fun taskDao(db: TayDatabase) = db.taskDao()
     @Provides fun expenseDao(db: TayDatabase) = db.expenseDao()

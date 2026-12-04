@@ -22,6 +22,8 @@ import io.mockk.mockk
 import io.mockk.slot
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonPrimitive
@@ -202,5 +204,54 @@ class OutboxProcessorTest {
         processor.discard(outbox.all().single().seq)
         assertTrue(outbox.all().isEmpty())
         assertEquals(null, tasks.map["local_c9"])
+    }
+
+    // ---- Accounts income
+
+    @Test fun `a queued income create goes to the income endpoint, never to expenses, and caches an income row`() = runTest {
+        val body = CreateExpenseRequest(clientId = "i1", amount = 45000.0, category = ExpenseCategory.Salary, description = "Salary", spentOn = "2026-11-17")
+        processor.enqueue(OutboxOp.IncomeCreate(body), "Income: Salary")
+        coEvery { expenseApi.createIncome(any()) } returns co.tay.app.domain.model.Expense(id = "x2", type = co.tay.app.domain.model.EntryType.Income, description = "Salary")
+
+        val result = processor.flush()
+
+        assertEquals(1, result.synced)
+        coVerify(exactly = 1) { expenseApi.createIncome(body) }
+        coVerify(exactly = 0) { expenseApi.create(any()) }
+        assertEquals("income", expenses.map["x2"]!!.type)
+        assertTrue(outbox.all().isEmpty())
+    }
+
+    @Test fun `a failing income create is parked as failed, not retried against expenses`() = runTest {
+        processor.enqueue(OutboxOp.IncomeCreate(CreateExpenseRequest(clientId = "i1", amount = 1.0, category = ExpenseCategory.Gift, description = "g", spentOn = "2026-11-17")), "Income: g")
+        coEvery { expenseApi.createIncome(any()) } throws HttpException(Response.error<Any>(404, """{"error":{"code":"NOT_FOUND","message":"nope"}}""".toResponseBody("application/json".toMediaType())))
+
+        val result = processor.flush()
+
+        assertEquals(1, result.failed)
+        coVerify(exactly = 0) { expenseApi.create(any()) }
+        assertEquals(OutboxStatus.FAILED, outbox.all().single().status)
+    }
+
+    @Test fun `discarding a queued income removes its optimistic local row`() = runTest {
+        val body = CreateExpenseRequest(clientId = "i1", amount = 5.0, category = ExpenseCategory.Salary, description = "s", spentOn = "2026-11-17")
+        processor.enqueue(OutboxOp.IncomeCreate(body), "Income: s")
+        expenses.upsert(co.tay.app.data.local.ExpenseEntity(id = "local_i1", json = "{}", spentOn = "2026-11-17", userId = "u1", pendingSync = true, type = "income"))
+
+        processor.discard(outbox.all().single().seq)
+
+        assertTrue(expenses.map.isEmpty()); assertTrue(outbox.all().isEmpty())
+    }
+
+    @Test fun `ops queued before income existed still decode as expense creates`() {
+        val old = """{"type":"expense.create","body":{"clientId":"c9","amount":12.5,"category":"food","description":"Tea","spentOn":"2026-11-01","source":"form"}}"""
+        val op = TayJson.decodeFromString<OutboxOp>(old)
+        assertTrue(op is OutboxOp.ExpenseCreate)
+        assertEquals(co.tay.app.domain.model.EntryType.Expense, op.entryTypeOrNull)
+        assertEquals("c9", op.createBodyOrNull!!.clientId)
+        val income = TayJson.encodeToString<OutboxOp>(OutboxOp.IncomeCreate(CreateExpenseRequest(clientId = "c8", amount = 1.0, category = ExpenseCategory.Salary, description = "s", spentOn = "2026-11-01")))
+        assertTrue(income.contains("\"income.create\""))
+        assertEquals(co.tay.app.domain.model.EntryType.Income, TayJson.decodeFromString<OutboxOp>(income).entryTypeOrNull)
+        assertEquals(null, OutboxOp.TaskDelete("t").entryTypeOrNull)
     }
 }

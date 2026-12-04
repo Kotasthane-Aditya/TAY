@@ -19,12 +19,15 @@ import taskRoutes from './routes/tasks.js';
 import extensionRoutes from './routes/extensions.js';
 import fileRoutes from './routes/files.js';
 import aiRoutes from './routes/ai.js';
+import speechRoutes from './routes/speech.js';
+import { createSttService } from './stt/service.js';
 import insightRoutes from './routes/insights.js';
 import orgRoutes from './routes/org.js';
 import peopleRoutes from './routes/people.js';
 import notificationRoutes from './routes/notifications.js';
 import hierarchyRoutes from './routes/hierarchy.js';
 import expenseRoutes from './routes/expenses.js';
+import preferencesRoutes from './routes/preferences.js';
 
 /**
  * @param deps { config, db, cipher, queues, storage, aiProvider, mailer?, logger? }
@@ -34,7 +37,12 @@ export async function createApp(input) {
   const { config } = input;
   // trustProxy: the API runs behind Nginx / an ALB, so req.ip and rate limits use X-Forwarded-For.
   const app = Fastify({ logger: input.logger ?? loggerOptions(config), bodyLimit: 2 * 1024 * 1024, trustProxy: config.trustProxy ?? true });
-  const deps = { ...input, mailer: input.mailer ?? createMailer({ mail: config.mail, appUrl: config.appUrl, logger: app.log }) };
+  const deps = {
+    ...input,
+    mailer: input.mailer ?? createMailer({ mail: config.mail, appUrl: config.appUrl, logger: app.log }),
+    // Server-side speech-to-text (STT_PROVIDER=none by default: the endpoint then keeps its legacy behaviour).
+    stt: input.stt ?? createSttService({ config, db: input.db, logger: app.log }),
+  };
 
   // JSON API: no CSP needed (Swagger UI, when enabled, ships inline scripts). Files are embedded by the web app
   // on another origin (<img src>), so resources must be loadable cross-origin.
@@ -89,6 +97,7 @@ export async function createApp(input) {
       status: 'ok',
       queues: deps.queues.enabled ? 'enabled' : 'disabled',
       ai: { provider: ai.provider === 'gemini' ? 'gemini' : 'heuristic', model: ai.model, keyConfigured: !!config.ai?.geminiApiKey },
+      speech: { provider: deps.stt?.provider ?? 'none' },
       email: { configured: !!deps.mailer?.configured },
       storage: { driver: deps.storage?.driver ?? 'local' },
     };
@@ -96,7 +105,7 @@ export async function createApp(input) {
 
   await app.register(
     async (api) => {
-      for (const routes of [authRoutes, taskRoutes, extensionRoutes, fileRoutes, aiRoutes, insightRoutes, orgRoutes, peopleRoutes, notificationRoutes, hierarchyRoutes, expenseRoutes]) {
+      for (const routes of [authRoutes, taskRoutes, extensionRoutes, fileRoutes, aiRoutes, speechRoutes, insightRoutes, orgRoutes, peopleRoutes, notificationRoutes, hierarchyRoutes, expenseRoutes, preferencesRoutes]) {
         await routes(api, deps);
       }
     },

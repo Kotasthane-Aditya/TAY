@@ -151,7 +151,7 @@ export default function ReviewExtractionPage() {
                         Waiting to sync
                       </Link>
                     ) : (
-                      <Link to="/app/expenses" className="text-xs font-medium text-brand-strong hover:underline">
+                      <Link to="/app/accounts" className="text-xs font-medium text-brand-strong hover:underline">
                         View
                       </Link>
                     )}
@@ -177,10 +177,10 @@ export default function ReviewExtractionPage() {
                 icon={<Wallet className="h-4 w-4" aria-hidden />}
                 onClick={() => {
                   store().reset()
-                  navigate('/app/expenses')
+                  navigate('/app/accounts')
                 }}
               >
-                Go to expenses
+                Go to accounts
               </Button>
             )}
             {count > 0 && (
@@ -283,7 +283,7 @@ export default function ReviewExtractionPage() {
                   <Wallet className="h-5 w-5 text-brand" aria-hidden />
                   Expenses detected
                 </h2>
-                <p className="text-xs text-subtle">Saved to your expenses rough book</p>
+                <p className="text-xs text-subtle">Saved to your accounts (expenses)</p>
               </div>
               {expenses.map((x, i) => (
                 <ExpenseDraftCard key={x.candidateId} draft={x} index={i} total={m} disabled={saving} showErrors onChange={(patch, field) => store().updateExpense(x.candidateId, patch, field)} />

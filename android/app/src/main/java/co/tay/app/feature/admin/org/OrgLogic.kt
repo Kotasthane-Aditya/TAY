@@ -25,6 +25,8 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import co.tay.app.core.i18n.tr
+import co.tay.app.core.i18n.trk
 
 // Pure, unit-tested rules for the organisation screens (categories & numbering, notification rules, organisation & branding).
 
@@ -63,10 +65,10 @@ val CategoryType.wire: String
     get() = when (this) { CategoryType.Department -> "department"; CategoryType.Project -> "project"; CategoryType.Client -> "client" }
 
 val CategoryType.label: String
-    get() = when (this) { CategoryType.Department -> "Department"; CategoryType.Project -> "Project"; CategoryType.Client -> "Client" }
+    get() = when (this) { CategoryType.Department -> tr("Department"); CategoryType.Project -> tr("Project"); CategoryType.Client -> tr("Client") }
 
 val CategoryType.plural: String
-    get() = when (this) { CategoryType.Department -> "Departments"; CategoryType.Project -> "Projects"; CategoryType.Client -> "Clients" }
+    get() = when (this) { CategoryType.Department -> tr("Departments"); CategoryType.Project -> tr("Projects"); CategoryType.Client -> tr("Clients") }
 
 data class CategoryForm(
     val name: String = "",
@@ -103,12 +105,12 @@ object CategoryRules {
 
     fun validate(f: CategoryForm): Map<String, String> {
         val e = linkedMapOf<String, String>()
-        if (f.name.isBlank()) e["name"] = "Name is required"
-        if (!isValidPrefix(f.prefix)) e["prefix"] = "Prefix must be 2–5 capital letters"
-        if (!Hex.isValid(f.color)) e["color"] = "Use a hex colour like #4f46e5"
+        if (f.name.isBlank()) e["name"] = tr("Name is required")
+        if (!isValidPrefix(f.prefix)) e["prefix"] = tr("Prefix must be 2–5 capital letters")
+        if (!Hex.isValid(f.color)) e["color"] = tr("Use a hex colour like #4f46e5")
         if (f.reset.isNotBlank()) {
             val n = resetNumber(f.reset)
-            if (n == null || n < 1 || n > 999_999) e["nextSequence"] = "Enter a whole number from 1 to 999999"
+            if (n == null || n < 1 || n > 999_999) e["nextSequence"] = tr("Enter a whole number from 1 to 999999")
         }
         return e
     }
@@ -144,7 +146,7 @@ object CategoryRules {
 
     fun counts(list: List<Category>): Map<CategoryType, Int> = TYPES.associateWith { t -> list.count { it.type == t } }
 
-    fun deleteConflictMessage(serverMessage: String) = "$serverMessage Deactivating hides it from new tasks while keeping existing task numbers intact."
+    fun deleteConflictMessage(serverMessage: String) = tr("{serverMessage} Deactivating hides it from new tasks while keeping existing task numbers intact.", "serverMessage" to serverMessage)
 }
 
 // ---------------------------------------------------------------- notification rules
@@ -159,18 +161,18 @@ data class RuleDraft(
     val escalateTo: EscalateTo? = null,
 )
 
-val NotificationChannel.label: String get() = when (this) { NotificationChannel.Push -> "Push"; NotificationChannel.Email -> "Email"; NotificationChannel.Sms -> "SMS" }
+val NotificationChannel.label: String get() = when (this) { NotificationChannel.Push -> tr("Push"); NotificationChannel.Email -> tr("Email"); NotificationChannel.Sms -> "SMS" }
 
 object RuleRules {
-    val EVENTS = listOf(
-        RuleMeta(NotificationEvent.TaskAssigned, "When a task is assigned or reassigned to someone."),
-        RuleMeta(NotificationEvent.TaskUpdated, "When a task’s details, status or deadline change."),
-        RuleMeta(NotificationEvent.DeadlineApproaching, "Reminds assignees before a task is due.", hasLead = true),
-        RuleMeta(NotificationEvent.FollowUpDue, "Reminds the owner before a scheduled follow-up.", hasLead = true),
-        RuleMeta(NotificationEvent.TaskOverdue, "Alerts when a task passes its deadline, then escalates if still open.", hasEscalation = true),
+    val EVENTS get() = listOf(
+        RuleMeta(NotificationEvent.TaskAssigned, tr("When a task is assigned or reassigned to someone.")),
+        RuleMeta(NotificationEvent.TaskUpdated, tr("When a task’s details, status or deadline change.")),
+        RuleMeta(NotificationEvent.DeadlineApproaching, tr("Reminds assignees before a task is due."), hasLead = true),
+        RuleMeta(NotificationEvent.FollowUpDue, tr("Reminds the owner before a scheduled follow-up."), hasLead = true),
+        RuleMeta(NotificationEvent.TaskOverdue, tr("Alerts when a task passes its deadline, then escalates if still open."), hasEscalation = true),
     )
     val CHANNELS = listOf(NotificationChannel.Push, NotificationChannel.Email, NotificationChannel.Sms)
-    val LEADS = listOf(15 to "15 minutes before", 60 to "1 hour before", 240 to "4 hours before", 1440 to "1 day before", 2880 to "2 days before")
+    val LEADS get() = listOf(15 to tr("15 minutes before"), 60 to tr("1 hour before"), 240 to tr("4 hours before"), 1440 to tr("1 day before"), 2880 to tr("2 days before"))
     val ESCALATE_HOURS = listOf(4, 12, 24, 48, 72)
     const val DEFAULT_ESCALATE_HOURS = 24
     val DEFAULT_ESCALATE_TO = EscalateTo.Manager
@@ -190,11 +192,11 @@ object RuleRules {
     fun toggleChannel(d: RuleDraft, c: NotificationChannel) = d.copy(channels = if (c in d.channels) d.channels - c else d.channels + c)
 
     fun validate(d: RuleDraft): Map<String, String> =
-        if (d.enabled && d.channels.isEmpty()) mapOf("channels" to "Pick at least one channel") else emptyMap()
+        if (d.enabled && d.channels.isEmpty()) mapOf("channels" to tr("Pick at least one channel")) else emptyMap()
 
     /** Lead options; a custom stored value is listed first so it stays selectable. */
     fun leadOptions(current: Int): List<Pair<Int, String>> =
-        if (LEADS.any { it.first == current }) LEADS else listOf(current to "$current minutes before") + LEADS
+        if (LEADS.any { it.first == current }) LEADS else listOf(current to tr("{current} minutes before", "current" to current)) + LEADS
 
     fun escalateHours(d: RuleDraft) = d.escalateAfterHours ?: DEFAULT_ESCALATE_HOURS
     fun escalateTo(d: RuleDraft) = d.escalateTo ?: DEFAULT_ESCALATE_TO
@@ -219,13 +221,14 @@ data class ProfileDraft(val name: String = "", val industry: String = "", val ti
 
 object ProfileRules {
     val CURRENCIES = listOf("INR", "USD", "EUR", "GBP", "AED", "SGD", "AUD", "CAD", "JPY")
-    private val NAMES = mapOf(
-        "INR" to "Indian rupee", "USD" to "US dollar", "EUR" to "Euro", "GBP" to "British pound", "AED" to "UAE dirham",
-        "SGD" to "Singapore dollar", "AUD" to "Australian dollar", "CAD" to "Canadian dollar", "JPY" to "Japanese yen",
+    private val NAMES get() = mapOf(
+        "INR" to tr("Indian rupee"), "USD" to tr("US dollar"), "EUR" to tr("Euro"), "GBP" to tr("British pound"), "AED" to tr("UAE dirham"),
+        "SGD" to tr("Singapore dollar"), "AUD" to tr("Australian dollar"), "CAD" to tr("Canadian dollar"), "JPY" to tr("Japanese yen"),
     )
+    /** Stored/sent as these English values; translate for display with `tr(it)`. */
     val INDUSTRIES = listOf(
-        "Manufacturing", "Information Technology", "Financial Services", "Healthcare", "Retail", "Education", "Logistics",
-        "Professional Services", "Government", "Other",
+        trk("Manufacturing"), trk("Information Technology"), trk("Financial Services"), trk("Healthcare"), trk("Retail"), trk("Education"), trk("Logistics"),
+        trk("Professional Services"), trk("Government"), trk("Other"),
     )
 
     fun currencySymbol(code: String): String = runCatching { Currency.getInstance(code).getSymbol(Locale("en", "IN")) }.getOrDefault(code)
@@ -247,7 +250,7 @@ object ProfileRules {
 
     fun isDirty(o: co.tay.app.domain.model.Organization, d: ProfileDraft) = d != draftOf(o)
 
-    fun validate(d: ProfileDraft): Map<String, String> = if (d.name.isBlank()) mapOf("name" to "Name is required") else emptyMap()
+    fun validate(d: ProfileDraft): Map<String, String> = if (d.name.isBlank()) mapOf("name" to tr("Name is required")) else emptyMap()
 
     /** Industry is cleared with an explicit null when left blank. */
     fun patchOf(d: ProfileDraft): JsonObject = patch {
@@ -287,8 +290,8 @@ object BrandingRules {
 
     fun validate(d: BrandingDraft): Map<String, String> {
         val e = linkedMapOf<String, String>()
-        if (d.appName.isBlank()) e["appName"] = "App name is required"
-        if (!Hex.isValid(d.color)) e["primaryColor"] = "Use a hex colour like #4f46e5"
+        if (d.appName.isBlank()) e["appName"] = tr("App name is required")
+        if (!Hex.isValid(d.color)) e["primaryColor"] = tr("Use a hex colour like #4f46e5")
         return e
     }
 
@@ -340,9 +343,9 @@ object WhitelistRules {
     fun validate(name: String, identifier: String, existing: List<WhitelistEntry>, editingId: String? = null): Map<String, String> {
         val e = linkedMapOf<String, String>()
         val id = identifier.trim()
-        if (name.isBlank()) e["name"] = "Name is required"
-        if (!ID_RE.matches(id)) e["identifier"] = "Use an app/package identifier like com.example.app"
-        else if (existing.any { it.id != editingId && it.identifier.equals(id, ignoreCase = true) }) e["identifier"] = "Already on the list"
+        if (name.isBlank()) e["name"] = tr("Name is required")
+        if (!ID_RE.matches(id)) e["identifier"] = tr("Use an app/package identifier like com.example.app")
+        else if (existing.any { it.id != editingId && it.identifier.equals(id, ignoreCase = true) }) e["identifier"] = tr("Already on the list")
         return e
     }
 
@@ -374,7 +377,7 @@ object CarryRules {
     /** web: whole number from 1 to 10. */
     fun validate(d: CarryDraft): Map<String, String> {
         val n = d.threshold.trim().toIntOrNull()
-        return if (n == null || n < 1 || n > 10) mapOf("agingThreshold" to "Enter a whole number from 1 to 10") else emptyMap()
+        return if (n == null || n < 1 || n > 10) mapOf("agingThreshold" to tr("Enter a whole number from 1 to 10")) else emptyMap()
     }
 
     fun patchOf(d: CarryDraft): JsonObject = patch {
@@ -390,6 +393,7 @@ object CarryRules {
 
     fun hint(threshold: String): String {
         val n = threshold.trim().toIntOrNull()
-        return "Flag a task as aging on the admin dashboard after it has been carried forward ${if (n != null && n > 0) n.toString() else "N"} time${if (n == 1) "" else "s"}."
+        return if (n == 1) tr("Flag a task as aging on the admin dashboard after it has been carried forward 1 time.")
+        else tr("Flag a task as aging on the admin dashboard after it has been carried forward {count} times.", "count" to (if (n != null && n > 0) n.toString() else "N"))
     }
 }

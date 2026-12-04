@@ -43,8 +43,13 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDateTime
 import javax.inject.Inject
+import co.tay.app.core.i18n.tr
 
-enum class DetailTab(val label: String) { Activity("Activity"), Deadlines("Deadline history"), Comments("Comments") }
+enum class DetailTab {
+    Activity, Deadlines, Comments;
+
+    val label: String get() = when (this) { Activity -> tr("Activity"); Deadlines -> tr("Deadline history"); Comments -> tr("Comments") }
+}
 
 enum class DetailDialog { None, Complete, Snooze, Extension, Assign, Delete, FollowUpAdd, FollowUpEdit, FollowUpReschedule }
 
@@ -181,7 +186,7 @@ class TaskDetailViewModel @Inject constructor(
             _state.update { it.copy(dialogBusy = true) }
             actions.complete(task, note, proofQueue.doneIds())
                 .onSuccess { closeDialog() }
-                .onFailure { _state.update { s -> s.copy(dialogBusy = false) }; messenger.error("Could not complete task", it.message) }
+                .onFailure { _state.update { s -> s.copy(dialogBusy = false) }; messenger.error(tr("Could not complete task"), it.message) }
         }
     }
 
@@ -205,7 +210,7 @@ class TaskDetailViewModel @Inject constructor(
         viewModelScope.launch {
             _state.update { it.copy(dialogBusy = true, dialogError = null) }
             repo.assign(taskId, request)
-                .onSuccess { messenger.success(if (request.mode == "escalate") "Task escalated" else "Task reassigned"); closeDialog() }
+                .onSuccess { messenger.success(if (request.mode == "escalate") tr("Task escalated") else tr("Task reassigned")); closeDialog() }
                 .onFailure { dialogFailed(it, "assigneeIds") }
         }
     }
@@ -216,7 +221,7 @@ class TaskDetailViewModel @Inject constructor(
             _state.update { it.copy(dialogBusy = true) }
             actions.remove(task)
                 .onSuccess { closeDialog(); _effects.send(DetailEffect.Close) }
-                .onFailure { closeDialog(); messenger.error("Could not delete task", it.message) }
+                .onFailure { closeDialog(); messenger.error(tr("Could not delete task"), it.message) }
         }
     }
 
@@ -247,7 +252,7 @@ class TaskDetailViewModel @Inject constructor(
 
     override fun postComment() {
         val text = _state.value.commentText.trim()
-        if (text.isEmpty()) { _state.update { it.copy(commentError = "Write a comment") }; return }
+        if (text.isEmpty()) { _state.update { it.copy(commentError = tr("Write a comment")) }; return }
         viewModelScope.launch {
             _state.update { it.copy(commentBusy = true, commentError = null) }
             repo.comment(taskId, text)
@@ -271,7 +276,7 @@ class TaskDetailViewModel @Inject constructor(
                 is AppResult.Success -> _effects.send(
                     DetailEffect.Launch(if (share) files.shareIntent(result.value, attachment.mimeType, attachment.name) else files.openIntent(result.value, attachment.mimeType)),
                 )
-                is AppResult.Failure -> messenger.error("Couldn't open ${attachment.name}", result.error.message)
+                is AppResult.Failure -> messenger.error(tr("Couldn't open {name}", "name" to attachment.name), result.error.message)
             }
             _state.update { it.copy(attachmentBusyId = null) }
         }
@@ -283,8 +288,8 @@ class TaskDetailViewModel @Inject constructor(
             val ids = attachQueue.upload(uris)
             if (ids.isNotEmpty()) {
                 repo.attach(taskId, ids)
-                    .onSuccess { messenger.success("${ids.size} file${if (ids.size > 1) "s" else ""} attached") }
-                    .onFailure { messenger.error("Upload failed", it.message) }
+                    .onSuccess { messenger.success(tr("{count, plural, one {# file attached} other {# files attached}}", "count" to ids.size)) }
+                    .onFailure { messenger.error(tr("Upload failed"), it.message) }
             }
             attachQueue.removeFinished()
             _state.update { it.copy(attachUploading = false) }

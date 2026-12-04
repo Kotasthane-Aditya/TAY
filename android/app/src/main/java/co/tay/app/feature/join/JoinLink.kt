@@ -13,6 +13,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.layout.fillMaxWidth
 import co.tay.app.core.designsystem.components.TayDialog
 import co.tay.app.core.designsystem.components.TayTextField
+import co.tay.app.core.i18n.tr
 
 /** Join-link parsing (web `extractJoinToken`). */
 object JoinLink {
@@ -30,7 +31,7 @@ object JoinLink {
         return if (BARE.matches(s)) s else null
     }
 
-    const val INVALID_INPUT_MESSAGE = "Paste the full link (…/join/…) or the code your administrator shared"
+    val INVALID_INPUT_MESSAGE: String get() = tr("Paste the full link (…/join/…) or the code your administrator shared")
 }
 
 /** Dialog with a field that accepts the company join link or code and hands back the token. */
@@ -42,12 +43,12 @@ fun PasteJoinLinkDialog(onDismiss: () -> Unit, onToken: (String) -> Unit) {
         val token = JoinLink.extractToken(input)
         if (token == null) error = JoinLink.INVALID_INPUT_MESSAGE else onToken(token)
     }
-    TayDialog(title = "Join your company", onDismiss = onDismiss, confirmLabel = "Open join page", onConfirm = submit) {
-        Text("Paste the join link or code your administrator shared with you.")
+    TayDialog(title = tr("Join your company"), onDismiss = onDismiss, confirmLabel = tr("Open join page"), onConfirm = submit) {
+        Text(tr("Paste the join link or code your administrator shared with you."))
         TayTextField(
-            input, { input = it; error = null }, Modifier.fillMaxWidth(), label = "Company join link or code", placeholder = "https://tay.co.in/join/…",
+            input, { input = it; error = null }, Modifier.fillMaxWidth(), label = tr("Company join link or code"), placeholder = "https://tay.co.in/join/…",
             error = error, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go, onImeAction = submit,
-            hint = "Your administrator shares this link by email, chat or in person.",
+            hint = tr("Your administrator shares this link by email, chat or in person."),
         )
     }
 }

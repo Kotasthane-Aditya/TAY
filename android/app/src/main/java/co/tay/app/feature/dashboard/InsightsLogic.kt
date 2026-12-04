@@ -12,6 +12,7 @@ import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 import java.time.DayOfWeek
+import co.tay.app.core.i18n.tr
 
 data class TurnaroundPoint(val period: String, val avgHours: Int)
 data class Turnaround(val series: List<TurnaroundPoint>, val avgHours: Int)
@@ -46,21 +47,39 @@ object InsightsLogic {
     fun computeTurnaround(tasks: List<Task>, now: Instant = Instant.now(), zone: ZoneId = ZoneId.systemDefault()): Turnaround {
         val since = now.minus(30, ChronoUnit.DAYS)
         val done = tasks.filter { t -> t.completedAt != null && Format.parse(t.completedAt)!!.toInstant() >= since }
-        fun weekStart(iso: String): LocalDate = day(iso, zone)!!.with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY))
+        fun weekStart(iso: String): LocalDate = day(iso, zone)!!.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
         fun hours(t: Task): Long = maxOf(Duration.between(Format.parse(t.createdAt)?.toInstant() ?: Instant.EPOCH, Format.parse(t.completedAt)!!.toInstant()).toHours(), 1)
         fun avg(xs: List<Long>) = if (xs.isEmpty()) 0 else Math.round(xs.sum().toDouble() / xs.size).toInt()
         val startDay = since.atZone(zone).toLocalDate()
         val endDay = now.atZone(zone).toLocalDate()
         val weeks = generateSequence(startDay) { it.plusDays(1) }.takeWhile { !it.isAfter(endDay) }
-            .map { it.with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY)) }.distinct().toList()
-        val fmt = java.time.format.DateTimeFormatter.ofPattern("dd MMM")
+            .map { it.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)) }.distinct().toList()
+        val fmt = java.time.format.DateTimeFormatter.ofPattern("dd MMM", co.tay.app.core.i18n.I18n.formatLocale())
         return Turnaround(
-            series = weeks.map { w -> TurnaroundPoint("Wk ${w.format(fmt)}", avg(done.filter { weekStart(it.completedAt!!) == w }.map(::hours))) },
+            series = weeks.map { w -> TurnaroundPoint(tr("Wk {format}", "format" to w.format(fmt)), avg(done.filter { weekStart(it.completedAt!!) == w }.map(::hours))) },
             avgHours = avg(done.map(::hours)),
         )
     }
 
-    fun formatHours(h: Int): String = if (h >= 48) "${Math.round(h / 24.0)}d" else "${h}h"
+    /** Whole on-time percent over all completed tasks, null while nothing is completed (the server then reports a meaningless 100). */
+    fun onTimePercent(stats: ProductivityStats): Int? = if (stats.completed <= 0) null else Math.round(stats.onTimeRate).toInt()
+
+    data class CategoryCount(val categoryId: String?, val name: String, val count: Int, val isOthers: Boolean = false)
+
+    /**
+     * Tasks per category (uncategorised ones included), largest first. More than [maxBars] categories: the biggest ones are kept and the
+     * rest are summed into one "Others" bar, so the bars always add up to the number of tasks.
+     */
+    fun categoryCounts(tasks: List<Task>, nameOf: (String?) -> String?, maxBars: Int = 8): List<CategoryCount> {
+        val all = tasks.groupBy { it.categoryId?.takeIf { id -> id.isNotEmpty() } }
+            .map { (id, list) -> CategoryCount(id, nameOf(id) ?: tr("Uncategorised"), list.size) }
+            .sortedWith(compareByDescending<CategoryCount> { it.count }.thenBy { it.name.lowercase() })
+        if (all.size <= maxBars) return all
+        val rest = all.drop(maxBars - 1)
+        return all.take(maxBars - 1) + CategoryCount(null, tr("Others ({size})", "size" to rest.size), rest.sumOf { it.count }, isOthers = true)
+    }
+
+    fun formatHours(h: Int): String = if (h >= 48) tr("{days}d", "days" to Math.round(h / 24.0)) else tr("{hours}h", "hours" to h)
 
     fun tone(rate: Double): Int = when { rate >= 80 -> 2; rate >= 60 -> 1; else -> 0 }
 }

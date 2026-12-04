@@ -58,6 +58,7 @@ import com.composables.icons.lucide.Pencil
 import com.composables.icons.lucide.Plus
 import com.composables.icons.lucide.Trash2
 import com.composables.icons.lucide.TriangleAlert
+import co.tay.app.core.i18n.tr
 
 @Composable
 fun CategoriesScreen(vm: CategoriesViewModel = hiltViewModel()) {
@@ -69,10 +70,10 @@ fun CategoriesScreen(vm: CategoriesViewModel = hiltViewModel()) {
 fun CategoriesContent(state: CategoriesUiState, vm: CategoriesViewModel) {
     val c = TayTheme.colors
     ScreenScaffold(
-        title = "Categories & numbering",
+        title = tr("Categories & numbering"),
         floatingActionButton = {
             if (state.categories != null) ExtendedFloatingActionButton(
-                onClick = { vm.openNew() }, containerColor = c.brand, contentColor = c.brandFg, icon = { Icon(Lucide.Plus, null) }, text = { Text("New category") },
+                onClick = { vm.openNew() }, containerColor = c.brand, contentColor = c.brandFg, icon = { Icon(Lucide.Plus, null) }, text = { Text(tr("New category")) },
             )
         },
     ) { padding ->
@@ -88,7 +89,7 @@ fun CategoriesContent(state: CategoriesUiState, vm: CategoriesViewModel) {
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Icon(Lucide.Hash, null, Modifier.size(18.dp), tint = c.brand)
                                 Text(
-                                    "Every task in a category is numbered automatically using its prefix, e.g. HR-0001, HR-0002. People with the “Assign tasks” permission can type a manual number instead on the Assign tasks screen (manual override). Numbers are never reused.",
+                                    tr("Every task in a category is numbered automatically using its prefix, e.g. HR-0001, HR-0002. People with the “Assign tasks” permission can type a manual number instead on the Assign tasks screen (manual override). Numbers are never reused."),
                                     style = MaterialTheme.typography.bodySmall, color = c.muted,
                                 )
                             }
@@ -96,15 +97,15 @@ fun CategoriesContent(state: CategoriesUiState, vm: CategoriesViewModel) {
                     }
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         ChoiceChips(
-                            options = CategoryRules.TYPES.map { Option(it, "${it.plural} (${state.counts[it] ?: 0})") },
+                            options = CategoryRules.TYPES.map { Option(it, tr("{name} ({count})", "name" to it.plural, "count" to (state.counts[it] ?: 0))) },
                             selected = setOf(state.tab), onToggle = vm::selectTab,
                         )
                     }
                     if (state.visible.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                         TayCard {
                             EmptyState(
-                                "No ${state.tab.plural.lowercase()} yet",
-                                action = { TayButton("New category", { vm.openNew() }, leadingIcon = Lucide.Plus) },
+                                when (state.tab) { CategoryType.Department -> tr("No departments yet"); CategoryType.Project -> tr("No projects yet"); CategoryType.Client -> tr("No clients yet") },
+                                action = { TayButton(tr("New category"), { vm.openNew() }, leadingIcon = Lucide.Plus) },
                             )
                         }
                     }
@@ -117,9 +118,9 @@ fun CategoriesContent(state: CategoriesUiState, vm: CategoriesViewModel) {
     state.deleting?.let { d ->
         val conflict = d.conflict != null
         ConfirmDialog(
-            title = if (conflict) "Can't delete ${d.category.name}" else "Delete ${d.category.name}?",
-            message = d.conflict ?: "Categories that already have tasks cannot be deleted — deactivate them instead.",
-            confirmLabel = if (conflict) "Deactivate instead" else "Delete",
+            title = if (conflict) tr("Can't delete {name}", "name" to d.category.name) else tr("Delete {name}?", "name" to d.category.name),
+            message = d.conflict ?: tr("Categories that already have tasks cannot be deleted — deactivate them instead."),
+            confirmLabel = if (conflict) tr("Deactivate instead") else tr("Delete"),
             onConfirm = vm::confirmDelete, onDismiss = vm::cancelDelete, destructive = !conflict, loading = d.busy,
         )
     }
@@ -131,31 +132,31 @@ private fun CategoryCard(cat: Category, toggling: Boolean, vm: CategoriesViewMod
     TayCard {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                androidx.compose.foundation.layout.Box(Modifier.size(12.dp).clip(CircleShape).background(parseHexColor(cat.color)).semantics { contentDescription = "Colour ${cat.color}" })
+                androidx.compose.foundation.layout.Box(Modifier.size(12.dp).clip(CircleShape).background(parseHexColor(cat.color)).semantics { contentDescription = tr("Colour {color}", "color" to cat.color) })
                 Text(cat.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = if (cat.active) c.fg else c.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Switch(
                     cat.active, { vm.setActive(cat, it) }, enabled = !toggling,
-                    modifier = Modifier.semantics { contentDescription = "${if (cat.active) "Deactivate" else "Activate"} ${cat.name}" },
+                    modifier = Modifier.semantics { contentDescription = if (cat.active) tr("Deactivate {name}", "name" to cat.name) else tr("Activate {name}", "name" to cat.name) },
                     colors = SwitchDefaults.colors(checkedTrackColor = c.brand, checkedThumbColor = c.brandFg, uncheckedTrackColor = c.surface3, uncheckedThumbColor = c.surface, uncheckedBorderColor = c.borderStrong),
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Column {
-                    Text("Prefix", style = MaterialTheme.typography.bodySmall, color = c.subtle)
+                    Text(tr("Prefix"), style = MaterialTheme.typography.bodySmall, color = c.subtle)
                     Text(cat.prefix, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace), color = c.muted)
                 }
                 Column {
-                    Text("Next number", style = MaterialTheme.typography.bodySmall, color = c.subtle)
+                    Text(tr("Next number"), style = MaterialTheme.typography.bodySmall, color = c.subtle)
                     Text(CategoryRules.fmtNumber(cat.prefix, cat.nextSequence), style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace), color = c.fg)
                 }
                 Column {
-                    Text("Status", style = MaterialTheme.typography.bodySmall, color = c.subtle)
-                    Text(if (cat.active) "Active" else "Inactive", style = MaterialTheme.typography.bodyMedium, color = if (cat.active) c.success else c.muted)
+                    Text(tr("Status"), style = MaterialTheme.typography.bodySmall, color = c.subtle)
+                    Text(if (cat.active) tr("Active") else tr("Inactive"), style = MaterialTheme.typography.bodyMedium, color = if (cat.active) c.success else c.muted)
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TayButton("Edit", { vm.openEdit(cat) }, variant = ButtonVariant.Ghost, size = ButtonSize.Sm, leadingIcon = Lucide.Pencil)
-                TayButton("Delete", { vm.askDelete(cat) }, variant = ButtonVariant.Ghost, size = ButtonSize.Sm, leadingIcon = Lucide.Trash2)
+                TayButton(tr("Edit"), { vm.openEdit(cat) }, variant = ButtonVariant.Ghost, size = ButtonSize.Sm, leadingIcon = Lucide.Pencil)
+                TayButton(tr("Delete"), { vm.askDelete(cat) }, variant = ButtonVariant.Ghost, size = ButtonSize.Sm, leadingIcon = Lucide.Trash2)
             }
         }
     }
@@ -167,18 +168,18 @@ private fun CategoryDialog(e: CategoryEditor, vm: CategoriesViewModel) {
     val f = e.form
     val existing = e.target
     TayDialog(
-        title = if (e.isNew) "New category" else "Edit ${existing?.name.orEmpty()}", onDismiss = vm::closeEditor,
-        confirmLabel = if (e.isNew) "Create category" else "Save changes", onConfirm = vm::save, loading = e.saving, modifier = Modifier.padding(16.dp),
+        title = if (e.isNew) tr("New category") else tr("Edit {orEmpty}", "orEmpty" to existing?.name.orEmpty()), onDismiss = vm::closeEditor,
+        confirmLabel = if (e.isNew) tr("Create category") else tr("Save changes"), onConfirm = vm::save, loading = e.saving, modifier = Modifier.padding(16.dp),
     ) {
-        TayTextField(f.name, vm::onName, label = "Name", required = true, placeholder = "e.g. Human Resources", error = e.errors["name"], maxLength = 100)
-        FieldFrame("Type") {
+        TayTextField(f.name, vm::onName, label = tr("Name"), required = true, placeholder = tr("e.g. Human Resources"), error = e.errors["name"], maxLength = 100)
+        FieldFrame(tr("Type")) {
             ChoiceChips(options = CategoryRules.TYPES.map { Option(it, it.label) }, selected = setOf(f.type), onToggle = vm::onType)
         }
         TayTextField(
-            f.prefix, vm::onPrefix, label = "Prefix", required = true, error = e.errors["prefix"], hint = "2–5 letters. Suggested from the name.",
+            f.prefix, vm::onPrefix, label = tr("Prefix"), required = true, error = e.errors["prefix"], hint = tr("2–5 letters. Suggested from the name."),
             keyboardType = KeyboardType.Ascii, maxLength = 5,
         )
-        FieldFrame("Next task number") {
+        FieldFrame(tr("Next task number")) {
             Text(
                 CategoryRules.preview(f, existing), Modifier.fillMaxWidth().clip(co.tay.app.core.designsystem.AppShapes.control).background(c.surface2).padding(horizontal = 12.dp, vertical = 12.dp),
                 style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace), color = c.fg,
@@ -187,19 +188,19 @@ private fun CategoryDialog(e: CategoryEditor, vm: CategoriesViewModel) {
         ColorPickerField(f.color, vm::onColor, CategoryRules.SWATCHES, error = e.errors["color"])
         if (!e.isNew) {
             TayTextField(
-                f.reset, vm::onReset, label = "Reset numbering to (optional)", placeholder = (existing?.nextSequence ?: 1).toString(),
-                keyboardType = KeyboardType.Number, error = e.errors["nextSequence"], hint = "The next task created in this category will use this number.",
+                f.reset, vm::onReset, label = tr("Reset numbering to (optional)"), placeholder = (existing?.nextSequence ?: 1).toString(),
+                keyboardType = KeyboardType.Number, error = e.errors["nextSequence"], hint = tr("The next task created in this category will use this number."),
             )
             if (f.reset.isNotBlank()) {
                 val lower = CategoryRules.resetsLower(existing, f.reset)
                 InfoBanner(
-                    if (lower) "This is lower than the current sequence (${existing?.nextSequence}). New tasks may clash with existing numbers and fail to save."
-                    else "Changing the sequence affects every new task in this category. Existing task numbers are not changed.",
+                    if (lower) tr("This is lower than the current sequence ({nextSequence}). New tasks may clash with existing numbers and fail to save.", "nextSequence" to existing?.nextSequence)
+                    else tr("Changing the sequence affects every new task in this category. Existing task numbers are not changed."),
                     tone = if (lower) Tone.Danger else Tone.Warning, icon = Lucide.TriangleAlert,
                 )
             }
         } else {
-            Text("Numbering starts at ${CategoryRules.fmtNumber(f.prefix, 1)}.", style = MaterialTheme.typography.bodySmall, color = c.subtle)
+            Text(tr("Numbering starts at {number}.", "number" to CategoryRules.fmtNumber(f.prefix, 1)), style = MaterialTheme.typography.bodySmall, color = c.subtle)
         }
     }
 }

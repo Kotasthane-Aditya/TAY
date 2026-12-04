@@ -10,11 +10,13 @@ import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
+import co.tay.app.core.i18n.tr
 
 /** Date/number formatting, ported from web `lib/format.ts`. All inputs are ISO-8601 strings (UTC) from the API. */
 object Format {
     private val zone: ZoneId get() = ZoneId.systemDefault()
-    private val locale: Locale get() = Locale.getDefault()
+    /** Dates and numbers follow the interface language chosen in Settings (not only the device language). */
+    private val locale: Locale get() = co.tay.app.core.i18n.I18n.formatLocale()
     private fun fmt(pattern: String) = DateTimeFormatter.ofPattern(pattern, locale)
 
     fun parse(iso: String?): ZonedDateTime? =
@@ -26,11 +28,29 @@ object Format {
         val time = if (withTime) ", ${d.format(fmt("h:mm a"))}" else ""
         val diff = ChronoUnit.DAYS.between(now.toLocalDate(), d.toLocalDate())
         return when {
-            diff == 0L -> "Today$time"
-            diff == 1L -> "Tomorrow$time"
-            diff == -1L -> "Yesterday$time"
+            diff == 0L -> tr("Today{time}", "time" to time)
+            diff == 1L -> tr("Tomorrow{time}", "time" to time)
+            diff == -1L -> tr("Yesterday{time}", "time" to time)
             diff in 2..6 -> "${d.format(fmt("EEEE"))}$time"
             else -> d.format(fmt(if (withTime) "d MMM yyyy, h:mm a" else "d MMM yyyy"))
+        }
+    }
+
+    /** Just the clock time of an instant, e.g. "5:00 pm" (the date is shown by the day header the task sits under). */
+    fun time(iso: String?): String = parse(iso)?.format(fmt("h:mm a")) ?: "—"
+
+    /**
+     * Chat-style day heading, like WhatsApp: "Today", "Tomorrow", "Yesterday", the weekday name within a week either way
+     * ("Friday") and the full date otherwise ("3 Mar 2026").
+     */
+    fun dayHeader(date: LocalDate, today: LocalDate = LocalDate.now(zone)): String {
+        val diff = ChronoUnit.DAYS.between(today, date)
+        return when {
+            diff == 0L -> tr("Today{time}", "time" to "")
+            diff == 1L -> tr("Tomorrow{time}", "time" to "")
+            diff == -1L -> tr("Yesterday{time}", "time" to "")
+            diff in 2..6 || diff in -6..-2 -> date.format(fmt("EEEE"))
+            else -> date.format(fmt("d MMM yyyy"))
         }
     }
 
@@ -43,7 +63,7 @@ object Format {
         val d = Duration.between(now, t)
         val abs = d.abs()
         val (n, unit) = when {
-            abs.toMinutes() < 1 -> return "just now"
+            abs.toMinutes() < 1 -> return tr("just now")
             abs.toMinutes() < 60 -> abs.toMinutes() to "minute"
             abs.toHours() < 24 -> abs.toHours() to "hour"
             abs.toDays() < 30 -> abs.toDays() to "day"

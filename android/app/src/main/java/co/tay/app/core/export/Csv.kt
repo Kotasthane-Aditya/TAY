@@ -11,6 +11,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import co.tay.app.core.i18n.tr
 
 /** One non-empty record read from a CSV/XLSX file. [number] is the 1-based record (CSV) or sheet row (XLSX) number. */
 class TabularRow(val number: Int, val cells: List<String>) {
@@ -145,7 +146,7 @@ object CsvParser {
                         if (next != -1) input.reset()
                     }
                 } else field.append(c)
-                if (field.length > MAX_FIELD) throw CsvFormatException("A field is longer than $MAX_FIELD characters")
+                if (field.length > MAX_FIELD) throw CsvFormatException(tr("A field is longer than {max} characters", "max" to MAX_FIELD))
                 continue
             }
             when {
@@ -161,7 +162,7 @@ object CsvParser {
                 }
                 else -> {
                     field.append(c); hasContent = true
-                    if (field.length > MAX_FIELD) throw CsvFormatException("A field is longer than $MAX_FIELD characters")
+                    if (field.length > MAX_FIELD) throw CsvFormatException(tr("A field is longer than {max} characters", "max" to MAX_FIELD))
                 }
             }
         }

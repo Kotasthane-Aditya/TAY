@@ -10,6 +10,7 @@ import { useLookupStore } from '@/store/lookupStore'
 import { useTaskStore } from '@/store/taskStore'
 import { toast } from '@/store/uiStore'
 import { downloadWorkbook, errorMessage, stamp } from './shared'
+import { t as tGlobal, useT, tx } from '@/i18n'
 
 const MAX_BYTES = 5 * 1024 * 1024
 const MAX_ROWS = 1000
@@ -18,13 +19,13 @@ const PREVIEW_ROWS = 50
 type FieldKey = 'title' | 'description' | 'category' | 'priority' | 'dueDate' | 'assigneeEmails' | 'tags'
 
 const FIELDS: { key: FieldKey; label: string; required?: boolean; aliases: string[] }[] = [
-  { key: 'title', label: 'Title', required: true, aliases: ['title', 'task', 'task title', 'task name', 'name', 'subject', 'action item'] },
-  { key: 'description', label: 'Description', aliases: ['description', 'desc', 'details', 'detail', 'notes', 'note'] },
-  { key: 'category', label: 'Category', aliases: ['category', 'category prefix', 'prefix', 'department', 'dept', 'project', 'client'] },
-  { key: 'priority', label: 'Priority', aliases: ['priority', 'prio', 'urgency', 'importance'] },
-  { key: 'dueDate', label: 'Due Date', aliases: ['due date', 'due', 'deadline', 'duedate', 'due on', 'due at', 'date'] },
-  { key: 'assigneeEmails', label: 'Assignee Emails', aliases: ['assignee emails', 'assignee email', 'assignees', 'assignee', 'emails', 'email', 'assigned to', 'owner', 'owner email'] },
-  { key: 'tags', label: 'Tags', aliases: ['tags', 'tag', 'labels', 'label', 'keywords'] },
+  { key: 'title', label: tx('Title'), required: true, aliases: ['title', 'task', 'task title', 'task name', 'name', 'subject', 'action item'] },
+  { key: 'description', label: tx('Description'), aliases: ['description', 'desc', 'details', 'detail', 'notes', 'note'] },
+  { key: 'category', label: tx('Category'), aliases: ['category', 'category prefix', 'prefix', 'department', 'dept', 'project', 'client'] },
+  { key: 'priority', label: tx('Priority'), aliases: ['priority', 'prio', 'urgency', 'importance'] },
+  { key: 'dueDate', label: tx('Due Date'), aliases: ['due date', 'due', 'deadline', 'duedate', 'due on', 'due at', 'date'] },
+  { key: 'assigneeEmails', label: tx('Assignee Emails'), aliases: ['assignee emails', 'assignee email', 'assignees', 'assignee', 'emails', 'email', 'assigned to', 'owner', 'owner email'] },
+  { key: 'tags', label: tx('Tags'), aliases: ['tags', 'tag', 'labels', 'label', 'keywords'] },
 ]
 
 type Mapping = Record<FieldKey, number>
@@ -49,7 +50,8 @@ function autoMap(headers: string[]): Mapping {
   const m = {} as Mapping
   for (const f of FIELDS) {
     let idx = -1
-    for (const a of f.aliases) {
+    // English aliases plus the column title in the interface language (templates are downloaded in that language).
+    for (const a of [...f.aliases, norm(tGlobal(f.label))]) {
       idx = n.findIndex((h, i) => h === a && !used.has(i))
       if (idx >= 0) break
     }
@@ -79,6 +81,7 @@ async function cellToString(v: unknown, isDate: boolean): Promise<string> {
 }
 
 export default function BulkUploadPage() {
+  const { t } = useT()
   const navigate = useNavigate()
   const { categories, load } = useLookupStore()
   const fileInput = useRef<HTMLInputElement>(null)
@@ -135,35 +138,35 @@ export default function BulkUploadPage() {
         'bulk-task-template.xlsx',
         [
           {
-            name: 'Tasks',
+            name: t('Tasks'),
             widths: [36, 40, 12, 10, 14, 40, 24],
             rows: [
-              FIELDS.map((f) => f.label),
+              FIELDS.map((f) => t(f.label)),
               ['Prepare onboarding kit for new joiners', 'Laptop, ID card and welcome pack', pick('HR', 0), 'High', d1, 'employee@acme.test', 'onboarding, q4'],
               ['Reconcile vendor invoices', 'Match September invoices with purchase orders', pick('FIN', 1), 'Medium', d2, 'employee@acme.test; karan@acme.test', 'finance'],
             ],
           },
           {
-            name: 'Instructions',
+            name: t('Instructions'),
             widths: [20, 90],
             rows: [
-              ['Column', 'How to fill it'],
-              ['Title', 'Required. Short action, e.g. "Submit audit report".'],
-              ['Description', 'Optional details.'],
-              ['Category', `Optional. Category prefix or name. Available: ${categories.filter((c) => c.active).map((c) => `${c.prefix} (${c.name})`).join(', ') || 'HR, FIN'}. Tasks get the next number in that category (e.g. HR-0001).`],
-              ['Priority', 'High, Medium or Low. Defaults to Medium.'],
-              ['Due Date', 'yyyy-mm-dd (or a date cell). Date-only deadlines default to 6:00 PM.'],
-              ['Assignee Emails', 'Emails of active employees, separated by ; or ,. Leave blank to assign to yourself.'],
-              ['Tags', 'Optional, separated by commas.'],
+              [t('Column'), t('How to fill it')],
+              [t('Title'), t('Required. Short action, e.g. "Submit audit report".')],
+              [t('Description'), t('Optional details.')],
+              [t('Category'), t('Optional. Category prefix or name. Available: {list}. Tasks get the next number in that category (e.g. HR-0001).', { list: categories.filter((c) => c.active).map((c) => `${c.prefix} (${c.name})`).join(', ') || 'HR, FIN' })],
+              [t('Priority'), t('High, Medium or Low. Defaults to Medium.')],
+              [t('Due Date'), t('yyyy-mm-dd (or a date cell). Date-only deadlines default to 6:00 PM.')],
+              [t('Assignee Emails'), t('Emails of active employees, separated by ; or ,. Leave blank to assign to yourself.')],
+              [t('Tags'), t('Optional, separated by commas.')],
               ['', ''],
-              ['Limits', `Up to ${MAX_ROWS} rows and ${fmtBytes(MAX_BYTES)} per file. Keep the header row as the first row of the "Tasks" sheet.`],
+              [t('Limits'), t('Up to {rows} rows and {size} per file. Keep the header row as the first row of the "Tasks" sheet.', { rows: MAX_ROWS, size: fmtBytes(MAX_BYTES) })],
             ],
           },
         ],
       )
       setTemplateDone(true)
     } catch (e) {
-      toast({ kind: 'error', title: 'Could not create template', body: errorMessage(e) })
+      toast({ kind: 'error', title: t('Could not create template'), body: errorMessage(e) })
     }
   }
 
@@ -181,16 +184,16 @@ export default function BulkUploadPage() {
   async function handleFile(file?: File) {
     if (!file) return
     reset()
-    if (!/\.(csv|xlsx|xls)$/i.test(file.name)) return setFileError('Upload a .csv or .xlsx file.')
-    if (file.size > MAX_BYTES) return setFileError(`File is ${fmtBytes(file.size)}. The limit is ${fmtBytes(MAX_BYTES)}.`)
+    if (!/\.(csv|xlsx|xls)$/i.test(file.name)) return setFileError(t('Upload a .csv or .xlsx file.'))
+    if (file.size > MAX_BYTES) return setFileError(t('File is {size}. The limit is {limit}.', { size: fmtBytes(file.size), limit: fmtBytes(MAX_BYTES) }))
     setParsing(true)
     try {
       const XLSX = await import('xlsx')
       const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true })
-      const sheetName = wb.SheetNames.find((n) => n.toLowerCase() === 'tasks') ?? wb.SheetNames[0]
+      const sheetName = wb.SheetNames.find((n) => n.toLowerCase() === 'tasks' || n === t('Tasks')) ?? wb.SheetNames[0]
       const aoa = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[sheetName], { header: 1, defval: '', raw: true, blankrows: true })
       const headerIdx = aoa.findIndex((r) => r.some((c) => String(c).trim() !== ''))
-      if (headerIdx < 0) throw new Error('The file is empty.')
+      if (headerIdx < 0) throw new Error(t('The file is empty.'))
       const headers = aoa[headerIdx].map((h) => String(h).trim())
       const cells: unknown[][] = []
       const rowNumbers: number[] = []
@@ -200,8 +203,8 @@ export default function BulkUploadPage() {
           rowNumbers.push(headerIdx + i + 2)
         }
       })
-      if (!cells.length) throw new Error('No data rows found under the header row.')
-      if (cells.length > MAX_ROWS) throw new Error(`The file has ${cells.length} rows. The limit is ${MAX_ROWS} per upload — split it into smaller files.`)
+      if (!cells.length) throw new Error(t('No data rows found under the header row.'))
+      if (cells.length > MAX_ROWS) throw new Error(t('The file has {count} rows. The limit is {limit} per upload — split it into smaller files.', { count: cells.length, limit: MAX_ROWS }))
       const m = autoMap(headers)
       const known = new Set(Object.values(m).filter((i) => i >= 0))
       const unknownHeaders = headers.some((h, i) => h && !known.has(i))
@@ -210,7 +213,7 @@ export default function BulkUploadPage() {
       setShowMapping(m.title < 0 || unknownHeaders)
       setTemplateDone(true)
     } catch (e) {
-      setFileError(errorMessage(e, 'Could not read this file.'))
+      setFileError(errorMessage(e, t('Could not read this file.')))
     } finally {
       setParsing(false)
     }
@@ -234,16 +237,16 @@ export default function BulkUploadPage() {
   })
 
   async function validate() {
-    if (!mapping || mapping.title < 0) return toast({ kind: 'warning', title: 'Map the Title column first' })
+    if (!mapping || mapping.title < 0) return toast({ kind: 'warning', title: t('Map the Title column first') })
     setValidating(true)
     try {
       const res = await taskApi.bulk({ rows: rows.map(toRequest), dryRun: true })
       setValidation(new Map(res.results.map((r) => [r.rowNumber, r])))
       const ok = res.results.filter((r) => r.ok).length
-      toast({ kind: res.failed ? 'warning' : 'success', title: `${ok} valid, ${res.failed} with errors` })
+      toast({ kind: res.failed ? 'warning' : 'success', title: t('{ok} valid, {failed} with errors', { ok, failed: res.failed }) })
       if (res.failed) setErrorsOnly(true)
     } catch (e) {
-      toast({ kind: 'error', title: 'Validation failed', body: errorMessage(e) })
+      toast({ kind: 'error', title: t('Validation failed'), body: errorMessage(e) })
     } finally {
       setValidating(false)
     }
@@ -259,9 +262,9 @@ export default function BulkUploadPage() {
       setImported(res)
       useTaskStore.getState().bump()
       void load(true)
-      toast({ kind: 'success', title: `Imported ${res.created} task${res.created === 1 ? '' : 's'}`, body: res.failed ? `${res.failed} row(s) failed during import` : undefined })
+      toast({ kind: 'success', title: t('Imported {count, plural, one {# task} other {# tasks}}', { count: res.created }), body: res.failed ? t('{count} row(s) failed during import', { count: res.failed }) : undefined })
     } catch (e) {
-      toast({ kind: 'error', title: 'Import failed', body: errorMessage(e) })
+      toast({ kind: 'error', title: t('Import failed'), body: errorMessage(e) })
     } finally {
       setImporting(false)
     }
@@ -271,9 +274,9 @@ export default function BulkUploadPage() {
     const failures = new Map<number, string[]>()
     validation?.forEach((r) => !r.ok && failures.set(r.rowNumber, r.errors ?? []))
     imported?.results.forEach((r) => !r.ok && failures.set(r.rowNumber, r.errors ?? []))
-    const out: (string | number)[][] = [['Row number', 'Title', 'Errors']]
-    rows.filter((r) => failures.has(r.rowNumber)).forEach((r) => out.push([r.rowNumber, r.values.title, failures.get(r.rowNumber)!.join('; ')]))
-    await downloadWorkbook(`bulk-upload-errors-${stamp()}.xlsx`, [{ name: 'Errors', rows: out, widths: [12, 40, 80] }])
+    const out: (string | number)[][] = [[t('Row number'), t('Title'), t('Errors')]]
+    rows.filter((r) => failures.has(r.rowNumber)).forEach((r) => out.push([r.rowNumber, r.values.title, failures.get(r.rowNumber)!.map((m) => t(m)).join('; ')]))
+    await downloadWorkbook(`bulk-upload-errors-${stamp()}.xlsx`, [{ name: t('Errors'), rows: out, widths: [12, 40, 80] }])
   }
 
   const visible = useMemo(() => {
@@ -285,22 +288,21 @@ export default function BulkUploadPage() {
 
   return (
     <div>
-      <PageHeader title="Bulk upload" subtitle="Create many tasks at once from a spreadsheet" breadcrumb="Task manager / Bulk upload" />
+      <PageHeader title={t('Bulk upload')} subtitle={t('Create many tasks at once from a spreadsheet')} breadcrumb={t('Task manager / Bulk upload')} />
       <Stepper step={step} />
 
       <div className="flex flex-col gap-6">
         <Card>
-          <CardHeader title="1. Download the template" subtitle="Fill one task per row. The Instructions sheet explains each column." />
+          <CardHeader title={t('1. Download the template')} subtitle={t('Fill one task per row. The Instructions sheet explains each column.')} />
           <div className="flex flex-wrap items-center gap-3 p-5">
             <Button variant="secondary" icon={<Download className="h-4 w-4" />} onClick={downloadTemplate}>
-              Download template (.xlsx)
-            </Button>
-            <span className="text-xs text-subtle">Columns: {FIELDS.map((f) => f.label).join(', ')}</span>
+              {t('Download template (.xlsx)')}</Button>
+            <span className="text-xs text-subtle">{t('Columns: {list}', { list: FIELDS.map((f) => t(f.label)).join(', ') })}</span>
           </div>
         </Card>
 
         <Card>
-          <CardHeader title="2. Upload your file" subtitle={`.csv or .xlsx, up to ${fmtBytes(MAX_BYTES)} and ${MAX_ROWS} rows. Parsed in your browser.`} action={parsed && <Button size="sm" variant="ghost" icon={<RotateCcw className="h-4 w-4" />} onClick={reset}>Start over</Button>} />
+          <CardHeader title={t('2. Upload your file')} subtitle={t('.csv or .xlsx, up to {bytes} and {MAX_ROWS} rows. Parsed in your browser.', { bytes: fmtBytes(MAX_BYTES), MAX_ROWS: MAX_ROWS })} action={parsed && <Button size="sm" variant="ghost" icon={<RotateCcw className="h-4 w-4" />} onClick={reset}>{t('Start over')}</Button>} />
           <div className="p-5">
             {!parsed ? (
               <div
@@ -313,17 +315,16 @@ export default function BulkUploadPage() {
                 className={cn('flex flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed px-6 py-10 text-center transition-colors', dragging ? 'border-brand bg-brand-soft' : 'border-border-strong')}
               >
                 {parsing ? (
-                  <Spinner label="Reading file" />
+                  <Spinner label={t('Reading file')} />
                 ) : (
                   <>
                     <Upload className="h-8 w-8 text-subtle" aria-hidden />
-                    <p className="text-sm text-fg">Drag and drop your file here, or</p>
+                    <p className="text-sm text-fg">{t('Drag and drop your file here, or')}</p>
                     <Button variant="secondary" onClick={() => fileInput.current?.click()}>
-                      Choose file
-                    </Button>
+                      {t('Choose file')}</Button>
                   </>
                 )}
-                <input ref={fileInput} type="file" accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="sr-only" aria-label="Upload spreadsheet" onChange={(e) => void handleFile(e.target.files?.[0])} />
+                <input ref={fileInput} type="file" accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="sr-only" aria-label={t('Upload spreadsheet')} onChange={(e) => void handleFile(e.target.files?.[0])} />
               </div>
             ) : (
               <div className="flex flex-col gap-4">
@@ -332,16 +333,16 @@ export default function BulkUploadPage() {
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium text-fg">{parsed.fileName}</p>
                     <p className="text-xs text-subtle">
-                      {fmtBytes(parsed.size)} · {parsed.cells.length} row{parsed.cells.length === 1 ? '' : 's'} · {mappedFields.length} of {FIELDS.length} columns mapped
+                      {fmtBytes(parsed.size)} · {t('{count, plural, one {# row} other {# rows}}', { count: parsed.cells.length })} · {t('{mapped} of {total} columns mapped', { mapped: mappedFields.length, total: FIELDS.length })}
                     </p>
                   </div>
                   <Button size="sm" variant="ghost" onClick={() => setShowMapping((s) => !s)} aria-expanded={showMapping}>
-                    {showMapping ? 'Hide column mapping' : 'Edit column mapping'}
+                    {showMapping ? t('Hide column mapping') : t('Edit column mapping')}
                   </Button>
                 </div>
                 {mapping && mapping.title < 0 && (
                   <p className="flex items-center gap-2 text-sm text-danger" role="alert">
-                    <AlertCircle className="h-4 w-4" /> We couldn't find a Title column. Map it below.
+                    <AlertCircle className="h-4 w-4" /> {t("We couldn't find a Title column. Map it below.")}
                   </p>
                 )}
                 {showMapping && mapping && (
@@ -349,7 +350,7 @@ export default function BulkUploadPage() {
                     {FIELDS.map((f) => (
                       <Select
                         key={f.key}
-                        label={f.label}
+                        label={t(f.label)}
                         required={f.required}
                         value={String(mapping[f.key])}
                         onChange={(e) => {
@@ -357,7 +358,7 @@ export default function BulkUploadPage() {
                           setValidation(undefined)
                           setImported(undefined)
                         }}
-                        options={[{ value: '-1', label: '— Not mapped —' }, ...parsed.headers.map((h, i) => ({ value: String(i), label: h || `Column ${i + 1}` }))]}
+                        options={[{ value: '-1', label: t('— Not mapped —') }, ...parsed.headers.map((h, i) => ({ value: String(i), label: h || t('Column {n}', { n: i + 1 }) }))]}
                       />
                     ))}
                   </div>
@@ -375,27 +376,26 @@ export default function BulkUploadPage() {
         {parsed && (
           <Card>
             <CardHeader
-              title="3. Preview & validate"
-              subtitle={`Showing ${Math.min(PREVIEW_ROWS, filteredTotal)} of ${filteredTotal} row${filteredTotal === 1 ? '' : 's'}`}
+              title={t('3. Preview & validate')}
+              subtitle={t('Showing {shown} of {total, plural, one {# row} other {# rows}}', { shown: Math.min(PREVIEW_ROWS, filteredTotal), total: filteredTotal })}
               action={
                 <Button size="sm" loading={validating} onClick={validate} disabled={!rows.length || !!imported} icon={<Check className="h-4 w-4" />}>
-                  {validation ? 'Re-validate' : 'Validate'}
+                  {validation ? t('Re-validate') : t('Validate')}
                 </Button>
               }
             />
             {counts && (
               <div className="flex flex-wrap items-center gap-3 border-b border-border px-5 py-3">
                 <Badge tone="success">
-                  <CheckCircle2 className="h-3.5 w-3.5" /> {counts.ok} valid
+                  <CheckCircle2 className="h-3.5 w-3.5" /> {t('{count} valid', { count: counts.ok })}
                 </Badge>
                 <Badge tone={counts.failed ? 'danger' : 'neutral'}>
-                  <XCircle className="h-3.5 w-3.5" /> {counts.failed} with errors
+                  <XCircle className="h-3.5 w-3.5" /> {t('{count} with errors', { count: counts.failed })}
                 </Badge>
-                <Checkbox label="Show errors only" checked={errorsOnly} onChange={(e) => setErrorsOnly(e.target.checked)} className="ml-auto" />
+                <Checkbox label={t('Show errors only')} checked={errorsOnly} onChange={(e) => setErrorsOnly(e.target.checked)} className="ml-auto" />
                 {counts.failed > 0 && (
                   <Button size="sm" variant="ghost" icon={<Download className="h-4 w-4" />} onClick={downloadErrors}>
-                    Download error report
-                  </Button>
+                    {t('Download error report')}</Button>
                 )}
               </div>
             )}
@@ -403,14 +403,14 @@ export default function BulkUploadPage() {
               <table className="w-full min-w-[900px] text-sm">
                 <thead className="bg-surface-2 text-left text-xs text-subtle uppercase">
                   <tr>
-                    <th className="px-4 py-2 font-medium">Row</th>
-                    <th className="px-3 py-2 font-medium">Status</th>
-                    <th className="px-3 py-2 font-medium">Title</th>
-                    <th className="px-3 py-2 font-medium">Category</th>
-                    <th className="px-3 py-2 font-medium">Priority</th>
-                    <th className="px-3 py-2 font-medium">Due date</th>
-                    <th className="px-3 py-2 font-medium">Assignees</th>
-                    <th className="px-3 py-2 font-medium">Tags</th>
+                    <th className="px-4 py-2 font-medium">{t('Row')}</th>
+                    <th className="px-3 py-2 font-medium">{t('Status')}</th>
+                    <th className="px-3 py-2 font-medium">{t('Title')}</th>
+                    <th className="px-3 py-2 font-medium">{t('Category')}</th>
+                    <th className="px-3 py-2 font-medium">{t('Priority')}</th>
+                    <th className="px-3 py-2 font-medium">{t('Due date')}</th>
+                    <th className="px-3 py-2 font-medium">{t('Assignees')}</th>
+                    <th className="px-3 py-2 font-medium">{t('Tags')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -421,21 +421,21 @@ export default function BulkUploadPage() {
                         <td className="px-4 py-2 text-muted tabular-nums">{r.rowNumber}</td>
                         <td className="px-3 py-2">
                           {!res ? (
-                            <span className="text-xs text-subtle">Not checked</span>
+                            <span className="text-xs text-subtle">{t('Not checked')}</span>
                           ) : res.ok ? (
-                            <Badge tone="success">OK</Badge>
+                            <Badge tone="success">{t('OK')}</Badge>
                           ) : (
                             <div className="flex flex-col gap-1">
-                              <Badge tone="danger">Error</Badge>
+                              <Badge tone="danger">{t('Error')}</Badge>
                               <ul className="text-xs text-danger">
                                 {res.errors?.map((m) => (
-                                  <li key={m}>{m}</li>
+                                  <li key={m}>{t(m)}</li>
                                 ))}
                               </ul>
                             </div>
                           )}
                         </td>
-                        <td className="max-w-64 px-3 py-2 text-fg">{r.values.title || <span className="text-danger">(missing)</span>}</td>
+                        <td className="max-w-64 px-3 py-2 text-fg">{r.values.title || <span className="text-danger">{t('(missing)')}</span>}</td>
                         <td className="px-3 py-2 text-muted">{r.values.category}</td>
                         <td className="px-3 py-2 text-muted">{r.values.priority}</td>
                         <td className="px-3 py-2 whitespace-nowrap text-muted">{r.values.dueDate}</td>
@@ -447,7 +447,7 @@ export default function BulkUploadPage() {
                   {visible.length === 0 && (
                     <tr>
                       <td colSpan={8} className="px-4 py-8 text-center text-sm text-muted">
-                        {errorsOnly ? 'No rows with errors.' : 'No rows.'}
+                        {errorsOnly ? t('No rows with errors.') : t('No rows.')}
                       </td>
                     </tr>
                   )}
@@ -459,27 +459,27 @@ export default function BulkUploadPage() {
 
         {validation && counts && (
           <Card>
-            <CardHeader title="4. Import" subtitle={imported ? 'Import finished' : 'Only valid rows are imported. Fix errors in your file and upload again to import the rest.'} />
+            <CardHeader title={t('4. Import')} subtitle={imported ? t('Import finished') : t('Only valid rows are imported. Fix errors in your file and upload again to import the rest.')} />
             <div className="p-5">
               {!imported ? (
                 <Button loading={importing} disabled={!counts.ok} onClick={runImport} icon={<Upload className="h-4 w-4" />}>
-                  Import {counts.ok} valid row{counts.ok === 1 ? '' : 's'}
+                  {t('Import {count, plural, one {# valid row} other {# valid rows}}', { count: counts.ok })}
                 </Button>
               ) : (
                 <div className="flex flex-col gap-4">
                   <div className="flex flex-wrap gap-3">
                     <Badge tone="success" className="px-3 py-1 text-sm">
-                      {imported.created} created
+                      {t('{count} created', { count: imported.created })}
                     </Badge>
                     {(imported.failed > 0 || counts.failed > 0) && (
                       <Badge tone="danger" className="px-3 py-1 text-sm">
-                        {imported.failed + counts.failed} not imported
+                        {t('{count} not imported', { count: imported.failed + counts.failed })}
                       </Badge>
                     )}
                   </div>
                   {imported.results.some((r) => r.number) && (
                     <div>
-                      <p className="mb-2 text-sm font-medium text-fg">Created task numbers</p>
+                      <p className="mb-2 text-sm font-medium text-fg">{t('Created task numbers')}</p>
                       <div className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto">
                         {imported.results
                           .filter((r) => r.ok && r.number)
@@ -492,15 +492,13 @@ export default function BulkUploadPage() {
                     </div>
                   )}
                   <div className="flex flex-wrap gap-2">
-                    <Button onClick={() => navigate('/admin/tasks')}>View tasks</Button>
+                    <Button onClick={() => navigate('/admin/tasks')}>{t('View tasks')}</Button>
                     {(imported.failed > 0 || counts.failed > 0) && (
                       <Button variant="secondary" icon={<Download className="h-4 w-4" />} onClick={downloadErrors}>
-                        Download error report
-                      </Button>
+                        {t('Download error report')}</Button>
                     )}
                     <Button variant="ghost" icon={<RotateCcw className="h-4 w-4" />} onClick={reset}>
-                      Upload another file
-                    </Button>
+                      {t('Upload another file')}</Button>
                   </div>
                 </div>
               )}
@@ -513,9 +511,10 @@ export default function BulkUploadPage() {
 }
 
 function Stepper({ step }: { step: number }) {
-  const steps = ['Template', 'Upload', 'Validate', 'Import']
+  const { t } = useT()
+  const steps = [tx('Template'), tx('Upload'), tx('Validate'), tx('Import')]
   return (
-    <ol className="mb-6 flex items-center gap-2 overflow-x-auto" aria-label="Progress">
+    <ol className="mb-6 flex items-center gap-2 overflow-x-auto" aria-label={t('Progress')}>
       {steps.map((s, i) => {
         const n = i + 1
         const done = n < step
@@ -528,9 +527,9 @@ function Stepper({ step }: { step: number }) {
                 done ? 'bg-success text-white' : current ? 'bg-brand text-brand-fg' : 'bg-surface-2 text-subtle',
               )}
             >
-              {done ? <Check className="h-4 w-4" aria-label="Done" /> : n}
+              {done ? <Check className="h-4 w-4" aria-label={t('Done')} /> : n}
             </span>
-            <span className={cn('text-sm whitespace-nowrap', current ? 'font-medium text-fg' : 'text-muted')}>{s}</span>
+            <span className={cn('text-sm whitespace-nowrap', current ? 'font-medium text-fg' : 'text-muted')}>{t(s)}</span>
             {n < steps.length && <span className="mx-1 h-px w-6 bg-border sm:w-12" aria-hidden />}
           </li>
         )

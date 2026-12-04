@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import co.tay.app.core.i18n.tr
 
 data class Badges(val notifications: Int = 0, val extensions: Int = 0, val joinRequests: Int = 0, val sync: Int = 0) {
     fun of(key: BadgeKey?): Int = when (key) {
@@ -102,5 +103,5 @@ class AppViewModel @Inject constructor(
     fun bootstrap() { viewModelScope.launch { session.bootstrap() } }
     fun signOut() { viewModelScope.launch { authRepo.signOut() } }
     fun setTheme(value: ThemePref) { viewModelScope.launch { prefs.setTheme(value) } }
-    fun notifySessionExpired() { messenger.info("Your session has expired", "Please sign in again.") }
+    fun notifySessionExpired() { messenger.info(tr("Your session has expired"), tr("Please sign in again.")) }
 }

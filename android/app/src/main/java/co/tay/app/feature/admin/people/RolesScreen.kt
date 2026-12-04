@@ -61,6 +61,7 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Plus
 import com.composables.icons.lucide.ShieldCheck
 import com.composables.icons.lucide.Trash2
+import co.tay.app.core.i18n.tr
 
 @Composable
 fun RolesScreen(vm: RolesViewModel = hiltViewModel()) {
@@ -99,11 +100,11 @@ fun RolesContent(
         if (!compact && state.selected == null && state.roles.isNotEmpty()) onSelect(state.roles.first().id)
     }
     ScreenScaffold(
-        title = if (compact && state.selected != null) (if (state.isNew) "New role" else state.role?.name ?: "Role") else "Roles & permissions",
+        title = if (compact && state.selected != null) (if (state.isNew) tr("New role") else state.role?.name ?: tr("Role")) else tr("Roles & permissions"),
         onBack = if (compact && state.selected != null) ({ onSelect(null) }) else null,
         floatingActionButton = {
             if (state.data != null && !(compact && state.selected != null) && !state.isNew) {
-                ExtendedFloatingActionButton(onClick = onNew, containerColor = c.brand, contentColor = c.brandFg, icon = { Icon(Lucide.Plus, null) }, text = { Text("New role") })
+                ExtendedFloatingActionButton(onClick = onNew, containerColor = c.brand, contentColor = c.brandFg, icon = { Icon(Lucide.Plus, null) }, text = { Text(tr("New role")) })
             }
         },
     ) { padding ->
@@ -126,9 +127,9 @@ fun RolesContent(
     if (state.confirmDelete) {
         val role = state.role
         ConfirmDialog(
-            title = "Delete role \"${role?.name.orEmpty()}\"?",
+            title = tr("Delete role \"{orEmpty}\"?", "orEmpty" to role?.name.orEmpty()),
             message = RoleRules.deleteBody(role?.let { state.memberCount(it.id) }),
-            confirmLabel = "Delete role", onConfirm = onConfirmDelete, onDismiss = onCancelDelete, destructive = true, loading = state.saving,
+            confirmLabel = tr("Delete role"), onConfirm = onConfirmDelete, onDismiss = onCancelDelete, destructive = true, loading = state.saving,
         )
     }
 }
@@ -141,7 +142,7 @@ private fun RoleList(state: RolesUiState, onSelect: (String?) -> Unit, modifier:
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item {
-            Text("${state.roles.size} roles. Control what each role can see and do.", style = MaterialTheme.typography.bodyMedium, color = c.muted, modifier = Modifier.padding(bottom = 4.dp))
+            Text(tr("{size} roles. Control what each role can see and do.", "size" to state.roles.size), style = MaterialTheme.typography.bodyMedium, color = c.muted, modifier = Modifier.padding(bottom = 4.dp))
         }
         items(state.roles, key = { it.id }) { r ->
             val on = state.selected == r.id
@@ -158,17 +159,17 @@ private fun RoleList(state: RolesUiState, onSelect: (String?) -> Unit, modifier:
                 Column(Modifier.weight(1f)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(r.name, style = MaterialTheme.typography.titleSmall, color = c.fg, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                        if (r.system) TayBadge("System")
+                        if (r.system) TayBadge(tr("System"))
                     }
-                    Text(r.description ?: "${r.permissions.size} permissions", style = MaterialTheme.typography.bodySmall, color = c.subtle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(r.description ?: tr("{count} permissions", "count" to r.permissions.size), style = MaterialTheme.typography.bodySmall, color = c.subtle, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
-                if (n != null) Text("$n ${if (n == 1) "member" else "members"}", style = MaterialTheme.typography.bodySmall, color = c.muted)
+                if (n != null) Text(tr("{count, plural, one {# member} other {# members}}", "count" to n), style = MaterialTheme.typography.bodySmall, color = c.muted)
             }
         }
         if (state.isNew) item {
             Row(Modifier.fillMaxWidth().clip(AppShapes.card).border(BorderStroke(1.dp, c.brand), AppShapes.card).padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Lucide.Plus, null, Modifier.size(20.dp), tint = c.brandStrong)
-                Text(state.draft.name.ifBlank { "New role" }, style = MaterialTheme.typography.titleSmall, color = c.fg)
+                Text(state.draft.name.ifBlank { tr("New role") }, style = MaterialTheme.typography.titleSmall, color = c.fg)
             }
         }
     }
@@ -191,7 +192,7 @@ private fun RoleEditor(
     val c = TayTheme.colors
     val role = state.role
     if (state.selected == null || (!state.isNew && role == null)) {
-        Box(modifier, contentAlignment = Alignment.Center) { EmptyState("Select a role", icon = Lucide.ShieldCheck) }
+        Box(modifier, contentAlignment = Alignment.Center) { EmptyState(tr("Select a role"), icon = Lucide.ShieldCheck) }
         return
     }
     val d = state.draft
@@ -203,36 +204,36 @@ private fun RoleEditor(
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(if (state.isNew) "New custom role" else role?.name.orEmpty(), style = MaterialTheme.typography.titleMedium, color = c.fg)
+                    Text(if (state.isNew) tr("New custom role") else role?.name.orEmpty(), style = MaterialTheme.typography.titleMedium, color = c.fg)
                     Text(
-                        if (locked) "The System Administrator role always has every permission and cannot be changed." else "Changes apply immediately to everyone with this role.",
+                        if (locked) tr("The System Administrator role always has every permission and cannot be changed.") else tr("Changes apply immediately to everyone with this role."),
                         style = MaterialTheme.typography.bodySmall, color = c.subtle,
                     )
                 }
-                if (locked) TayBadge("Read-only", icon = Lucide.Lock)
+                if (locked) TayBadge(tr("Read-only"), icon = Lucide.Lock)
             }
-            TayTextField(d.name, onName, label = "Role name", required = true, enabled = !locked, error = state.errors["name"], maxLength = 120)
+            TayTextField(d.name, onName, label = tr("Role name"), required = true, enabled = !locked, error = state.errors["name"], maxLength = 120)
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Base role", style = MaterialTheme.typography.labelLarge, color = c.fg)
+                Text(tr("Base role"), style = MaterialTheme.typography.labelLarge, color = c.fg)
                 ChoiceChips(
                     options = RoleRules.BASE_ROLES.map { Option(it, it.displayName(), enabled = !locked) },
                     selected = setOf(d.baseRole), onToggle = onBaseRole,
                 )
-                Text("Decides the default home screen and who can be picked as a manager.", style = MaterialTheme.typography.bodySmall, color = c.subtle)
+                Text(tr("Decides the default home screen and who can be picked as a manager."), style = MaterialTheme.typography.bodySmall, color = c.subtle)
             }
-            TayTextField(d.description, onDescription, label = "Description", singleLine = false, minLines = 2, enabled = !locked, maxLength = 255, error = state.errors["description"])
+            TayTextField(d.description, onDescription, label = tr("Description"), singleLine = false, minLines = 2, enabled = !locked, maxLength = 255, error = state.errors["description"])
 
             Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                Text("Permissions", style = MaterialTheme.typography.titleSmall, color = c.fg)
-                Text("${d.permissions.size} granted", style = MaterialTheme.typography.bodySmall, color = c.subtle)
+                Text(tr("Permissions"), style = MaterialTheme.typography.titleSmall, color = c.fg)
+                Text(tr("{count} granted", "count" to d.permissions.size), style = MaterialTheme.typography.bodySmall, color = c.subtle)
             }
             state.errors["permissions"]?.let { InfoBanner(it, tone = Tone.Danger) }
             RoleRules.GROUPS.forEach { g ->
                 val all = RoleRules.groupAllOn(d, g)
                 Column(Modifier.fillMaxWidth().clip(AppShapes.control).border(BorderStroke(1.dp, c.border), AppShapes.control)) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text(g.title.uppercase(), style = MaterialTheme.typography.labelSmall, color = c.muted)
-                        if (!locked) TayButton(if (all) "Clear all" else "Select all", { onToggleGroup(g.keys, !all) }, variant = ButtonVariant.Ghost, size = co.tay.app.core.designsystem.components.ButtonSize.Sm)
+                        Text(g.title.uppercase(co.tay.app.core.i18n.I18n.formatLocale()), style = MaterialTheme.typography.labelSmall, color = c.muted)
+                        if (!locked) TayButton(if (all) tr("Clear all") else tr("Select all"), { onToggleGroup(g.keys, !all) }, variant = ButtonVariant.Ghost, size = co.tay.app.core.designsystem.components.ButtonSize.Sm)
                     }
                     TayDivider()
                     Column(Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
@@ -248,11 +249,11 @@ private fun RoleEditor(
             TayDivider()
             Row(Modifier.fillMaxWidth().padding(horizontal = AppDimensions.gutter, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
                 if (role != null && !role.system) {
-                    TayButton("Delete", onAskDelete, variant = ButtonVariant.Ghost, leadingIcon = Lucide.Trash2, enabled = !state.saving)
+                    TayButton(tr("Delete"), onAskDelete, variant = ButtonVariant.Ghost, leadingIcon = Lucide.Trash2, enabled = !state.saving)
                 }
-                if (state.isNew) TayButton("Cancel", { onSelect(null) }, variant = ButtonVariant.Secondary, enabled = !state.saving)
-                else if (state.dirty) TayButton("Reset", onReset, variant = ButtonVariant.Secondary, enabled = !state.saving)
-                TayButton(if (state.isNew) "Create role" else "Save changes", onSave, enabled = state.dirty, loading = state.saving)
+                if (state.isNew) TayButton(tr("Cancel"), { onSelect(null) }, variant = ButtonVariant.Secondary, enabled = !state.saving)
+                else if (state.dirty) TayButton(tr("Reset"), onReset, variant = ButtonVariant.Secondary, enabled = !state.saving)
+                TayButton(if (state.isNew) tr("Create role") else tr("Save changes"), onSave, enabled = state.dirty, loading = state.saving)
             }
         }
     }

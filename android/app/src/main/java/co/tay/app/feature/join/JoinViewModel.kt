@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import javax.inject.Inject
+import co.tay.app.core.i18n.tr
 
 /** Marker value for the "My post isn't listed" choice. */
 const val NEW_POST = "__new_post__"
@@ -113,20 +114,20 @@ class JoinViewModel @Inject constructor(
         /** Same rules as the web JoinPage. [today] is `YYYY-MM-DD`. */
         fun validate(f: JoinForm, signedIn: Boolean, today: String = LocalDate.now().toString()): Map<String, String> = buildMap {
             if (!signedIn) {
-                if (f.name.isBlank()) put("name", "Name is required")
-                if (!AuthValidation.isEmail(f.email)) put("email", "Enter a valid email")
-                if (!AuthValidation.isPhoneOrBlank(f.phone)) put("phone", "Enter a valid phone number")
-                if (f.password.isEmpty()) put("password", "Password is required")
-                if (f.confirm != f.password) put("confirm", "Passwords do not match")
-                if (!f.accepted) put("terms", "Please accept the Terms of Use and Privacy Policy")
+                if (f.name.isBlank()) put("name", tr("Name is required"))
+                if (!AuthValidation.isEmail(f.email)) put("email", tr("Enter a valid email"))
+                if (!AuthValidation.isPhoneOrBlank(f.phone)) put("phone", tr("Enter a valid phone number"))
+                if (f.password.isEmpty()) put("password", tr("Password is required"))
+                if (f.confirm != f.password) put("confirm", tr("Passwords do not match"))
+                if (!f.accepted) put("terms", tr("Please accept the Terms of Use and Privacy Policy"))
             }
-            if (f.post == null) put("post", "Choose your post")
-            else if (f.post == NEW_POST && f.newName.isBlank()) put("newName", "Enter the name of your post")
+            if (f.post == null) put("post", tr("Choose your post"))
+            else if (f.post == NEW_POST && f.newName.isBlank()) put("newName", tr("Enter the name of your post"))
             val dob = f.dateOfBirth
             val joined = f.joinedOn
-            if (dob != null && dob > today) put("dateOfBirth", "Date of birth can’t be in the future")
-            if (joined != null && joined > today) put("joinedOn", "Joining date can’t be in the future")
-            else if (joined != null && dob != null && joined <= dob) put("joinedOn", "Joining date must be after your date of birth")
+            if (dob != null && dob > today) put("dateOfBirth", tr("Date of birth can’t be in the future"))
+            if (joined != null && joined > today) put("joinedOn", tr("Joining date can’t be in the future"))
+            else if (joined != null && dob != null && joined <= dob) put("joinedOn", tr("Joining date must be after your date of birth"))
         }
 
         fun buildRequest(f: JoinForm, signedIn: Boolean) = JoinRequest(
@@ -159,7 +160,7 @@ class JoinViewModel @Inject constructor(
         val blocked = info.designations.isEmpty() && !info.allowNewDesignations
         if (blocked) return
         val f = validate(s.form, signedIn)
-        _state.update { it.copy(fields = f, error = if (f.isEmpty()) null else "Please fix the highlighted fields.") }
+        _state.update { it.copy(fields = f, error = if (f.isEmpty()) null else tr("Please fix the highlighted fields.")) }
         if (f.isNotEmpty()) return
         _state.update { it.copy(busy = true) }
         viewModelScope.launch {
@@ -176,11 +177,11 @@ class JoinViewModel @Inject constructor(
                 val challenge = res.otpChallenge()
                 _state.update { it.copy(busy = false) }
                 if (challenge != null) _effects.send(JoinEffect.OpenOtp(challenge, email, _state.value.token))
-                else _state.update { it.copy(error = "Something went wrong. Please try again.") }
+                else _state.update { it.copy(error = tr("Something went wrong. Please try again.")) }
             }
             "session" -> {
                 // The repository has stored the session; AppRoot redirects to the right home.
-                messenger.success("Welcome to $org", "You’ve joined the workspace.")
+                messenger.success(tr("Welcome to {org}", "org" to org), tr("You’ve joined the workspace."))
                 _state.update { it.copy(busy = false) }
             }
             else -> {
@@ -197,10 +198,10 @@ class JoinViewModel @Inject constructor(
         val next = mapServerFields(fe.fields).toMutableMap()
         if (e.kind == ErrorKind.Unauthenticated && !signedIn) {
             // An existing email: the password has to match that account.
-            next["password"] = e.message.ifBlank { "Incorrect password for this email." }
+            next["password"] = e.message.ifBlank { tr("Incorrect password for this email.") }
             _state.update { it.copy(busy = false, fields = next, existingAccount = true, error = null) }
         } else {
-            _state.update { it.copy(busy = false, fields = next, error = fe.message ?: "Please fix the highlighted fields.") }
+            _state.update { it.copy(busy = false, fields = next, error = fe.message ?: tr("Please fix the highlighted fields.")) }
         }
     }
 

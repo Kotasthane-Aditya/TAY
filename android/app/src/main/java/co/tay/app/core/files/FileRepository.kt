@@ -33,6 +33,7 @@ import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Named
 import javax.inject.Singleton
+import co.tay.app.core.i18n.tr
 
 typealias ProgressListener = (done: Long, total: Long) -> Unit
 
@@ -69,7 +70,7 @@ class FileRepository @Inject constructor(
     suspend fun upload(uri: Uri, onProgress: ProgressListener = { _, _ -> }): AppResult<UploadResponse> = withContext(io) {
         val file = describe(uri)
         if (file.size > maxUploadBytes) {
-            return@withContext AppResult.Failure(ApiError(ErrorKind.Validation, "Files must be ${maxUploadBytes / (1024 * 1024)} MB or smaller", fields = mapOf("file" to "Too large")))
+            return@withContext AppResult.Failure(ApiError(ErrorKind.Validation, tr("Files must be {value} MB or smaller", "value" to maxUploadBytes / (1024 * 1024)), fields = mapOf("file" to tr("Too large"))))
         }
         val body = object : RequestBody() {
             override fun contentType() = file.mimeType.toMediaTypeOrNull()
@@ -99,7 +100,7 @@ class FileRepository @Inject constructor(
             val target = File(dir, "${attachment.id.take(8)}_${sanitize(attachment.name)}")
             val request = Request.Builder().url(attachment.url).build()
             downloadClient.newCall(request).execute().use { response ->
-                if (response.code == 403) return@withContext AppResult.Failure(ApiError(ErrorKind.Forbidden, "This download link has expired. Refresh and try again.", 403))
+                if (response.code == 403) return@withContext AppResult.Failure(ApiError(ErrorKind.Forbidden, tr("This download link has expired. Refresh and try again."), 403))
                 if (!response.isSuccessful) return@withContext AppResult.Failure(ApiErrors.fromResponse(response.code, runCatching { response.body.string() }.getOrNull()))
                 val total = response.body.contentLength().takeIf { it > 0 } ?: attachment.size
                 response.body.byteStream().use { input ->

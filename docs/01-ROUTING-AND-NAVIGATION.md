@@ -63,7 +63,7 @@ graph TD
         CAP["/app/capture"]
         REV["/app/capture/review"]
         FU["/app/follow-ups"]
-        EXP["/app/expenses"]
+        EXP["/app/accounts"]
         EXT["/app/extensions"]
         INS["/app/insights"]
         NTF["/app/notifications"]
@@ -122,7 +122,7 @@ Legend for the role columns. ✅ means the item is reachable and in the navigati
 | `/app/capture` | `intake/VoiceCapturePage` | same | none | ✅ | ✅ | ✅ | ✅ |
 | `/app/capture/review` | `intake/ReviewExtractionPage` | same | none (needs intake state; see doc 03) | 🔗 | 🔗 | 🔗 | 🔗 |
 | `/app/follow-ups` | `followups/FollowUpsPage` | same | none | ✅ | ✅ | ✅ | ✅ |
-| `/app/expenses` | `expenses/ExpensesPage` | same | none (Team tab: business + `expense.view_all`, read-only) | ✅ | ✅ | ✅ | ✅ |
+| `/app/accounts` (`/app/expenses` redirects here) | `expenses/AccountsPage` | same | none. Views via `?view=my-expenses` (default) `\|my-income\|team-expenses\|team-income`; team views: business + `expense.view_all`, read-only | ✅ | ✅ | ✅ | ✅ |
 | `/app/extensions` | `tasks/MyExtensionsPage` | same | nav only: `accountTypes:['business']`, `roles:['employee','manager']` | 🔗 | ✅ | ✅ | 🔗 |
 | `/app/insights` | `dashboard/InsightsPage` | same | none | ✅ | ✅ | ✅ | ✅ |
 | `/app/notifications` | `notifications/NotificationsPage` | same | none | ✅ | ✅ | ✅ | ✅ |
@@ -226,7 +226,7 @@ Offline boot means `/app/*` is fully reachable with no network, so offline captu
 | `notification_rules.manage` | Channel, lead time and escalation rules | `/admin/notification-rules` | `PUT /notification-rules/:id` |
 | `report.view` | View reports & analytics | `/admin/reports`; also `ADMIN_PORTAL_PERMS` | `GET /reports` |
 | `report.export` | Export reports as PDF/Excel | Export buttons on `/admin/reports` | **Not checked** server-side (export is generated on the client) |
-| `expense.view_all` | View team expenses (read-only) | Team tab on `/app/expenses` | `GET /expenses?scope=team`, `GET /expenses/summary?scope=team`; edits/deletes stay owner-only |
+| `expense.view_all` | View team accounts (read-only) | Team views on `/app/accounts` | `GET /expenses?scope=team`, `GET /expenses/summary?scope=team`, `GET /income?scope=team`, `GET /income/summary?scope=team`; edits/deletes stay owner-only |
 
 ### 6.2 Default permission sets per system role (`web/src/api/mock/db.ts`)
 
@@ -281,7 +281,7 @@ flowchart TD
 | | Tasks → `/app/tasks` | all | none |
 | | Voice assistant → `/app/capture` | all | none |
 | | Follow-ups → `/app/follow-ups` | all | none |
-| | Expenses → `/app/expenses` | all | none |
+| | Accounts → `/app/accounts` | all | none |
 | | My extension requests → `/app/extensions` | `accountTypes:['business']`, `roles:['employee','manager']` | none |
 | | Productivity → `/app/insights` | all | none |
 | | Notifications → `/app/notifications` | all | `notifications`: unread count |

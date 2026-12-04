@@ -124,7 +124,7 @@ class ExpensesLogicTest {
     @Test fun csvExportQuotesAndIncludesBom() {
         val e = expense("1", "2026-11-17", 99.5, merchant = "Cafe, \"Best\"").copy(pendingSync = true)
         val csv = ExpenseCsv.build(listOf(e), team = false)
-        assertTrue(csv.startsWith("﻿Date,Category,Description,Merchant,Payment,Amount,Currency,Source,Synced\r\n"))
+        assertTrue(csv.startsWith("﻿Type,Date,Category,Description,Merchant,Payment,Amount,Currency,Source,Synced\r\n"))
         assertTrue(csv.contains("\"Cafe, \"\"Best\"\"\"")); assertTrue(csv.trimEnd().endsWith("Form,No"))
         assertTrue(ExpenseCsv.build(listOf(e), team = true).contains("Member")); assertEquals("expenses-team-2026-11-01-to-2026-11-17.csv", ExpenseCsv.fileName(true, DateRange(LocalDate.of(2026, 11, 1), today)))
     }

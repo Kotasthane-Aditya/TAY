@@ -6,7 +6,7 @@ import { AppShell } from '@/components/layout/AppShell'
 import { AuthLayout } from '@/components/layout/AuthLayout'
 import { PublicLayout } from '@/components/layout/PublicLayout'
 import { RouteError } from '@/components/layout/RouteError'
-import { GuestOnly, HomeRedirect, RequireAuth, RequireNotOnboarded, RequireOnboarded, RequirePermission } from './guards'
+import { GuestOnly, HomeRedirect, RedirectTo, RequireAuth, RequireNotOnboarded, RequireOnboarded, RequirePermission } from './guards'
 
 /** Code-split each screen; the shell stays mounted while a page chunk loads. */
 function page(loader: () => Promise<{ default: ComponentType }>) {
@@ -87,7 +87,8 @@ export const router = createBrowserRouter([
               { path: '/app/capture', element: page(() => import('@/features/intake/VoiceCapturePage')) },
               { path: '/app/capture/review', element: page(() => import('@/features/intake/ReviewExtractionPage')) },
               { path: '/app/follow-ups', element: page(() => import('@/features/followups/FollowUpsPage')) },
-              { path: '/app/expenses', element: page(() => import('@/features/expenses/ExpensesPage')) },
+              { path: '/app/accounts', element: page(() => import('@/features/expenses/AccountsPage')) },
+              { path: '/app/expenses', element: <RedirectTo to="/app/accounts" /> },
               { path: '/app/extensions', element: page(() => import('@/features/tasks/MyExtensionsPage')) },
               { path: '/app/insights', element: page(() => import('@/features/dashboard/InsightsPage')) },
               { path: '/app/notifications', element: page(() => import('@/features/notifications/NotificationsPage')) },

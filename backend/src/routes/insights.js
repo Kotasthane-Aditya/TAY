@@ -7,7 +7,7 @@ import { loadTasks } from '../domain/tasks.js';
 import { listOrgUsers, userNames } from '../domain/users.js';
 import { json } from '../lib/ids.js';
 import {
-  fromWall, isValidTimezone, toWall, wallAddDays, wallDdMmm, wallEndOfDay, wallMmmYyyy, wallOf, wallStartOfDay, wallStartOfWeek, wallYmd,
+  fromWall, isValidTimezone, toWall, wallAddDays, wallDdMmm, wallDdMmmYyyy, wallEndOfDay, wallMmmYyyy, wallOf, wallStartOfDay, wallStartOfWeek, wallYmd,
 } from '../lib/timezone.js';
 
 const PRIORITIES = ['high', 'medium', 'low'];
@@ -195,7 +195,9 @@ export default async function insightRoutes(app, deps) {
     if (pr) tasks = tasks.filter((t) => pr.includes(t.priority));
     if (st) tasks = tasks.filter((t) => st.includes(t.status));
 
-    const keyOfWall = (w) => (groupBy === 'day' ? wallDdMmm(w) : groupBy === 'month' ? wallMmmYyyy(w) : `Wk ${wallDdMmm(wallStartOfWeek(w))}`);
+    // Labels carry no year, so a range of about a year or more would give the same label to two different days/weeks and merge them.
+    const ddMmm = toB.wall - fromB.wall >= 330 * 864e5 ? wallDdMmmYyyy : wallDdMmm;
+    const keyOfWall = (w) => (groupBy === 'day' ? ddMmm(w) : groupBy === 'month' ? wallMmmYyyy(w) : `Wk ${ddMmm(wallStartOfWeek(w))}`);
     const keyOf = (iso) => keyOfWall(toWall(new Date(iso), tz));
     const periods = [];
     for (let w = wallStartOfDay(fromB.wall); w <= toB.wall; w = wallAddDays(w, 1)) {

@@ -17,6 +17,7 @@ import co.tay.app.domain.repository.NotificationRepository
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.qualifiers.ApplicationContext
+import co.tay.app.core.i18n.tr
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -33,6 +34,8 @@ class NotificationPollWorker @AssistedInject constructor(
     private val session: SessionManager,
     private val shownStore: ShownNotificationStore,
 ) : CoroutineWorker(context, params) {
+
+    private companion object { const val OVERFLOW_ID = 0x7a11 }
 
     override suspend fun doWork(): Result {
         if (session.state.value is SessionState.Booting) session.bootstrap()
@@ -51,6 +54,12 @@ class NotificationPollWorker @AssistedInject constructor(
             TaskNotifications.show(
                 context, notificationId = n.id.hashCode(), title = n.title.ifBlank { "tay" }, body = n.body,
                 uri = NotificationSelection.targetUri(n, DeepLinks::taskUri),
+            )
+        }
+        if (selection.overflow > 0) {
+            TaskNotifications.show(
+                context, notificationId = OVERFLOW_ID, title = "tay", body = tr("{count, plural, one {# more new notification} other {# more new notifications}}", "count" to selection.overflow),
+                uri = NotificationSelection.NOTIFICATIONS_URI,
             )
         }
         shownStore.save(selection.nextShown)
