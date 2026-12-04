@@ -39,18 +39,35 @@ class AuthViewModelsTest {
 
     // ---------------- Login ----------------
 
-    @Test fun `login requires email and password`() = runTest {
+    @Test fun `login requires email or phone number and password`() = runTest {
         val vm = LoginViewModel(auth)
         vm.submit()
-        assertEquals("Email is required", vm.state.value.fields["email"])
+        assertEquals("Email or phone number is required", vm.state.value.fields["identifier"])
         assertEquals("Password is required", vm.state.value.fields["password"])
         coVerify(exactly = 0) { auth.login(any(), any()) }
+    }
+
+    @Test fun `login rejects a value that is neither an email nor a phone number`() = runTest {
+        val vm = LoginViewModel(auth)
+        vm.onIdentifier("nobody"); vm.onPassword("Secret123")
+        vm.submit()
+        assertEquals("Enter a valid email or phone number", vm.state.value.fields["identifier"])
+        coVerify(exactly = 0) { auth.login(any(), any()) }
+    }
+
+    @Test fun `login accepts a phone number and passes it through`() = runTest {
+        coEvery { auth.login(any(), any()) } returns AppResult.Success(mockk<User>())
+        val vm = LoginViewModel(auth)
+        vm.onIdentifier(" +91 98200 11111 "); vm.onPassword("Secret123")
+        vm.submit()
+        coVerify { auth.login("+91 98200 11111", "Secret123") }
+        assertNull(vm.state.value.fields["identifier"])
     }
 
     @Test fun `login trims the email and does not navigate on success`() = runTest {
         coEvery { auth.login(any(), any()) } returns AppResult.Success(mockk<User>())
         val vm = LoginViewModel(auth)
-        vm.onEmail("  a@b.co "); vm.onPassword("Secret123")
+        vm.onIdentifier("  a@b.co "); vm.onPassword("Secret123")
         vm.submit()
         coVerify { auth.login("a@b.co", "Secret123") }
         assertFalse(vm.state.value.busy)
@@ -60,7 +77,7 @@ class AuthViewModelsTest {
     @Test fun `login shows the server message and classifies a pending-approval 403`() = runTest {
         coEvery { auth.login(any(), any()) } returns fail(ErrorKind.Forbidden, "Your request is waiting for approval.", 403)
         val vm = LoginViewModel(auth)
-        vm.onEmail("a@b.co"); vm.onPassword("x")
+        vm.onIdentifier("a@b.co"); vm.onPassword("x")
         vm.submit()
         assertEquals(LoginErrorKind.Pending, vm.state.value.error?.kind)
         assertEquals("Your request is waiting for approval.", vm.state.value.error?.message)
@@ -69,7 +86,7 @@ class AuthViewModelsTest {
     @Test fun `login wrong password is a failed sign-in`() = runTest {
         coEvery { auth.login(any(), any()) } returns fail(ErrorKind.Unauthenticated, "Incorrect email or password", 401)
         val vm = LoginViewModel(auth)
-        vm.onEmail("a@b.co"); vm.onPassword("x")
+        vm.onIdentifier("a@b.co"); vm.onPassword("x")
         vm.submit()
         assertEquals(LoginErrorKind.Failed, vm.state.value.error?.kind)
     }

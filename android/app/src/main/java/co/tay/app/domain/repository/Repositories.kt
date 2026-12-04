@@ -20,7 +20,8 @@ data class TaskDetail(val task: Task, val activity: List<ActivityEntry>, val ext
 data class ExpenseList(val items: List<Expense>, val fromCache: Boolean)
 
 interface AuthRepository {
-    suspend fun login(email: String, password: String): AppResult<User>
+    /** [identifier] is an email address or a phone number. */
+    suspend fun login(identifier: String, password: String): AppResult<User>
     suspend fun register(name: String, email: String, phone: String?, password: String): AppResult<OtpChallenge>
     /** On `kind == "session"` the session is stored and the user is signed in before this returns. */
     suspend fun verifyOtp(challengeId: String, code: String): AppResult<VerifyOtpResponse>

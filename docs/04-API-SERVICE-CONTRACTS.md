@@ -93,10 +93,13 @@ A task that isn't visible gives **404**, not 403.
 
 ### `POST /auth/login` (public)
 
-**Request** `LoginRequest`
+**Request** `LoginRequest`: sign in with an email address **or** a phone number, plus the password.
 ```json
 { "email": "employee@acme.test", "password": "Demo@1234" }
+{ "phone": "+91 98200 11111", "password": "Demo@1234" }
 ```
+The server also accepts the value as `identifier` and decides by its shape: an `@` means email, otherwise it must be a phone number (7 to 15 digits; spaces, dashes, dots, brackets and `+` allowed). Phone numbers are matched on their last 10 digits, so `+91 98200 11111`, `098200-11111` and `9820011111` are the same number. Phone is optional at sign-up, so a person who never gave one signs in with email.
+
 **Response** `AuthSession`
 ```json
 {
@@ -123,11 +126,11 @@ A task that isn't visible gives **404**, not 403.
 }
 ```
 **Errors**
-- 422 `VALIDATION_FAILED` (`email`, `password` required).
-- 401 `UNAUTHENTICATED` "Incorrect email or password". Don't reveal which part was wrong.
+- 422 `VALIDATION_FAILED`: `fields.identifier` is "Enter your email or phone number" (empty) or "Enter a valid email or phone number" (neither shape); `fields.password` is "Password is required".
+- 401 `UNAUTHENTICATED` "Incorrect email or password" (email) or "Incorrect phone number or password" (phone). Don't reveal which part was wrong.
 - 403 `FORBIDDEN` "This account has been deactivated. Contact your administrator."
 
-**Server notes.** Email matching is case-insensitive and trimmed. Session TTL is 12 h in the mock. `organization` is omitted for individuals. The client does **not** fire its global 401 handler for this path.
+**Server notes.** Email matching is case-insensitive and trimmed. A phone number is not unique across accounts (it is free text on the profile), so every account with that number is tried and the one whose password matches signs in. The login rate limit is keyed on IP plus the email or phone typed. Session TTL is 12 h in the mock. `organization` is omitted for individuals. The client does **not** fire its global 401 handler for this path.
 
 ### `POST /auth/register` (public)
 

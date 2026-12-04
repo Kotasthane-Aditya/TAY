@@ -53,17 +53,65 @@ export async function inactiveMembershipMessage(q, userId) {
   return 'This account has been deactivated. Contact your administrator.';
 }
 
+/** Digits of a phone number as typed ("+91 98765-43210" -> "919876543210"). */
+const phoneDigits = (raw) => String(raw ?? '').replace(/\D/g, '');
+
+/** Decide whether the login field holds an email or a phone number (or neither). Exported for tests. */
+export function classifyLogin(raw) {
+  const value = String(raw ?? '').trim();
+  if (!value) return { kind: 'invalid', message: 'Enter your email or phone number' };
+  if (value.includes('@')) {
+    const email = EMAIL.safeParse(value);
+    return email.success ? { kind: 'email', email: email.data } : { kind: 'invalid', message: 'Enter a valid email or phone number' };
+  }
+  const digits = phoneDigits(value);
+  // Letters or symbols other than the usual phone punctuation mean this is not a phone number.
+  if (!/^[\d\s+().-]+$/.test(value) || digits.length < 7 || digits.length > 15) return { kind: 'invalid', message: 'Enter a valid email or phone number' };
+  // Match on the last 10 digits so "+91 98765 43210", "098765 43210" and "9876543210" are the same number.
+  return { kind: 'phone', key: digits.slice(-10) };
+}
+
+/** Accounts a login could belong to: one for an email, up to a few for a phone number (stored as free text). */
+async function findLoginCandidates(db, login) {
+  if (login.kind === 'email') {
+    const [rows] = await db.query('SELECT BIN_TO_UUID(id) id, password_hash, status FROM users WHERE email = ?', [login.email]);
+    return rows;
+  }
+  const [rows] = await db.query(
+    `SELECT BIN_TO_UUID(id) id, password_hash, status FROM users
+      WHERE phone IS NOT NULL AND RIGHT(REGEXP_REPLACE(phone, '[^0-9]', ''), 10) = ?
+      ORDER BY created_at LIMIT 5`,
+    [login.key],
+  );
+  return rows;
+}
+
 export default async function authRoutes(app, { db, config, cipher, mailer }) {
   // ---------- sessions ----------
   const { issueSession, createOtp, assertEmailDelivery } = sessionTools(app, { db, config, mailer });
   const limits = routeLimits(config);
 
-  const loginSchema = z.object({ email: EMAIL, password: z.string().min(1, 'Password is required') });
+  // Sign in with an email address OR a phone number plus the password. Clients send the value as `email` or
+  // `phone` (what older apps already send) or as `identifier`; whichever is present is classified by its shape.
+  const loginSchema = z.object({
+    identifier: z.string().max(254).optional(),
+    email: z.string().max(254).optional(),
+    phone: z.string().max(60).optional(),
+    password: z.string().min(1, 'Password is required'),
+  });
   app.post('/auth/login', limits.login, async (req) => {
     const b = parse(loginSchema, req.body);
-    const [rows] = await db.query('SELECT BIN_TO_UUID(id) id, password_hash, status FROM users WHERE email = ?', [b.email]);
-    const u = rows[0];
-    if (!u || !(await verifySecret(u.password_hash, b.password))) fail(401, 'UNAUTHENTICATED', 'Incorrect email or password');
+    const login = classifyLogin(b.identifier ?? b.email ?? b.phone);
+    if (login.kind === 'invalid') {
+      fail(422, 'VALIDATION_FAILED', 'Please fix the highlighted fields', { fields: { identifier: login.message } });
+    }
+    const candidates = await findLoginCandidates(db, login);
+    // A phone number is not unique across accounts: the one whose password matches is the person signing in.
+    let u;
+    for (const c of candidates) {
+      if (await verifySecret(c.password_hash, b.password)) { u = c; break; }
+    }
+    if (!u) fail(401, 'UNAUTHENTICATED', login.kind === 'phone' ? 'Incorrect phone number or password' : 'Incorrect email or password');
     if (u.status === 'LOCKED') fail(403, 'FORBIDDEN', 'This account is locked. Contact support.');
     if (u.status !== 'ACTIVE') fail(403, 'FORBIDDEN', 'Verify your email to finish creating your account, or contact your administrator.');
     const orgId = await defaultOrgFor(db, u.id);

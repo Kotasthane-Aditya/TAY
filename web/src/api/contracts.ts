@@ -68,8 +68,10 @@ export interface Page<T> {
 
 // ---------- Auth ----------
 
+/** Sign in with an email address (`email`) or a phone number (`phone`), plus the password. */
 export interface LoginRequest {
-  email: string
+  email?: string
+  phone?: string
   password: string
 }
 export interface AuthSession {

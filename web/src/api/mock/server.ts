@@ -1,6 +1,7 @@
 // In-process mock of the backend REST API. Each handler honours the contracts in
 // ../contracts.ts, including auth, RBAC, validation errors and version conflicts,
 // so the client behaves identically against the real Spring Boot service.
+import { classifyLoginIdentifier, phoneKey } from '@/lib/loginIdentifier'
 import { addMinutes, differenceInHours, eachDayOfInterval, endOfDay, format, startOfDay, startOfWeek, subDays } from 'date-fns'
 import type { HttpMethod, MockHandler } from '../http'
 import type * as C from '../contracts'
@@ -273,10 +274,17 @@ const pub = (method: HttpMethod, path: string, handler: PublicHandler) => route(
 // ----- Auth -----
 pub('POST', '/auth/login', ({ body }) => {
   const b = body as C.LoginRequest
-  validate({ email: !b?.email && 'Email is required', password: !b?.password && 'Password is required' })
-  const u = db().users.find((x) => x.email.toLowerCase() === b.email.trim().toLowerCase())
-  const cred = u && db().credentials.find((c) => c.userId === u.id)
-  if (!u || !cred || cred.password !== b.password) fail(401, 'UNAUTHENTICATED', 'Incorrect email or password')
+  const id = classifyLoginIdentifier(b?.email ?? b?.phone ?? '')
+  validate({
+    identifier: id.kind === 'invalid' && (id.reason === 'empty' ? 'Enter your email or phone number' : 'Enter a valid email or phone number'),
+    password: !b?.password && 'Password is required',
+  })
+  // A phone number isn't unique: the account whose password matches is the one signing in.
+  const matches = db().users.filter((x) =>
+    id.kind === 'email' ? x.email.toLowerCase() === id.email : id.kind === 'phone' && !!x.phone && phoneKey(x.phone) === phoneKey(id.phone),
+  )
+  const u = matches.find((x) => db().credentials.find((c) => c.userId === x.id)?.password === b.password)
+  if (!u) fail(401, 'UNAUTHENTICATED', id.kind === 'phone' ? 'Incorrect phone number or password' : 'Incorrect email or password')
   blockUnapprovedMember(u!)
   if (!u!.active) fail(403, 'FORBIDDEN', 'This account has been deactivated. Contact your administrator.')
   return session(u!)

@@ -60,6 +60,15 @@ class AuthValidationTest {
         assertFalse(AuthValidation.isPhoneOrBlank("abc-defg-hijk"))
     }
 
+    @Test fun `sign-in field is classified as email or phone`() {
+        assertEquals(AuthValidation.LoginId.Email("a@b.co"), AuthValidation.classifyLogin("  A@B.co "))
+        for (v in listOf("9876543210", "+91 98765 43210", "098765-43210", "(+91) 98765.43210"))
+            assertEquals(AuthValidation.LoginId.Phone(v), AuthValidation.classifyLogin(v))
+        assertEquals(AuthValidation.LoginId.Invalid(empty = true), AuthValidation.classifyLogin("  "))
+        for (v in listOf("abc", "12345", "98765 abcde", "nope@", "1234567890123456"))
+            assertEquals(AuthValidation.LoginId.Invalid(empty = false), AuthValidation.classifyLogin(v))
+    }
+
     @Test fun `login errors are classified from the 403 message`() {
         fun forbidden(m: String) = ApiError(ErrorKind.Forbidden, m, status = 403)
         assertEquals(LoginErrorKind.Failed, classifyLoginError(ApiError(ErrorKind.Unauthenticated, "Incorrect email or password", status = 401)))

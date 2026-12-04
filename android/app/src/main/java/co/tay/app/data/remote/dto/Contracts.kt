@@ -12,7 +12,8 @@ import kotlinx.serialization.Serializable
 
 // ---------- Auth ----------
 
-@Serializable data class LoginRequest(val email: String, val password: String)
+/** Sign in with an email address ([email]) or a phone number ([phone]) plus the password; the unused one is omitted. */
+@Serializable data class LoginRequest(val email: String? = null, val phone: String? = null, val password: String)
 
 @Serializable
 data class AuthSession(

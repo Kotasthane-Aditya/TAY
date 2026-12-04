@@ -33,8 +33,12 @@ class AuthRepositoryImpl @Inject constructor(
     private val session: SessionManager,
     private val scheduler: SyncScheduler,
 ) : AuthRepository {
-    override suspend fun login(email: String, password: String): AppResult<User> {
-        val r = safeApiCall { api.login(LoginRequest(email.trim().lowercase(), password)) }
+    override suspend fun login(identifier: String, password: String): AppResult<User> {
+        // The sign-in field takes an email address or a phone number; the server accepts either with the password.
+        // The form has already validated the shape ("@" means email); the server re-validates both.
+        val request = if ('@' in identifier) LoginRequest(email = identifier.trim().lowercase(), password = password)
+        else LoginRequest(phone = identifier.trim(), password = password)
+        val r = safeApiCall { api.login(request) }
         return when (r) {
             is AppResult.Success -> { session.acceptSession(r.value); scheduler.schedulePeriodic(); r.value.user.asSuccess() }
             is AppResult.Failure -> r

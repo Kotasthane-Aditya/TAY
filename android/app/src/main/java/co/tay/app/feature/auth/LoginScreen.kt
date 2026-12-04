@@ -42,7 +42,7 @@ import co.tay.app.feature.join.PasteJoinLinkDialog
 import com.composables.icons.lucide.Building
 import com.composables.icons.lucide.Link
 import com.composables.icons.lucide.Lucide
-import com.composables.icons.lucide.Mail
+import com.composables.icons.lucide.User
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -55,7 +55,7 @@ import co.tay.app.core.i18n.tr
 data class LoginError(val kind: LoginErrorKind, val message: String)
 
 data class LoginUiState(
-    val email: String = "",
+    val identifier: String = "",
     val password: String = "",
     val busy: Boolean = false,
     val fields: Map<String, String> = emptyMap(),
@@ -67,7 +67,7 @@ class LoginViewModel @Inject constructor(private val auth: AuthRepository) : Vie
     private val _state = MutableStateFlow(LoginUiState())
     val state: StateFlow<LoginUiState> = _state.asStateFlow()
 
-    fun onEmail(v: String) = _state.update { it.copy(email = v, fields = it.fields - "email") }
+    fun onIdentifier(v: String) = _state.update { it.copy(identifier = v, fields = it.fields - "identifier" - "email" - "phone") }
     fun onPassword(v: String) = _state.update { it.copy(password = v, fields = it.fields - "password") }
 
     /** On success the session store flips and AppRoot navigates home, so nothing else happens here. */
@@ -75,13 +75,14 @@ class LoginViewModel @Inject constructor(private val auth: AuthRepository) : Vie
         val s = _state.value
         if (s.busy) return
         val f = buildMap {
-            if (s.email.isBlank()) put("email", tr("Email is required"))
+            val id = AuthValidation.classifyLogin(s.identifier)
+            if (id is AuthValidation.LoginId.Invalid) put("identifier", if (id.empty) tr("Email or phone number is required") else tr("Enter a valid email or phone number"))
             if (s.password.isEmpty()) put("password", tr("Password is required"))
         }
         if (f.isNotEmpty()) { _state.update { it.copy(fields = f, error = null) }; return }
         _state.update { it.copy(busy = true, error = null, fields = emptyMap()) }
         viewModelScope.launch {
-            when (val r = auth.login(s.email.trim(), s.password)) {
+            when (val r = auth.login(s.identifier.trim(), s.password)) {
                 is AppResult.Success -> _state.update { it.copy(busy = false) }
                 is AppResult.Failure -> {
                     val fe = r.error.toFormError()
@@ -103,13 +104,13 @@ fun LoginScreen(
     vm: LoginViewModel = hiltViewModel(),
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
-    LoginContent(state, vm::onEmail, vm::onPassword, vm::submit, onRegister, onForgot, onOpenLink, onJoinToken)
+    LoginContent(state, vm::onIdentifier, vm::onPassword, vm::submit, onRegister, onForgot, onOpenLink, onJoinToken)
 }
 
 @Composable
 fun LoginContent(
     state: LoginUiState,
-    onEmail: (String) -> Unit,
+    onIdentifier: (String) -> Unit,
     onPassword: (String) -> Unit,
     onSubmit: () -> Unit,
     onRegister: () -> Unit,
@@ -132,8 +133,8 @@ fun LoginContent(
                 )
             }
             TayTextField(
-                state.email, onEmail, label = tr("Email"), placeholder = "you@company.com", leadingIcon = Lucide.Mail, required = true,
-                error = state.fields["email"], keyboardType = KeyboardType.Email, onImeAction = next, enabled = !state.busy,
+                state.identifier, onIdentifier, label = tr("Email or phone number"), placeholder = "you@company.com or 98765 43210", leadingIcon = Lucide.User, required = true,
+                error = state.fields["identifier"] ?: state.fields["email"] ?: state.fields["phone"], keyboardType = KeyboardType.Email, onImeAction = next, enabled = !state.busy,
             )
             Column {
                 PasswordField(state.password, onPassword, error = state.fields["password"], onImeAction = onSubmit)

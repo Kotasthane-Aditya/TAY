@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
-import { Building2, LogIn, Mail } from 'lucide-react'
+import { Building2, LogIn, User as UserIcon } from 'lucide-react'
 import { Button, Input } from '@/components/ui/primitives'
 import { homePathFor, useAuthStore } from '@/store/authStore'
 import type { User } from '@/types/models'
+import { classifyLoginIdentifier } from '@/lib/loginIdentifier'
 import { AuthHeader, FormAlert, PasswordInput, splitError } from './shared'
 import { useT } from '@/i18n'
 
@@ -18,18 +19,20 @@ export default function LoginPage() {
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const login = useAuthStore((s) => s.login)
-  const [email, setEmail] = useState('')
+  const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
   const [fields, setFields] = useState<Record<string, string>>({})
   const [error, setError] = useState<{ message: string; kind: 'failed' | 'deactivated' | 'pending' | 'declined' } | null>(null)
 
-  const signIn = async (creds: { email: string; password: string }, key: string) => {
+  // The sign-in field takes an email address or a phone number; the server accepts either with the password.
+  const signIn = async (creds: { identifier: string; password: string }, key: string) => {
     setBusy(key)
     setError(null)
     setFields({})
     try {
-      const user: User = await login({ email: creds.email.trim(), password: creds.password })
+      const id = classifyLoginIdentifier(creds.identifier)
+      const user: User = await login(id.kind === 'phone' ? { phone: id.phone, password: creds.password } : { email: creds.identifier.trim(), password: creds.password })
       navigate(safeNext(params.get('next')) ?? homePathFor(user), { replace: true })
     } catch (e) {
       const { fields: f, message, code, original } = splitError(e)
@@ -42,10 +45,11 @@ export default function LoginPage() {
   const onSubmit = (e: FormEvent) => {
     e.preventDefault()
     const f: Record<string, string> = {}
-    if (!email.trim()) f.email = t('Email is required')
+    const id = classifyLoginIdentifier(identifier)
+    if (id.kind === 'invalid') f.identifier = id.reason === 'empty' ? t('Email or phone number is required') : t('Enter a valid email or phone number')
     if (!password) f.password = t('Password is required')
     if (Object.keys(f).length) return setFields(f)
-    void signIn({ email, password }, 'form')
+    void signIn({ identifier, password }, 'form')
   }
 
   return (
@@ -69,16 +73,18 @@ export default function LoginPage() {
         </div>
 
         <Input
-          label={t('Email')}
-          type="email"
-          autoComplete="email"
-          inputMode="email"
+          label={t('Email or phone number')}
+          type="text"
+          autoComplete="username"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
           required
-          leading={<Mail className="h-4 w-4" />}
-          placeholder="you@company.com"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          error={fields.email}
+          leading={<UserIcon className="h-4 w-4" />}
+          placeholder="you@company.com or 98765 43210"
+          value={identifier}
+          onChange={(e) => setIdentifier(e.target.value)}
+          error={fields.identifier ?? fields.email ?? fields.phone}
           autoFocus
         />
         <div>
