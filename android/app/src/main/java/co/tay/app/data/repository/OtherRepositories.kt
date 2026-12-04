@@ -1,5 +1,6 @@
 package co.tay.app.data.repository
 
+import co.tay.app.core.i18n.tr
 import co.tay.app.core.common.AppClock
 import co.tay.app.core.common.AppResult
 import co.tay.app.core.common.Ids
@@ -164,7 +165,7 @@ class AiRepositoryImpl @Inject constructor(private val api: AiApi, private val d
     override suspend fun extract(request: ExtractRequest) = safeApiCall { api.extract(request) }
     override suspend fun polishTask(request: PolishTaskRequest) = safeApiCall { api.polishTask(request) }
     override suspend fun parseExpense(request: ParseExpenseRequest) = safeApiCall { api.parseExpense(request) }
-    override suspend fun parseCelebration(request: ParseCelebrationRequest) = safeApiCall { api.parseCelebration(request) }
+    override suspend fun parseCelebration(request: ParseCelebrationRequest) = safeApiCall { api.parseCelebration(request) }.routeMissingFriendly()
     override suspend fun feedback(request: AiFeedbackRequest) = safeApiCall { api.feedback(request); Unit }
 
     override suspend fun speechConfig() = safeApiCall { api.speechConfig() }
@@ -221,12 +222,22 @@ class OrgRepositoryImpl @Inject constructor(private val api: OrgApi, private val
     override suspend fun celebrations(days: Int) = safeApiCall { api.celebrations(days) }
 }
 
+/** Shown when the server answers 404 "No route": the app is newer than the TAY server it talks to (the server must be updated). */
+fun serverNeedsUpdateMessage(): String =
+    tr("Birthdays & anniversaries aren't available on this server yet. Ask your TAY admin to update the server, then try again.")
+
+/** A 404 `NOT_FOUND` for an unknown route (not a missing record) becomes the "server not updated" message instead of "No route GET …". */
+internal fun <T> AppResult<T>.routeMissingFriendly(): AppResult<T> =
+    if (this is AppResult.Failure && error.status == 404 && error.message.startsWith("No route"))
+        AppResult.Failure(error.copy(message = serverNeedsUpdateMessage()))
+    else this
+
 @Singleton
 class CelebrationRepositoryImpl @Inject constructor(private val api: CelebrationApi) : CelebrationRepository {
-    override suspend fun list() = safeApiCall { api.list().items }
-    override suspend fun create(request: SaveCelebrationRequest) = safeApiCall { api.create(request) }
-    override suspend fun update(id: String, patch: JsonObject) = safeApiCall { api.update(id, patch) }
-    override suspend fun delete(id: String) = safeApiCall { api.remove(id); Unit }
+    override suspend fun list() = safeApiCall { api.list().items }.routeMissingFriendly()
+    override suspend fun create(request: SaveCelebrationRequest) = safeApiCall { api.create(request) }.routeMissingFriendly()
+    override suspend fun update(id: String, patch: JsonObject) = safeApiCall { api.update(id, patch) }.routeMissingFriendly()
+    override suspend fun delete(id: String) = safeApiCall { api.remove(id); Unit }.routeMissingFriendly()
 }
 
 @Singleton

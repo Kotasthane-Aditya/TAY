@@ -166,10 +166,10 @@ class CelebrationQuickAddViewModelTest {
         val v = vm()
         v.setText(said); v.parse()
         assertTrue(v.state.value.nothingFound); assertNull(v.state.value.review); assertEquals(QuickBusy.None, v.state.value.busy)
-        // an older server without the endpoint behaves the same
+        // an older server without the endpoint: the manual form would fail the same way, so only the server message is shown
         coEvery { ai.parseCelebration(any()) } returns AppResult.Failure(ApiError(ErrorKind.NotFound, "no", 404))
         v.parse()
-        assertTrue(v.state.value.nothingFound)
+        assertFalse(v.state.value.nothingFound); assertEquals("no", v.state.value.message)
     }
 
     @Test fun aRejectedRequestShowsTheServerMessage() {

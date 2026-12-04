@@ -117,7 +117,8 @@ class CelebrationQuickAddViewModel @Inject constructor(
                     }
                 }
                 is AppResult.Failure -> {
-                    val unavailable = r.error.retryable || r.error.kind == ErrorKind.AiUnavailable || r.error.status == 404
+                    // 404 = the server has no such route yet: adding by hand would fail the same way, so do not offer it.
+                    val unavailable = r.error.retryable || r.error.kind == ErrorKind.AiUnavailable
                     local.update {
                         it.copy(
                             busy = QuickBusy.None, nothingFound = unavailable,
