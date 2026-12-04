@@ -51,8 +51,8 @@ export interface NavSection {
 export const WORKSPACE_NAV: NavSection = {
   title: tx('My work'),
   items: [
-    { to: '/app', label: tx('Dashboard'), icon: LayoutDashboard, end: true },
     { to: '/app/tasks', label: tx('Tasks'), icon: ListChecks },
+    { to: '/app', label: tx('Dashboard'), icon: LayoutDashboard, end: true },
     { to: '/app/capture', label: tx('Voice assistant'), icon: Mic },
     { to: '/app/follow-ups', label: tx('Follow-ups'), icon: CalendarClock },
     { to: '/app/celebrations', label: tx('Birthdays & anniversaries'), icon: Cake, hideWithPerms: ['employee.manage', 'task.view_all'] },
