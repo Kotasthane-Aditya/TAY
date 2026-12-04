@@ -28,8 +28,8 @@ object NavCatalog {
     val workspace = NavSection(
         tr("My work"),
         listOf(
-            NavEntry(Dashboard, tr("Dashboard"), Lucide.LayoutDashboard),
             NavEntry(Tasks, tr("Tasks"), Lucide.ListChecks),
+            NavEntry(Dashboard, tr("Dashboard"), Lucide.LayoutDashboard),
             NavEntry(Capture, tr("Voice assistant"), Lucide.Mic),
             NavEntry(FollowUps, tr("Follow-ups"), Lucide.CalendarClock),
             NavEntry(Expenses, tr("Accounts"), Lucide.Wallet),
