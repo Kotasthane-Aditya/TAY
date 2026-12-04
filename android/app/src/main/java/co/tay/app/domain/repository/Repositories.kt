@@ -94,6 +94,7 @@ interface AiRepository {
     suspend fun extract(request: ExtractRequest): AppResult<ExtractResponse>
     suspend fun polishTask(request: PolishTaskRequest): AppResult<PolishTaskResponse>
     suspend fun parseExpense(request: ParseExpenseRequest): AppResult<ParseExpenseResponse>
+    suspend fun parseCelebration(request: ParseCelebrationRequest): AppResult<ParseCelebrationResponse>
     suspend fun feedback(request: AiFeedbackRequest): AppResult<Unit>
 
     // Server speech-to-text. Never queued offline: a failed transcription is surfaced to the caller, which keeps the audio in memory.
@@ -135,6 +136,14 @@ interface OrgRepository {
     suspend fun notificationRules(): AppResult<List<NotificationRule>>
     suspend fun updateNotificationRule(id: String, request: UpsertNotificationRuleRequest): AppResult<NotificationRule>
     suspend fun celebrations(days: Int = 30): AppResult<CelebrationsResponse>
+}
+
+/** The user's own birthdays & anniversaries (`/me/celebrations`). Online only: writes are never queued. */
+interface CelebrationRepository {
+    suspend fun list(): AppResult<List<MyCelebration>>
+    suspend fun create(request: SaveCelebrationRequest): AppResult<MyCelebration>
+    suspend fun update(id: String, patch: JsonObject): AppResult<MyCelebration>
+    suspend fun delete(id: String): AppResult<Unit>
 }
 
 interface HierarchyRepository {

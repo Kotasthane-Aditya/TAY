@@ -18,7 +18,9 @@
     "api/mock/",
     "offline/",
     "types/",
-    "config/env.ts"
+    "config/env.ts",
+    "features/celebrations/QuickAddCelebration.tsx",
+    "features/celebrations/CelebrationVoiceNotices.tsx"
   ],
   "android": [
     "core/i18n/",

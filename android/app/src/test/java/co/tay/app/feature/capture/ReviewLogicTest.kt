@@ -2,6 +2,8 @@ package co.tay.app.feature.capture
 
 import co.tay.app.data.remote.dto.CandidateDeadline
 import co.tay.app.data.remote.dto.CandidateFollowUp
+import co.tay.app.data.remote.dto.CelebrationCandidate
+import co.tay.app.feature.celebrations.MyCelebrationRules
 import co.tay.app.data.remote.dto.DeadlineAlternative
 import co.tay.app.data.remote.dto.ExpenseCandidate
 import co.tay.app.data.remote.dto.ScoredExpenseCategory
@@ -107,6 +109,35 @@ class ReviewLogicTest {
         val bad = ExpenseCandidate("e1", amount = ScoredNumber(0.0, 0.5), description = ScoredString("", 0.5), spentOn = ScoredString("2026-11-17", 0.5)).toDraft()
         val issues = ReviewLogic.issues(emptyList(), listOf(bad))
         assertEquals(1, issues.size); assertEquals(IssueKind.Expense, issues[0].kind)
+    }
+
+    @Test fun dateIssuesBlockOnlyWhenIncludedAndNotYetSaved() {
+        val ok = MyCelebrationRules.fromCandidate(CelebrationCandidate("d1", name = "Aditya", month = 12, day = 31), 0)
+        val noName = ok.copy(candidateId = "d2", name = " ")
+        val badDay = ok.copy(candidateId = "d3", month = 2, day = "30")
+        assertTrue(ReviewLogic.issues(emptyList(), emptyList(), listOf(ok)).isEmpty())
+        val issues = ReviewLogic.issues(emptyList(), emptyList(), listOf(ok, noName, badDay))
+        assertEquals(listOf("d2", "d3"), issues.map { it.candidateId }); assertTrue(issues.all { it.kind == IssueKind.Celebration })
+        assertTrue(issues[0].label.startsWith("Date 2: "))
+        assertTrue(ReviewLogic.issues(emptyList(), emptyList(), listOf(noName.copy(include = false))).isEmpty())
+        assertTrue(ReviewLogic.issues(emptyList(), emptyList(), listOf(noName), savedCelebrationIds = setOf("d2")).isEmpty())
+    }
+
+    @Test fun datesCountAsEditsOnlyWhenChangedOrExcluded() {
+        val a = MyCelebrationRules.fromCandidate(CelebrationCandidate("d1", name = "Aditya", month = 12, day = 31), 0)
+        val b = MyCelebrationRules.fromCandidate(CelebrationCandidate("d2", name = "Priya", month = 2, day = 14), 1)
+        val originals = listOf(a, b)
+        assertEquals(0, ReviewLogic.editCount(emptyList(), emptyList(), originals, originals))
+        assertEquals(2, ReviewLogic.editCount(emptyList(), emptyList(), listOf(a.copy(name = "Aditya K"), b.copy(include = false)), originals))
+        assertEquals(listOf(true, true), ReviewLogic.acceptAllDates(listOf(a.copy(include = false), b)).map { it.include })
+    }
+
+    @Test fun datesGetFeedbackAndAreReadAloud() {
+        val a = MyCelebrationRules.fromCandidate(CelebrationCandidate("d1", name = "Aditya", month = 12, day = 31), 0)
+        val f = ReviewLogic.feedback("ex-1", emptyList(), emptyList(), listOf(a, a.copy(candidateId = "d2", include = false)))
+        assertEquals(listOf(true, false), f.map { it.accepted }); assertTrue(f.all { it.corrections.isEmpty() })
+        val text = ReviewLogic.readout(emptyList(), emptyList(), listOf(a)) { "x" }
+        assertTrue("I found 1 date." in text); assertTrue("Date 1: Birthday of Aditya on" in text)
     }
 
     @Test fun halfwayIsMidwayBetweenNowAndTheDeadline() {

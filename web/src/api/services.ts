@@ -112,6 +112,8 @@ export const aiApi = {
   polishTask: (b: C.PolishTaskRequest) => http.post<C.PolishTaskResponse>('/ai/polish-task', b),
   /** Turns 'spent 450 on a cab' into expense candidates for confirmation. */
   parseExpense: (b: C.ParseExpenseRequest) => http.post<C.ParseExpenseResponse>('/ai/parse-expense', b),
+  /** Turns 'remind me on 31 Dec to wish Aditya happy birthday' into birthday / anniversary candidates for confirmation. */
+  parseCelebration: (b: C.ParseCelebrationRequest) => http.post<C.ParseCelebrationResponse>('/ai/parse-celebration', b),
   /** Reports which fields the user corrected, for accuracy KPIs and model tuning (TM-046/TM-081). */
   feedback: (b: { extractionId: string; candidateId: string; corrections: string[]; accepted: boolean }) => http.post<{ ok: true }>('/ai/feedback', b),
 }
@@ -139,6 +141,14 @@ export const entryApi = (type: EntryType) => (type === 'income' ? incomeApi : ex
 /** Birthdays & work anniversaries (business; employee.manage or task.view_all). */
 export const peopleApi = {
   celebrations: (days = 30) => http.get<C.CelebrationsResponse>('/people/celebrations', { days }),
+}
+
+/** "My birthdays & anniversaries": the caller's own saved dates (every account type). Saving the same entry twice returns the existing one. */
+export const celebrationsApi = {
+  list: async () => (await http.get<{ items: C.CelebrationEntry[] }>('/me/celebrations')).items,
+  create: (b: C.CreateCelebrationRequest) => http.post<C.CelebrationEntry>('/me/celebrations', b),
+  update: (id: string, b: C.UpdateCelebrationRequest) => http.patch<C.CelebrationEntry>(`/me/celebrations/${id}`, b),
+  remove: (id: string) => http.delete<{ ok: true }>(`/me/celebrations/${id}`),
 }
 
 export const dashboardApi = {

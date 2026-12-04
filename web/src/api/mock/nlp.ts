@@ -3,7 +3,7 @@
 // including confidence scores, ambiguity flags and follow-up detection.
 import * as chrono from 'chrono-node'
 import { addDays, addHours, endOfMonth, format, nextFriday, setHours, setMinutes, startOfDay, subDays } from 'date-fns'
-import type { ExpenseCandidate, ExtractRequest, ExtractResponse, PolishTaskRequest, PolishTaskResponse, TaskCandidate } from '../contracts'
+import type { CelebrationCandidate, ExpenseCandidate, ExtractRequest, ExtractResponse, PolishTaskRequest, PolishTaskResponse, TaskCandidate } from '../contracts'
 import type { Category, ExpenseCategory, Priority } from '@/types/models'
 import { uid } from '@/lib/id'
 
@@ -189,6 +189,70 @@ function extractAction(sentence: string, deadlinePhrase?: string, followCue?: st
   return { value: capitalise(t || clean(sentence)), confidence }
 }
 
+// ---------- Birthdays & anniversaries (English only; the real multilingual parsing is server-side) ----------
+
+const CELEBRATION_CUE = /\b(birthday|b-?day|anniversary|anniv)\b/i
+const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december']
+const MONTH_RE = '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)'
+const NAME_STOP = new Set(['happy', 'a', 'an', 'the', 'on', 'for', 'his', 'her', 'their', 'in', 'at', 'by', 'and', 'with', 'when', 'to', 'wish', 'birthday', 'bday', 'anniversary', 'is', 'was', 'it', 'my', 'our', 'remind', 'me', 'please', 'tomorrow', 'today', 'next', 'this'])
+
+const monthIndex = (m: string) => MONTHS.findIndex((x) => x.startsWith(m.toLowerCase().slice(0, 3)))
+
+/** Month/day from "31 dec", "dec 31", "31st December", "31/12", "31-12"; else a relative phrase ("tomorrow") via chrono. */
+function celebrationDate(text: string, ref: Date): { month: number; day: number } | undefined {
+  let m = text.match(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s*(?:of\\s+)?${MONTH_RE}\\b`, 'i'))
+  if (m) return { month: monthIndex(m[2]) + 1, day: Number(m[1]) }
+  m = text.match(new RegExp(`\\b${MONTH_RE}\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b`, 'i'))
+  if (m) return { month: monthIndex(m[1]) + 1, day: Number(m[2]) }
+  m = text.match(/\b(\d{1,2})[/-](\d{1,2})\b/)
+  if (m && Number(m[2]) >= 1 && Number(m[2]) <= 12 && Number(m[1]) <= 31) return { month: Number(m[2]), day: Number(m[1]) }
+  const at = chrono.parseDate(text, ref, { forwardDate: true })
+  return at ? { month: at.getMonth() + 1, day: at.getDate() } : undefined
+}
+
+function celebrationName(part: string): string | undefined {
+  const word = "[\\p{L}][\\p{L}'’.-]*"
+  const patterns = [
+    new RegExp(`(${word}(?:\\s+${word}){0,2})['’]s\\s+(?:birthday|b-?day|anniversary)`, 'iu'),
+    new RegExp(`(?:wish(?:es)?|greet|congratulate|call|message|text)\\s+(${word}(?:\\s+${word}){0,2})`, 'iu'),
+    new RegExp(`(?:birthday|b-?day|anniversary)\\s+(?:wish(?:es)?\\s+)?(?:of|for|to)\\s+(${word}(?:\\s+${word}){0,2})`, 'iu'),
+  ]
+  for (const re of patterns) {
+    const m = part.match(re)
+    if (!m) continue
+    const words: string[] = []
+    for (const w of m[1].split(/\s+/)) {
+      if (NAME_STOP.has(w.toLowerCase())) break
+      words.push(w)
+    }
+    if (words.length) return words.map((w) => w[0].toUpperCase() + w.slice(1)).join(' ')
+  }
+  return undefined
+}
+
+/** One entry per sentence that mentions a birthday / anniversary with a readable date. */
+export function parseCelebrations(text: string, ref: Date): CelebrationCandidate[] {
+  const out: CelebrationCandidate[] = []
+  for (const part of text.split(SPLITTERS).map((s) => s?.trim()).filter((s): s is string => !!s && s.length > 3)) {
+    if (!CELEBRATION_CUE.test(part)) continue
+    const name = celebrationName(part)
+    const date = celebrationDate(part, ref)
+    if (!name || !date) continue
+    const year = part.match(/\b(19\d{2}|20\d{2})\b/)
+    out.push({
+      candidateId: uid('cel'),
+      sourceText: part,
+      kind: /anniv/i.test(part) ? 'anniversary' : 'birthday',
+      name,
+      month: date.month,
+      day: date.day,
+      year: year ? Number(year[1]) : undefined,
+      confidence: 0.8,
+    })
+  }
+  return out
+}
+
 export function extract(req: ExtractRequest, categories: Category[], currency = 'INR'): ExtractResponse {
   const started = performance.now()
   const ref = new Date(req.referenceTime)
@@ -196,8 +260,17 @@ export function extract(req: ExtractRequest, categories: Category[], currency = 
 
   const candidates: TaskCandidate[] = []
   const expenses: ExpenseCandidate[] = []
+  const celebrations: CelebrationCandidate[] = []
   const discarded: string[] = []
   for (const part of parts) {
+    // Birthdays and anniversaries of people ("remind me on 31 Dec to wish Aditya") are saved as dates, not tasks.
+    if (CELEBRATION_CUE.test(part)) {
+      const found = parseCelebrations(part, ref)
+      if (found.length) {
+        celebrations.push(...found)
+        continue
+      }
+    }
     // Spending statements ("I paid 450 for a cab") become expense candidates, not tasks.
     if (isExpenseStatement(part)) {
       const found = parseExpenses(part, ref, currency, { requireCue: false })
@@ -248,6 +321,7 @@ export function extract(req: ExtractRequest, categories: Category[], currency = 
     provider: 'heuristic',
     candidates,
     expenses,
+    celebrations,
     discardedText: discarded.join(' ') || undefined,
   }
 }

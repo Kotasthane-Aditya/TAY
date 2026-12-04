@@ -35,7 +35,7 @@ test('splits continuous dictation into two candidates', async () => {
   assert.equal(second.followUp.urgency, 'medium');
   assert.ok(new Date(second.followUp.dueAt) <= new Date(second.deadline.value), 'follow-up never after the deadline');
   assert.ok(second.tags.value.includes('follow-up'));
-  assert.equal(res.promptVersion, 'extract-v3');
+  assert.equal(res.promptVersion, 'extract-v4');
 });
 
 test('resolves "end of month" to the last day at 18:00 local', async () => {

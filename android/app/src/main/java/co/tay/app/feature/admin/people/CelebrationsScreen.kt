@@ -15,12 +15,15 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,6 +62,17 @@ import co.tay.app.core.designsystem.components.Tone
 import co.tay.app.core.designsystem.isCompactWidth
 import co.tay.app.core.navigation.AdminCelebrations
 import co.tay.app.data.remote.dto.CelebrationItem
+import co.tay.app.data.remote.dto.CelebrationsResponse
+import co.tay.app.feature.capture.VoiceConsentDialogHost
+import co.tay.app.feature.capture.rememberVoiceCapture
+import co.tay.app.feature.celebrations.CelebrationQuickAddEvent
+import co.tay.app.feature.celebrations.CelebrationQuickAddState
+import co.tay.app.feature.celebrations.CelebrationQuickAddViewModel
+import co.tay.app.feature.celebrations.MyCelebrationsState
+import co.tay.app.feature.celebrations.MyCelebrationsViewModel
+import co.tay.app.feature.celebrations.MyDatesActions
+import co.tay.app.feature.celebrations.MyDatesDialogs
+import co.tay.app.feature.celebrations.myDatesItems
 import co.tay.app.domain.model.DirectoryEntry
 import co.tay.app.domain.model.User
 import com.composables.icons.lucide.Cake
@@ -70,85 +84,121 @@ import java.time.LocalDate
 import co.tay.app.core.i18n.tr
 
 @Composable
-fun CelebrationsScreen(vm: CelebrationsViewModel = hiltViewModel()) {
+fun CelebrationsScreen(
+    vm: CelebrationsViewModel = hiltViewModel(),
+    myVm: MyCelebrationsViewModel = hiltViewModel(),
+    quickVm: CelebrationQuickAddViewModel = hiltViewModel(),
+) {
     val state by vm.state.collectAsStateWithLifecycle()
     val org by vm.organization.collectAsStateWithLifecycle()
     val people by vm.people.collectAsStateWithLifecycle()
-    CelebrationsContent(state, org?.name, people, vm.canManage, vm)
+    val my by myVm.state.collectAsStateWithLifecycle()
+    val quick by quickVm.state.collectAsStateWithLifecycle()
+    // Same voice box wiring as the other AI boxes: permission flow, consent dialog, stop-on-leave.
+    val voice = rememberVoiceCapture(quickVm.voice)
+    VoiceConsentDialogHost(quickVm.voice)
+    // A review that was saved shows up in the list straight away.
+    LaunchedEffect(quickVm) {
+        quickVm.events.collect { e -> when (e) { is CelebrationQuickAddEvent.Saved -> myVm.refresh() } }
+    }
+    val actions = remember(voice, myVm, quickVm) {
+        MyDatesActions(
+            voice = voice, setText = quickVm::setText, parse = quickVm::parse, editDraft = quickVm::edit,
+            removeDraft = quickVm::remove, cancelReview = quickVm::cancelReview, saveReview = quickVm::save, openAdd = myVm::openAdd,
+            openEdit = myVm::openEdit, askDelete = myVm::askDelete, retry = myVm::refresh, editForm = myVm::edit, saveForm = myVm::save,
+            closeEditor = myVm::closeEditor, confirmDelete = myVm::confirmDelete, cancelDelete = myVm::cancelDelete,
+        )
+    }
+    CelebrationsContent(state, org?.name, people, vm.canManage, vm.showTeam, vm, my, quick, actions)
 }
 
 @Composable
-fun CelebrationsContent(state: CelebrationsUiState, orgName: String?, people: List<DirectoryEntry>, canManage: Boolean, vm: CelebrationsViewModel) {
-    val c = TayTheme.colors
-    val compact = isCompactWidth
+fun CelebrationsContent(
+    state: CelebrationsUiState, orgName: String?, people: List<DirectoryEntry>, canManage: Boolean, showTeam: Boolean, vm: CelebrationsViewModel,
+    my: MyCelebrationsState, quick: CelebrationQuickAddState, actions: MyDatesActions,
+) {
     val emailOf = { id: String -> people.firstOrNull { it.id == id }?.email }
+    val refreshing = (state.load as? Loadable.Content)?.refreshing == true || (my.load as? Loadable.Content)?.refreshing == true
     ScreenScaffold(title = tr("Birthdays & anniversaries")) { padding ->
         ContentWidth(Modifier.padding(padding)) {
-            when (val load = state.load) {
-                Loadable.Loading -> InlineLoader()
-                is Loadable.Failed -> ErrorState(load.error, onRetry = vm::refresh)
-                is Loadable.Content -> {
-                    val data = load.data
-                    val todays = CelebrationRules.todays(data)
-                    co.tay.app.core.designsystem.components.PullRefreshBox(load.refreshing, vm::refresh) {
-                        LazyColumn(
-                            contentPadding = PaddingValues(start = AppDimensions.gutter, end = AppDimensions.gutter, top = 4.dp, bottom = 32.dp),
-                            verticalArrangement = Arrangement.spacedBy(16.dp),
-                        ) {
-                            item {
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text(tr("Celebrate your people — only the day and month are shown, never the year or age."), style = MaterialTheme.typography.bodyMedium, color = c.muted)
-                                    ChoiceChips(
-                                        options = CELEBRATION_WINDOWS.map { Option(it, tr("{count} days", "count" to it)) }, selected = setOf(state.days),
-                                        onToggle = vm::setWindow,
-                                    )
-                                }
-                            }
-                            if (canManage && CelebrationRules.missingTotal(data) > 0) item {
-                                InfoBanner(
-                                    CelebrationRules.missingMessage(data), tone = Tone.Info, icon = Lucide.UserCog,
-                                    action = { TayButton(tr("Add dates"), vm::openMissing, variant = ButtonVariant.Ghost, size = ButtonSize.Sm) },
-                                )
-                            }
-                            item {
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text(tr("Today"), style = MaterialTheme.typography.titleSmall, color = c.fg)
-                                    if (todays.isEmpty()) {
-                                        TayCard { EmptyState(tr("No celebrations today"), body = tr("Upcoming birthdays and work anniversaries are listed below."), icon = Lucide.Cake) }
-                                    } else {
-                                        todays.forEach { e -> TodayCard(e, orgName, emailOf(e.item.userId)) }
-                                    }
-                                }
-                            }
-                            if (compact) {
-                                item {
-                                    ChoiceChips(
-                                        options = listOf(
-                                            Option(CelebrationKind.Birthday, tr("Birthdays ({size})", "size" to data.birthdays.size)),
-                                            Option(CelebrationKind.Anniversary, tr("Work anniversaries ({size})", "size" to data.anniversaries.size)),
-                                        ),
-                                        selected = setOf(state.tab), onToggle = vm::setTab,
-                                    )
-                                }
-                                item {
-                                    val kind = state.tab
-                                    KindColumn(kind, if (kind == CelebrationKind.Birthday) data.birthdays else data.anniversaries, state.days, orgName, emailOf)
-                                }
-                            } else {
-                                item {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                                        Column(Modifier.weight(1f)) { KindColumn(CelebrationKind.Birthday, data.birthdays, state.days, orgName, emailOf) }
-                                        Column(Modifier.weight(1f)) { KindColumn(CelebrationKind.Anniversary, data.anniversaries, state.days, orgName, emailOf) }
-                                    }
-                                }
-                            }
-                        }
-                    }
+            co.tay.app.core.designsystem.components.PullRefreshBox(refreshing, { actions.retry(); if (showTeam) vm.refresh() }) {
+                LazyColumn(
+                    contentPadding = PaddingValues(start = AppDimensions.gutter, end = AppDimensions.gutter, top = 4.dp, bottom = 32.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    myDatesItems(my, quick, actions)
+                    if (showTeam) teamItems(state, orgName, canManage, vm, emailOf)
                 }
             }
         }
     }
-    state.missing?.let { MissingDatesSheet(it, vm) }
+    MyDatesDialogs(my, actions)
+    if (showTeam) state.missing?.let { MissingDatesSheet(it, vm) }
+}
+
+/** The team sections (business admins only): the window chips, today's celebrations and the birthday / anniversary columns. */
+private fun LazyListScope.teamItems(state: CelebrationsUiState, orgName: String?, canManage: Boolean, vm: CelebrationsViewModel, emailOf: (String) -> String?) {
+    item(key = "team-title") {
+        val c = TayTheme.colors
+        Column {
+            Text(tr("Team"), style = MaterialTheme.typography.titleMedium, color = c.fg)
+            Text(tr("Celebrate your people — only the day and month are shown, never the year or age."), style = MaterialTheme.typography.bodySmall, color = c.subtle)
+        }
+    }
+    when (val load = state.load) {
+        Loadable.Loading -> item(key = "team-loading") { InlineLoader() }
+        is Loadable.Failed -> item(key = "team-failed") { ErrorState(load.error, onRetry = vm::refresh) }
+        is Loadable.Content -> {
+            val data = load.data
+            val todays = CelebrationRules.todays(data)
+            item(key = "team-window") {
+                ChoiceChips(
+                    options = CELEBRATION_WINDOWS.map { Option(it, tr("{count} days", "count" to it)) }, selected = setOf(state.days),
+                    onToggle = vm::setWindow,
+                )
+            }
+            if (canManage && CelebrationRules.missingTotal(data) > 0) item(key = "team-missing") {
+                InfoBanner(
+                    CelebrationRules.missingMessage(data), tone = Tone.Info, icon = Lucide.UserCog,
+                    action = { TayButton(tr("Add dates"), vm::openMissing, variant = ButtonVariant.Ghost, size = ButtonSize.Sm) },
+                )
+            }
+            item(key = "team-today") {
+                val c = TayTheme.colors
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(tr("Today"), style = MaterialTheme.typography.titleSmall, color = c.fg)
+                    if (todays.isEmpty()) {
+                        TayCard { EmptyState(tr("No celebrations today"), body = tr("Upcoming birthdays and work anniversaries are listed below."), icon = Lucide.Cake) }
+                    } else {
+                        todays.forEach { e -> TodayCard(e, orgName, emailOf(e.item.userId)) }
+                    }
+                }
+            }
+            item(key = "team-columns") { TeamColumns(state, data, orgName, emailOf, vm) }
+        }
+    }
+}
+
+@Composable
+private fun TeamColumns(state: CelebrationsUiState, data: CelebrationsResponse, orgName: String?, emailOf: (String) -> String?, vm: CelebrationsViewModel) {
+    if (isCompactWidth) {
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            ChoiceChips(
+                options = listOf(
+                    Option(CelebrationKind.Birthday, tr("Birthdays ({size})", "size" to data.birthdays.size)),
+                    Option(CelebrationKind.Anniversary, tr("Work anniversaries ({size})", "size" to data.anniversaries.size)),
+                ),
+                selected = setOf(state.tab), onToggle = vm::setTab,
+            )
+            val kind = state.tab
+            KindColumn(kind, if (kind == CelebrationKind.Birthday) data.birthdays else data.anniversaries, state.days, orgName, emailOf)
+        }
+    } else {
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(Modifier.weight(1f)) { KindColumn(CelebrationKind.Birthday, data.birthdays, state.days, orgName, emailOf) }
+            Column(Modifier.weight(1f)) { KindColumn(CelebrationKind.Anniversary, data.anniversaries, state.days, orgName, emailOf) }
+        }
+    }
 }
 
 @Composable

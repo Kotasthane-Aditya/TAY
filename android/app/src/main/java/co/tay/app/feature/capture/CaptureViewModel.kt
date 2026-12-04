@@ -70,6 +70,7 @@ data class CaptureUiState(
     /** An extraction is waiting in the review session ("Continue reviewing"). */
     val resumeTasks: Int = 0,
     val resumeExpenses: Int = 0,
+    val resumeCelebrations: Int = 0,
     // ---- server transcription (multilingual voice) ----
     /** Cached `GET /ai/speech/config`; null until loaded or when the request failed (treated as disabled). */
     val speechConfig: SpeechConfig? = null,
@@ -103,7 +104,7 @@ data class CaptureUiState(
     val hasText: Boolean get() = CaptureDrafts.canQueue(transcript)
     val reviewDrafts: List<DraftSummary> get() = drafts.filter { it.readyForReview }
     val awaitingDrafts: Int get() = drafts.count { it.awaiting }
-    val hasResume: Boolean get() = resumeTasks + resumeExpenses > 0
+    val hasResume: Boolean get() = resumeTasks + resumeExpenses + resumeCelebrations > 0
     /** Language sent with extraction (contract §1). */
     val extractionLanguage: String get() = VoiceLanguages.extractionLanguage(transcriptLanguage, language, profileLanguage)
 }
@@ -177,7 +178,7 @@ class CaptureViewModel @Inject constructor(
             ai.observeDrafts().map { list -> list.map { CaptureDrafts.summary(it, json) } }.collect { d -> _state.update { it.copy(drafts = d) } }
         }
         viewModelScope.launch {
-            session.payload.collect { p -> _state.update { it.copy(resumeTasks = p?.taskCount ?: 0, resumeExpenses = p?.expenseCount ?: 0) } }
+            session.payload.collect { p -> _state.update { it.copy(resumeTasks = p?.taskCount ?: 0, resumeExpenses = p?.expenseCount ?: 0, resumeCelebrations = p?.celebrationCount ?: 0) } }
         }
         viewModelScope.launch {
             session.editRequest.collect { r ->
@@ -481,8 +482,8 @@ class CaptureViewModel @Inject constructor(
             when (val r = ai.extract(request)) {
                 is AppResult.Success -> {
                     val e = r.value
-                    if (e.candidates.isEmpty() && e.expenses.isEmpty()) {
-                        _state.update { it.copy(extracting = false, error = "No task or expense found in that. Try describing the action, e.g. “Send the report to Priya by Friday” or “Spent 450 on a cab”.") }
+                    if (e.candidates.isEmpty() && e.expenses.isEmpty() && e.celebrations.isEmpty()) {
+                        _state.update { it.copy(extracting = false, error = "No task, expense, birthday or anniversary found in that. Try describing the action, e.g. “Send the report to Priya by Friday”, “Spent 450 on a cab” or “Remind me on 31 Dec to wish Aditya happy birthday”.") }
                     } else {
                         session.open(ReviewPayload(e, text, s.extractionLanguage, source))
                         discardAudio()

@@ -191,7 +191,7 @@ fun CaptureContent(state: CaptureUiState, onMicClick: () -> Unit, vm: CaptureAct
                 )
                 if (state.hasResume) {
                     InfoBanner(
-                        "You have ${reviewSummary(state.resumeTasks, state.resumeExpenses)} waiting for review.", icon = Lucide.Info,
+                        "You have ${reviewSummary(state.resumeTasks, state.resumeExpenses, state.resumeCelebrations)} waiting for review.", icon = Lucide.Info,
                         action = null,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -459,7 +459,7 @@ private fun DraftsCard(state: CaptureUiState, vm: CaptureActions) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("“${d.transcript}”", style = MaterialTheme.typography.bodyMedium, color = c.fg, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         Text(
-                            "${if (d.source == CaptureSource.Voice) "Voice" else "Text"} · ${Format.relative(d.createdAt)} · ${reviewSummary(d.tasks, d.expenses)} found",
+                            "${if (d.source == CaptureSource.Voice) "Voice" else "Text"} · ${Format.relative(d.createdAt)} · ${reviewSummary(d.tasks, d.expenses, d.celebrations)} found",
                             style = MaterialTheme.typography.bodySmall, color = c.subtle,
                         )
                     }

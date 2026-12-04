@@ -29,6 +29,7 @@ import notificationRoutes from './routes/notifications.js';
 import hierarchyRoutes from './routes/hierarchy.js';
 import expenseRoutes from './routes/expenses.js';
 import preferencesRoutes from './routes/preferences.js';
+import celebrationRoutes from './routes/celebrations.js';
 
 /**
  * @param deps { config, db, cipher, queues, storage, aiProvider, mailer?, logger? }
@@ -109,7 +110,7 @@ export async function createApp(input) {
 
   await app.register(
     async (api) => {
-      for (const routes of [authRoutes, taskRoutes, extensionRoutes, fileRoutes, aiRoutes, speechRoutes, insightRoutes, orgRoutes, peopleRoutes, notificationRoutes, hierarchyRoutes, expenseRoutes, preferencesRoutes]) {
+      for (const routes of [authRoutes, taskRoutes, extensionRoutes, fileRoutes, aiRoutes, speechRoutes, insightRoutes, orgRoutes, peopleRoutes, notificationRoutes, hierarchyRoutes, expenseRoutes, preferencesRoutes, celebrationRoutes]) {
         await routes(api, deps);
       }
     },

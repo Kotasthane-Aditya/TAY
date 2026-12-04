@@ -1,6 +1,6 @@
 // AI intake: runs the configured provider and records every run in ai_intake_runs
 // (KPI joins, TM-044) and user corrections in ai_feedback (TM-046). Never persists tasks or expenses.
-// Operations: extract (tasks + expenses), polishTask ("Improve with AI" on the form), parseExpense.
+// Operations: extract (tasks + expenses + celebrations), polishTask ("Improve with AI" on the form), parseExpense, parseCelebration.
 // Each run row stores the provider that actually answered ('gemini' or 'heuristic' after a fallback),
 // the actual model id, and — when Gemini failed and the heuristic answered — the failure code in error_code.
 import { fail, notFound } from '../http/errors.js';
@@ -10,7 +10,7 @@ const round4 = (n) => Math.round(n * 10000) / 10000;
 const clamp01 = (v) => Math.min(Math.max(v, 0), 1);
 
 /** Mean of the per-field confidences of every candidate (null when there are none). */
-export function averageConfidence(candidates, expenses = []) {
+export function averageConfidence(candidates, expenses = [], celebrations = []) {
   const scores = [];
   for (const c of candidates ?? []) {
     for (const v of [c.actionItem?.confidence, c.deadline?.confidence, c.priority?.confidence, c.category?.confidence, c.tags?.confidence]) {
@@ -19,6 +19,11 @@ export function averageConfidence(candidates, expenses = []) {
   }
   for (const e of expenses ?? []) {
     for (const v of [e.amount?.confidence, e.category?.confidence, e.description?.confidence, e.spentOn?.confidence]) {
+      if (typeof v === 'number' && Number.isFinite(v)) scores.push(clamp01(v));
+    }
+  }
+  for (const c of celebrations ?? []) {
+    for (const v of [c.confidence?.kind, c.confidence?.name, c.confidence?.date]) {
       if (typeof v === 'number' && Number.isFinite(v)) scores.push(clamp01(v));
     }
   }
@@ -113,9 +118,10 @@ export class AiIntakeService {
       provider: providerLabel(result.provider),
       candidates: result.candidates ?? [],
       expenses: result.expenses ?? [],
+      celebrations: result.celebrations ?? [],
     };
     if (result.discardedText) response.discardedText = result.discardedText;
-    await save(response, averageConfidence(response.candidates, response.expenses));
+    await save(response, averageConfidence(response.candidates, response.expenses, response.celebrations));
     return response;
   }
 
@@ -154,6 +160,21 @@ export class AiIntakeService {
     });
     const response = { extractionId: id, provider: providerLabel(result.provider), expenses: result.expenses ?? [] };
     await save(response, averageConfidence([], response.expenses));
+    return response;
+  }
+
+  /** ParseCelebrationRequest → ParseCelebrationResponse (birthdays / anniversaries typed or spoken). Nothing is saved here. */
+  async parseCelebration(auth, req) {
+    auth.requireOrg();
+    const meta = { language: req.language, timezone: req.timezone, referenceTime: req.referenceTime, source: req.source };
+    const { id, result, save } = await this.run(auth, 'parseCelebration', {
+      text: req.text,
+      source: req.source,
+      meta,
+      input: { text: req.text, language: req.language, timezone: req.timezone, referenceTime: req.referenceTime },
+    });
+    const response = { extractionId: id, provider: providerLabel(result.provider), celebrations: result.celebrations ?? [] };
+    await save(response, averageConfidence([], [], response.celebrations));
     return response;
   }
 

@@ -7,11 +7,12 @@ import type { HttpMethod, MockHandler } from '../http'
 import type * as C from '../contracts'
 import type { ActivityEntry, ActivityType, AppNotification, Category, Designation, EntryCategory, EntryType, Expense, OrgInvite, Permission, Priority, RoleDef, Task, TaskStatus, User } from '@/types/models'
 import { categoriesFor as entryCategoriesFor, isCategoryOf, onlyType } from '@/lib/accounts'
-import { db, persist, type StoredDesignation, type StoredInvite, type StoredJoinRequest } from './db'
-import { extract, parseExpenses, polishTask } from './nlp'
+import { db, persist, type StoredCelebration, type StoredDesignation, type StoredInvite, type StoredJoinRequest } from './db'
+import { extract, parseCelebrations, parseExpenses, polishTask } from './nlp'
 import { env } from '@/config/env'
 import { uid } from '@/lib/id'
 import { filterByKind, isTaskKind } from '@/lib/taskKind'
+import { daysInMonth, MIN_YEAR } from '@/lib/celebrations'
 
 type Ctx = { user: User; query: Record<string, unknown>; body: any; params: Record<string, string> }
 type PublicCtx = Omit<Ctx, 'user'> & { user?: User }
@@ -869,6 +870,13 @@ route('POST', '/ai/parse-expense', ({ user, body }) => {
   validate({ text: (!b?.text || b.text.trim().length < 2) && 'Say or type the expense, e.g. “Spent 450 on a cab”' })
   const expenses = parseExpenses(b.text, new Date(b.referenceTime || nowIso()), currencyFor(user), { requireCue: false })
   return { extractionId: uid('pex'), provider: 'heuristic', expenses } satisfies C.ParseExpenseResponse
+})
+
+route('POST', '/ai/parse-celebration', ({ body }) => {
+  const b = body as C.ParseCelebrationRequest
+  validate({ text: (!b?.text || b.text.trim().length < 2) && 'Say or type the date, e.g. “Remind me on 31 Dec to wish Aditya happy birthday”' })
+  const celebrations = parseCelebrations(b.text, new Date(b.referenceTime || nowIso()))
+  return { extractionId: uid('pce'), provider: 'heuristic', celebrations } satisfies C.ParseCelebrationResponse
 })
 
 route('POST', '/ai/feedback', () => ({ ok: true }))
@@ -1817,6 +1825,90 @@ function registerEntryRoutes(type: EntryType, prefix: '/expenses' | '/income') {
 
 registerEntryRoutes('expense', '/expenses')
 registerEntryRoutes('income', '/income')
+
+// ----- My birthdays & anniversaries (private to each user, every account type) -----
+
+const celebrationValidation = (b: Partial<C.CreateCelebrationRequest>, partial: boolean, current?: StoredCelebration) => {
+  const thisYear = new Date().getFullYear()
+  const month = b.month ?? current?.month
+  const year = b.year === undefined ? current?.year : (b.year ?? undefined)
+  validate({
+    kind: b.kind !== undefined || !partial ? b.kind !== 'birthday' && b.kind !== 'anniversary' && 'Choose birthday or anniversary' : false,
+    name: b.name !== undefined || !partial ? (typeof b.name !== 'string' || !b.name.trim() ? 'Enter a name' : b.name.trim().length > 200 && 'Keep the name under 200 characters') : false,
+    month: b.month !== undefined || !partial ? !(Number.isInteger(b.month) && b.month! >= 1 && b.month! <= 12) && 'Pick a month' : false,
+    day:
+      b.day !== undefined || !partial || b.month !== undefined
+        ? !(Number.isInteger(b.day ?? current?.day) && (b.day ?? current?.day)! >= 1 && (b.day ?? current?.day)! <= 31)
+          ? 'Pick a day'
+          : !!month && (b.day ?? current?.day)! > daysInMonth(month, year) && 'That day does not exist in that month'
+        : false,
+    year: b.year != null && (!Number.isInteger(b.year) || b.year < MIN_YEAR ? 'Use a year from 1900' : b.year > thisYear + 1 && 'That year is in the future'),
+    note: typeof b.note === 'string' && b.note.trim().length > 300 && 'Keep the note under 300 characters',
+  })
+}
+
+function celebrationItem(c: StoredCelebration): C.CelebrationEntry {
+  const next = nextOccurrence(`2000-${String(c.month).padStart(2, '0')}-${String(c.day).padStart(2, '0')}`, startOfDay(new Date()))
+  const years = c.year ? next.getFullYear() - c.year : 0
+  return {
+    id: c.id,
+    kind: c.kind,
+    name: c.name,
+    month: c.month,
+    day: c.day,
+    date: format(next, 'yyyy-MM-dd'),
+    daysAway: Math.round((next.getTime() - startOfDay(new Date()).getTime()) / 864e5),
+    source: c.source,
+    createdAt: c.createdAt,
+    ...(c.year ? { year: c.year } : {}),
+    ...(years >= 1 ? { years } : {}),
+    ...(c.note ? { note: c.note } : {}),
+  }
+}
+
+const myCelebrations = (user: User) => (db().personalCelebrations ??= []).filter((c) => c.userId === user.id)
+
+route('GET', '/me/celebrations', ({ user }) => ({
+  items: myCelebrations(user).map(celebrationItem).sort((a, b) => a.daysAway - b.daysAway || a.name.localeCompare(b.name)),
+}))
+
+route('POST', '/me/celebrations', ({ user, body }) => {
+  const b = (body ?? {}) as C.CreateCelebrationRequest
+  celebrationValidation(b, false)
+  const name = b.name.trim()
+  // The same person and date twice (a retry, a double tap) returns the existing entry.
+  const dup = myCelebrations(user).find((c) => c.kind === b.kind && c.month === b.month && c.day === b.day && c.name.toLowerCase() === name.toLowerCase())
+  if (dup) return celebrationItem(dup)
+  const row: StoredCelebration = { id: uid('cel'), userId: user.id, kind: b.kind, name, month: b.month, day: b.day, year: b.year ?? undefined, note: b.note?.trim() || undefined, source: b.source === 'ai' ? 'ai' : 'manual', createdAt: nowIso() }
+  ;(db().personalCelebrations ??= []).push(row)
+  persist()
+  return celebrationItem(row)
+})
+
+route('PATCH', '/me/celebrations/:id', ({ user, params, body }) => {
+  const row = myCelebrations(user).find((c) => c.id === params.id)
+  if (!row) fail(404, 'NOT_FOUND', 'Entry not found')
+  const b = (body ?? {}) as C.UpdateCelebrationRequest
+  celebrationValidation(b, true, row!)
+  Object.assign(row!, {
+    ...(b.kind !== undefined ? { kind: b.kind } : {}),
+    ...(b.name !== undefined ? { name: b.name.trim() } : {}),
+    ...(b.month !== undefined ? { month: b.month } : {}),
+    ...(b.day !== undefined ? { day: b.day } : {}),
+    ...(b.year !== undefined ? { year: b.year ?? undefined } : {}),
+    ...(b.note !== undefined ? { note: b.note?.trim() || undefined } : {}),
+  })
+  persist()
+  return celebrationItem(row!)
+})
+
+route('DELETE', '/me/celebrations/:id', ({ user, params }) => {
+  if (!myCelebrations(user).some((c) => c.id === params.id)) fail(404, 'NOT_FOUND', 'Entry not found')
+  const all = (db().personalCelebrations ??= [])
+  all.splice(all.findIndex((c) => c.id === params.id), 1)
+  persist()
+  return { ok: true as const }
+})
 
 // ----- People: birthdays & work anniversaries -----
 

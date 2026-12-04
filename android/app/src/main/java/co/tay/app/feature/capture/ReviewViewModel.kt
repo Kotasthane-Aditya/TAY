@@ -16,9 +16,12 @@ import co.tay.app.domain.model.ExpenseSource
 import co.tay.app.domain.model.Perm
 import co.tay.app.domain.model.TaskKind
 import co.tay.app.domain.repository.AiRepository
+import co.tay.app.domain.repository.CelebrationRepository
 import co.tay.app.domain.repository.ExpenseRepository
 import co.tay.app.domain.repository.LookupRepository
 import co.tay.app.domain.repository.TaskRepository
+import co.tay.app.feature.celebrations.CelebrationDraft
+import co.tay.app.feature.celebrations.MyCelebrationRules
 import co.tay.app.feature.expenses.ExpenseDraft
 import co.tay.app.feature.expenses.ExpenseField
 import co.tay.app.feature.expenses.ExpenseRules
@@ -37,11 +40,19 @@ enum class ReviewStatus { Empty, Review, Saving, Done }
 data class SavedTask(val candidateId: String, val id: String, val title: String, val queued: Boolean)
 data class SavedExpenseItem(val candidateId: String, val id: String, val description: String, val amount: Double, val currency: String, val queued: Boolean)
 
+data class SavedCelebrationItem(val candidateId: String, val id: String, val name: String)
+
 data class ReviewUiState(
     val status: ReviewStatus = ReviewStatus.Empty,
     val payload: ReviewPayload? = null,
     val candidates: List<CandidateDraft> = emptyList(),
     val expenses: List<ExpenseDraft> = emptyList(),
+    /** Birthdays and anniversaries the assistant heard; saved to "My dates". */
+    val celebrations: List<CelebrationDraft> = emptyList(),
+    /** The assistant's own version of each date, to tell what the user changed. */
+    val celebrationOriginals: List<CelebrationDraft> = emptyList(),
+    val celebrationErrors: Map<String, Map<String, String>> = emptyMap(),
+    val savedCelebrations: List<SavedCelebrationItem> = emptyList(),
     val error: String? = null,
     /** After the first save attempt, expense validation errors become visible. */
     val showErrors: Boolean = false,
@@ -61,12 +72,13 @@ data class ReviewUiState(
     val speechNotice: String? = null,
 ) {
     val queuedSaves: Int get() = savedTasks.count { it.queued } + savedExpenses.count { it.queued }
-    val issues: List<ReviewIssue> get() = ReviewLogic.issues(candidates, expenses)
+    val issues: List<ReviewIssue> get() = ReviewLogic.issues(candidates, expenses, celebrations, savedCelebrations.map { it.candidateId }.toSet())
     val selectedTasks: Int get() = candidates.count { it.include }
     val selectedExpenses: Int get() = expenses.count { it.include }
+    val selectedCelebrations: Int get() = celebrations.count { it.include }
     val saving: Boolean get() = status == ReviewStatus.Saving
-    val blocked: Boolean get() = issues.isNotEmpty() || selectedTasks + selectedExpenses == 0
-    val editCount: Int get() = ReviewLogic.editCount(candidates, expenses)
+    val blocked: Boolean get() = issues.isNotEmpty() || selectedTasks + selectedExpenses + selectedCelebrations == 0
+    val editCount: Int get() = ReviewLogic.editCount(candidates, expenses, celebrations, celebrationOriginals)
 }
 
 @HiltViewModel
@@ -74,6 +86,7 @@ class ReviewViewModel @Inject constructor(
     private val session: ReviewSession,
     private val tasks: TaskRepository,
     private val expenses: ExpenseRepository,
+    private val celebrationRepo: CelebrationRepository,
     private val ai: AiRepository,
     private val lookup: LookupRepository,
     private val auth: SessionManager,
@@ -107,10 +120,12 @@ class ReviewViewModel @Inject constructor(
         val uid = user?.id.orEmpty()
         _state.update {
             it.copy(
-                status = if (p.taskCount + p.expenseCount > 0) ReviewStatus.Review else ReviewStatus.Empty,
+                status = if (p.taskCount + p.expenseCount + p.celebrationCount > 0) ReviewStatus.Review else ReviewStatus.Empty,
                 payload = p,
                 candidates = p.extraction.candidates.map { c -> ReviewLogic.toDraft(c, uid, it.defaultKind) },
                 expenses = p.extraction.expenses.map { e -> e.toDraft() },
+                celebrations = p.extraction.celebrations.mapIndexed { i, c -> MyCelebrationRules.fromCandidate(c, i) },
+                celebrationOriginals = p.extraction.celebrations.mapIndexed { i, c -> MyCelebrationRules.fromCandidate(c, i) },
             )
         }
     }
@@ -133,14 +148,21 @@ class ReviewViewModel @Inject constructor(
         s.copy(expenses = s.expenses.map { if (it.candidateId == id) it.edited(field, change) else it }, error = null)
     }
 
-    fun acceptAll() = _state.update { s -> ReviewLogic.acceptAll(s.candidates, s.expenses).let { (c, e) -> s.copy(candidates = c, expenses = e) } }
+    /** Birthday / anniversary cards: any field, or the include toggle. */
+    fun editCelebration(id: String, change: (CelebrationDraft) -> CelebrationDraft) = _state.update { s ->
+        s.copy(celebrations = s.celebrations.map { if (it.candidateId == id) change(it) else it }, celebrationErrors = s.celebrationErrors - id, error = null)
+    }
+
+    fun acceptAll() = _state.update { s ->
+        ReviewLogic.acceptAll(s.candidates, s.expenses).let { (c, e) -> s.copy(candidates = c, expenses = e, celebrations = ReviewLogic.acceptAllDates(s.celebrations)) }
+    }
 
     // ---------------------------------------------------------------- read aloud
 
     fun toggleReadAloud() {
         val s = _state.value
         if (s.speaking) { speech.stop(); return }
-        val text = ReviewLogic.readout(s.candidates, s.expenses) { Format.date(it, withTime = true) }
+        val text = ReviewLogic.readout(s.candidates, s.expenses, s.celebrations) { Format.date(it, withTime = true) }
         speech.speak(text, s.payload?.language)
     }
 
@@ -152,12 +174,12 @@ class ReviewViewModel @Inject constructor(
         val s = _state.value
         if (s.status != ReviewStatus.Review) return
         if (s.blocked) {
-            _state.update { it.copy(showErrors = true, error = if (it.selectedTasks + it.selectedExpenses == 0) "Select at least one item to save." else "Fix the items listed below before saving.") }
+            _state.update { it.copy(showErrors = true, error = if (it.selectedTasks + it.selectedExpenses + it.selectedCelebrations == 0) "Select at least one item to save." else "Fix the items listed below before saving.") }
             return
         }
         val payload = s.payload ?: return
         val extractionId = payload.extraction.extractionId
-        _state.update { it.copy(status = ReviewStatus.Saving, error = null, showErrors = true, taskErrors = emptyMap(), expenseErrors = emptyMap()) }
+        _state.update { it.copy(status = ReviewStatus.Saving, error = null, showErrors = true, taskErrors = emptyMap(), expenseErrors = emptyMap(), celebrationErrors = emptyMap()) }
         viewModelScope.launch {
             // Anything already saved (earlier attempt) is skipped, so a retry never creates a duplicate.
             for (c in _state.value.candidates.filter { it.include && it.savedTaskId == null }) {
@@ -193,8 +215,19 @@ class ReviewViewModel @Inject constructor(
                     }
                 }
             }
+            // Birthdays and anniversaries go to "My dates" (needs a connection: there is no offline queue for them). The server ignores
+            // an exact duplicate, and a date saved earlier in this review is skipped, so a retry never doubles anything.
+            for (d in _state.value.celebrations.filter { it.include && it.candidateId !in _state.value.savedCelebrations.map { x -> x.candidateId } }) {
+                when (val r = celebrationRepo.create(MyCelebrationRules.toRequest(d.copy(source = "ai")))) {
+                    is AppResult.Success -> _state.update { st -> st.copy(savedCelebrations = st.savedCelebrations + SavedCelebrationItem(d.candidateId, r.value.id, r.value.name)) }
+                    is AppResult.Failure -> {
+                        _state.update { it.copy(status = ReviewStatus.Review, error = "Couldn't save: ${r.error.message}", celebrationErrors = it.celebrationErrors + (d.candidateId to MyCelebrationRules.serverErrors(r.error.fields))) }
+                        return@launch
+                    }
+                }
+            }
             // Correction feedback powers the accuracy KPI: best effort, online only, and it outlives this screen.
-            val feedback = ReviewLogic.feedback(extractionId, _state.value.candidates, _state.value.expenses)
+            val feedback = ReviewLogic.feedback(extractionId, _state.value.candidates, _state.value.expenses, _state.value.celebrations)
             if (monitor.isOnline.value) appScope.launch { feedback.forEach { runCatching { ai.feedback(it) } } }
             payload.draftId?.let { runCatching { ai.deleteDraft(it) } }
             session.clear()

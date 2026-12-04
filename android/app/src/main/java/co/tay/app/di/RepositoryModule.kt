@@ -17,6 +17,7 @@ abstract class RepositoryModule {
     @Binds abstract fun ai(impl: AiRepositoryImpl): AiRepository
     @Binds abstract fun dashboard(impl: DashboardRepositoryImpl): DashboardRepository
     @Binds abstract fun org(impl: OrgRepositoryImpl): OrgRepository
+    @Binds abstract fun celebrations(impl: CelebrationRepositoryImpl): CelebrationRepository
     @Binds abstract fun hierarchy(impl: HierarchyRepositoryImpl): HierarchyRepository
     @Binds abstract fun notifications(impl: NotificationRepositoryImpl): NotificationRepository
     @Binds abstract fun lookups(impl: LookupRepositoryImpl): LookupRepository

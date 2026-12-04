@@ -86,6 +86,7 @@ export const router = createBrowserRouter([
               { path: '/app/tasks/:id/edit', element: page(() => import('@/features/intake/TaskFormPage')) },
               { path: '/app/capture', element: page(() => import('@/features/intake/VoiceCapturePage')) },
               { path: '/app/capture/review', element: page(() => import('@/features/intake/ReviewExtractionPage')) },
+              { path: '/app/celebrations', element: page(() => import('@/features/admin/CelebrationsPage')) },
               { path: '/app/follow-ups', element: page(() => import('@/features/followups/FollowUpsPage')) },
               { path: '/app/accounts', element: page(() => import('@/features/expenses/AccountsPage')) },
               { path: '/app/expenses', element: <RedirectTo to="/app/accounts" /> },

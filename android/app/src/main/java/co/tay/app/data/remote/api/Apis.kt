@@ -82,6 +82,7 @@ interface AiApi {
     @POST("ai/extract") suspend fun extract(@Body body: ExtractRequest): ExtractResponse
     @POST("ai/polish-task") suspend fun polishTask(@Body body: PolishTaskRequest): PolishTaskResponse
     @POST("ai/parse-expense") suspend fun parseExpense(@Body body: ParseExpenseRequest): ParseExpenseResponse
+    @POST("ai/parse-celebration") suspend fun parseCelebration(@Body body: ParseCelebrationRequest): ParseCelebrationResponse
     @POST("ai/feedback") suspend fun feedback(@Body body: AiFeedbackRequest): OkResponse
 
     @GET("ai/speech/config") suspend fun speechConfig(): SpeechConfig
@@ -191,6 +192,14 @@ interface OrgApi {
     @PUT("notification-rules/{id}") suspend fun updateRule(@Path("id") id: String, @Body body: UpsertNotificationRuleRequest): NotificationRule
 
     @GET("people/celebrations") suspend fun celebrations(@Query("days") days: Int = 30): CelebrationsResponse
+}
+
+/** "My birthdays & anniversaries": the user's own dates (not the team list under [OrgApi.celebrations]). */
+interface CelebrationApi {
+    @GET("me/celebrations") suspend fun list(): MyCelebrationsResponse
+    @POST("me/celebrations") suspend fun create(@Body body: SaveCelebrationRequest): MyCelebration
+    @PATCH("me/celebrations/{id}") suspend fun update(@Path("id") id: String, @Body body: JsonObject): MyCelebration
+    @DELETE("me/celebrations/{id}") suspend fun remove(@Path("id") id: String): OkResponse
 }
 
 interface HierarchyApi {

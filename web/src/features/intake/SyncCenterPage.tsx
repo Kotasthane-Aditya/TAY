@@ -51,11 +51,15 @@ function fmtValue(key: string, v: unknown): string {
 }
 
 /** "2 tasks & 1 expense" in the interface language (the intake store's reviewSummary is English-only). */
-function reviewText(tasks: number, expenses: number) {
-  const tk = t('{count, plural, one {# task} other {# tasks}}', { count: tasks })
-  const ex = t('{count, plural, one {# expense} other {# expenses}}', { count: expenses })
-  if (tasks && expenses) return t('{tasks} & {expenses}', { tasks: tk, expenses: ex })
-  return expenses ? ex : tk
+function reviewText(tasks: number, expenses: number, dates = 0) {
+  const parts = [
+    tasks > 0 || (!expenses && !dates) ? t('{count, plural, one {# task} other {# tasks}}', { count: tasks }) : '',
+    expenses > 0 ? t('{count, plural, one {# expense} other {# expenses}}', { count: expenses }) : '',
+    dates > 0 ? t('{count, plural, one {# date} other {# dates}}', { count: dates }) : '',
+  ].filter(Boolean)
+  if (parts.length === 3) return t('{a}, {b} & {c}', { a: parts[0], b: parts[1], c: parts[2] })
+  if (parts.length === 2) return t('{a} & {b}', { a: parts[0], b: parts[1] })
+  return parts[0]
 }
 
 function opFields(item: OutboxItem): [string, unknown][] {
@@ -284,7 +288,7 @@ export default function SyncCenterPage() {
                       {d.source === 'voice' ? t('Voice') : t('Text')} · {fmtRelative(d.createdAt)}
                     </span>
                     {d.status === 'awaiting_extraction' && <Badge tone="neutral">{t('Will process when online')}</Badge>}
-                    {d.status === 'ready_for_review' && <Badge tone="brand">{t('{summary} ready for review', { summary: reviewText(d.extraction?.candidates.length ?? 0, d.extraction?.expenses?.length ?? 0) })}</Badge>}
+                    {d.status === 'ready_for_review' && <Badge tone="brand">{t('{summary} ready for review', { summary: reviewText(d.extraction?.candidates.length ?? 0, d.extraction?.expenses?.length ?? 0, d.extraction?.celebrations?.length ?? 0) })}</Badge>}
                     {d.status === 'failed' && <Badge tone="danger">{t('Failed')}</Badge>}
                   </p>
                   {d.status === 'failed' && d.error && <p className="mt-0.5 text-xs text-danger">{t(d.error)}</p>}
