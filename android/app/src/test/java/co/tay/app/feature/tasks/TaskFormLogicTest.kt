@@ -57,6 +57,14 @@ class TaskFormLogicTest {
         assertNull(plain.numberOverride); assertNull(plain.assigneeIds); assertNull(plain.teamId)
     }
 
+    @Test fun individualAccountsSendTheChosenKindOthersDoNot() {
+        val f = TaskFormState(title = "Plan", kind = TaskKind.Organizational)
+        assertEquals(TaskKind.Organizational, TaskFormLogic.buildCreate(f, showAssign = false, showKind = true).kind)
+        assertNull(TaskFormLogic.buildCreate(f, showAssign = true, showKind = false).kind) // organisation accounts derive it
+        assertEquals(TaskKind.Individual, TaskFormLogic.buildCreate(TaskFormState(title = "Plan"), showAssign = false, showKind = true).kind)
+        assertEquals(TaskKind.Organizational, TaskFormLogic.emptyForm("me", TaskKind.Organizational).kind)
+    }
+
     private val base = Task(
         id = "t", title = "Old", description = "d", categoryId = "c1", priority = Priority.Medium, dueAt = Format.toIso(due), tags = listOf("a"),
         createdBy = "u1", assigneeIds = listOf("u1", "u2"), version = 3,
@@ -137,5 +145,17 @@ class TaskFormLogicTest {
         assertTrue(fu.followUpEnabled); assertEquals("Check approval", fu.followUpNote); assertEquals(Priority.Low, fu.followUpUrgency)
         val undone = TaskFormLogic.undoPolish(fu, form, setOf(PolishField.Title, PolishField.Tags, PolishField.FollowUp))
         assertEquals(form, undone)
+    }
+
+    @Test fun editingTheKindPatchesOnlyForIndividualAccounts() {
+        val task = base.copy(assigneeIds = listOf("u1"), kind = TaskKind.Individual)
+        val form = TaskFormLogic.fromTask(task)
+        assertEquals(TaskKind.Individual, form.kind)
+        assertTrue(TaskFormLogic.buildPatch(form, task, false, false, showKind = true).isEmpty())
+        val moved = form.copy(kind = TaskKind.Organizational)
+        assertEquals("organizational", TaskFormLogic.buildPatch(moved, task, false, false, showKind = true)["kind"]?.jsonPrimitive?.content)
+        assertFalse("kind" in TaskFormLogic.buildPatch(moved, task, false, false, showKind = false))
+        // a task cached before the kind existed counts as individual
+        assertTrue(TaskFormLogic.buildPatch(TaskFormLogic.fromTask(base), base, false, false, showKind = true).isEmpty())
     }
 }

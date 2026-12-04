@@ -63,9 +63,13 @@ import co.tay.app.core.designsystem.components.TayIconButton
 import co.tay.app.core.designsystem.components.Tone
 import co.tay.app.core.designsystem.isExpandedWidth
 import co.tay.app.core.utilities.Format
+import co.tay.app.feature.celebrations.CelebrationCardMode
+import co.tay.app.feature.celebrations.CelebrationDraft
+import co.tay.app.feature.celebrations.CelebrationDraftCard
 import co.tay.app.feature.expenses.DraftCardMode
 import co.tay.app.feature.expenses.ExpenseDraftCard
 import co.tay.app.feature.expenses.ExpenseRules
+import com.composables.icons.lucide.Cake
 import com.composables.icons.lucide.ChevronDown
 import com.composables.icons.lucide.ChevronUp
 import com.composables.icons.lucide.CircleCheck
@@ -82,7 +86,7 @@ import com.composables.icons.lucide.VolumeOff
 import com.composables.icons.lucide.Wallet
 import kotlinx.coroutines.launch
 
-data class ReviewNav(val toCapture: () -> Unit, val back: () -> Unit, val toTasks: () -> Unit, val toExpenses: () -> Unit, val toTask: (String) -> Unit, val toSync: () -> Unit)
+data class ReviewNav(val toCapture: () -> Unit, val back: () -> Unit, val toTasks: () -> Unit, val toExpenses: () -> Unit, val toTask: (String) -> Unit, val toSync: () -> Unit, val toCelebrations: () -> Unit = {})
 
 @Composable
 fun ReviewScreen(nav: ReviewNav, vm: ReviewViewModel = hiltViewModel()) {
@@ -97,14 +101,15 @@ fun ReviewScreen(nav: ReviewNav, vm: ReviewViewModel = hiltViewModel()) {
         onBack = { if (state.status == ReviewStatus.Review && state.editCount > 0) confirmLeave = true else nav.back() },
         actions = ReviewActions(
             editCandidate = vm::editCandidate, reset = vm::resetField, pickAlternative = vm::pickAlternative, setDeadline = vm::setDeadline,
-            chipDeadline = vm::chipDeadline, editExpense = vm::editExpense, acceptAll = vm::acceptAll, save = vm::save,
+            chipDeadline = vm::chipDeadline, editExpense = vm::editExpense, editCelebration = vm::editCelebration, acceptAll = vm::acceptAll, save = vm::save,
             editTranscript = { vm.editTranscript(); nav.toCapture() }, askDiscard = { confirmDiscard = true }, readAloud = vm::toggleReadAloud,
         ),
     )
     if (confirmDiscard) {
-        val many = state.candidates.isEmpty() && state.expenses.isNotEmpty()
+        val onlyExpenses = state.candidates.isEmpty() && state.celebrations.isEmpty() && state.expenses.isNotEmpty()
+        val onlyDates = state.candidates.isEmpty() && state.expenses.isEmpty() && state.celebrations.isNotEmpty()
         ConfirmDialog(
-            title = if (many) "Discard these expenses?" else "Discard these tasks?",
+            title = if (onlyExpenses) "Discard these expenses?" else if (onlyDates) "Discard these dates?" else "Discard these tasks?",
             message = "Everything extracted and the transcript will be thrown away. Nothing has been saved yet.",
             confirmLabel = "Discard", destructive = true,
             onConfirm = { confirmDiscard = false; vm.discard(); nav.toCapture() }, onDismiss = { confirmDiscard = false },
@@ -127,6 +132,7 @@ data class ReviewActions(
     val setDeadline: (String, String?) -> Unit,
     val chipDeadline: (String, String?) -> Unit,
     val editExpense: (String, co.tay.app.feature.expenses.ExpenseField?, (co.tay.app.feature.expenses.ExpenseDraft) -> co.tay.app.feature.expenses.ExpenseDraft) -> Unit,
+    val editCelebration: (String, (CelebrationDraft) -> CelebrationDraft) -> Unit,
     val acceptAll: () -> Unit,
     val save: () -> Unit,
     val editTranscript: () -> Unit,
@@ -141,6 +147,8 @@ private sealed interface ReviewRow {
     data class Task(val c: CandidateDraft, val index: Int) : ReviewRow { override val key = "task-${c.candidateId}" }
     data object ExpensesTitle : ReviewRow { override val key = "expenses-title" }
     data class Expense(val x: co.tay.app.feature.expenses.ExpenseDraft, val index: Int) : ReviewRow { override val key = "exp-${x.candidateId}" }
+    data object CelebrationsTitle : ReviewRow { override val key = "celebrations-title" }
+    data class Celebration(val d: CelebrationDraft, val index: Int) : ReviewRow { override val key = "cel-${d.candidateId}" }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -185,16 +193,17 @@ private fun ReviewBody(state: ReviewUiState, actions: ReviewActions, padding: Pa
         ReviewLogic.computeSpans(payload.transcript, payload.extraction.candidates.map { it.candidateId to it.sourceText }, payload.extraction.discardedText).first
             .mapNotNull { it.candidateId }.toSet()
     }
-    val rows: List<ReviewRow> = remember(state.candidates, state.expenses, wide) {
+    val rows: List<ReviewRow> = remember(state.candidates, state.expenses, state.celebrations, wide) {
         buildList {
             add(ReviewRow.Header)
             if (!wide) add(ReviewRow.TranscriptRow)
             state.candidates.forEachIndexed { i, cd -> add(ReviewRow.Task(cd, i)) }
             if (state.expenses.isNotEmpty()) { add(ReviewRow.ExpensesTitle); state.expenses.forEachIndexed { i, x -> add(ReviewRow.Expense(x, i)) } }
+            if (state.celebrations.isNotEmpty()) { add(ReviewRow.CelebrationsTitle); state.celebrations.forEachIndexed { i, d -> add(ReviewRow.Celebration(d, i)) } }
         }
     }
     fun jumpTo(candidateId: String) {
-        val idx = rows.indexOfFirst { it.key == "task-$candidateId" || it.key == "exp-$candidateId" }
+        val idx = rows.indexOfFirst { it.key == "task-$candidateId" || it.key == "exp-$candidateId" || it.key == "cel-$candidateId" }
         if (idx >= 0) scope.launch { listState.animateScrollToItem(idx) }
     }
     androidx.compose.runtime.LaunchedEffect(jumpRequest) { jumpRequest?.let { jumpTo(it); onJumped() } }
@@ -238,7 +247,7 @@ private fun ReviewBody(state: ReviewUiState, actions: ReviewActions, padding: Pa
                             if (cd.savedTaskId != null) SavedRow(cd.title.trim().ifBlank { "Task ${row.index + 1}" })
                             else CandidateCard(
                                 draft = cd, index = row.index, total = state.candidates.size, active = activeId == cd.candidateId,
-                                categories = state.categories, people = state.people, canAssign = state.canAssign,
+                                categories = state.categories, people = state.people, canAssign = state.canAssign, showKind = state.showKind,
                                 serverErrors = state.taskErrors[cd.candidateId].orEmpty(), sourceQuote = cd.candidateId !in sourceMatched, disabled = state.saving,
                                 onEdit = { f, ch -> actions.editCandidate(cd.candidateId, f, ch) }, onReset = { actions.reset(cd.candidateId, it) },
                                 onPickAlternative = { actions.pickAlternative(cd.candidateId, it) }, onSetDeadline = { actions.setDeadline(cd.candidateId, it) },
@@ -258,6 +267,21 @@ private fun ReviewBody(state: ReviewUiState, actions: ReviewActions, padding: Pa
                             else ExpenseDraftCard(
                                 x, row.index, state.expenses.size, onEdit = { f, ch -> actions.editExpense(x.candidateId, f, ch) }, mode = DraftCardMode.Include,
                                 serverErrors = state.expenseErrors[x.candidateId].orEmpty(), disabled = state.saving, showErrors = state.showErrors,
+                            )
+                        }
+                        ReviewRow.CelebrationsTitle -> Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Lucide.Cake, null, Modifier.size(20.dp), tint = c.danger)
+                                Text("Birthdays & anniversaries detected", style = MaterialTheme.typography.titleMedium, color = c.fg, modifier = Modifier.semantics { heading() })
+                            }
+                            Text("Saved to your private list of dates", style = MaterialTheme.typography.bodySmall, color = c.subtle)
+                        }
+                        is ReviewRow.Celebration -> {
+                            val d = row.d
+                            if (state.savedCelebrations.any { it.candidateId == d.candidateId }) SavedRow(d.name.trim().ifBlank { "Date ${row.index + 1}" })
+                            else CelebrationDraftCard(
+                                d, row.index, state.celebrations.size, onChange = { ch -> actions.editCelebration(d.candidateId, ch) }, mode = CelebrationCardMode.Include,
+                                serverErrors = state.celebrationErrors[d.candidateId].orEmpty(), disabled = state.saving, showErrors = state.showErrors,
                             )
                         }
                     }
@@ -286,7 +310,7 @@ private fun Header(state: ReviewUiState, payload: ReviewPayload, actions: Review
     val e = payload.extraction
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
-            "We found ${reviewSummary(state.candidates.size, state.expenses.size)} in ${if (payload.source == CaptureSource.Voice) "what you said" else "your text"}. Check the details, then save. Nothing is saved until you confirm.",
+            "We found ${reviewSummary(state.candidates.size, state.expenses.size, state.celebrations.size)} in ${if (payload.source == CaptureSource.Voice) "what you said" else "your text"}. Check the details, then save. Nothing is saved until you confirm.",
             style = MaterialTheme.typography.bodyMedium, color = c.muted,
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
@@ -296,7 +320,11 @@ private fun Header(state: ReviewUiState, payload: ReviewPayload, actions: Review
         if (payload.draftId != null && payload.capturedAt != null) {
             InfoBanner("Captured offline on ${Format.date(payload.capturedAt, withTime = true)}. The assistant extracted these when you reconnected.", icon = Lucide.CloudOff)
         }
-        if (!state.online) InfoBanner("You're offline. Saving will store the items on this device and sync later.", tone = Tone.Warning, icon = Lucide.CloudOff)
+        if (!state.online) InfoBanner(
+            if (state.celebrations.isNotEmpty()) "You're offline. Tasks and expenses will be stored on this device and synced later; birthdays and anniversaries can only be saved once you're back online."
+            else "You're offline. Saving will store the items on this device and sync later.",
+            tone = Tone.Warning, icon = Lucide.CloudOff,
+        )
         if (state.candidates.isNotEmpty() && state.candidates.all { it.include && ReviewLogic.lowestConfidence(it.original) < ConfidenceLevel.LOW_THRESHOLD }) {
             InfoBanner("The assistant wasn't confident about these. Please review each one.", tone = Tone.Warning, icon = Lucide.TriangleAlert)
         }
@@ -315,9 +343,11 @@ private fun ReviewFooter(state: ReviewUiState, actions: ReviewActions, onJump: (
     val c = TayTheme.colors
     val n = state.candidates.size
     val m = state.expenses.size
+    val k = state.celebrations.size
     val selection = listOfNotNull(
         if (n > 0) "${state.selectedTasks} of $n task${if (n == 1) "" else "s"}" else null,
         if (m > 0) "${state.selectedExpenses} of $m expense${if (m == 1) "" else "s"}" else null,
+        if (k > 0) "${state.selectedCelebrations} of $k date${if (k == 1) "" else "s"}" else null,
     ).joinToString(" · ") + " selected"
     Column(
         Modifier.fillMaxWidth().background(c.surface).border(1.dp, c.border).navigationBarsPadding().padding(horizontal = AppDimensions.gutter, vertical = 10.dp),
@@ -340,9 +370,9 @@ private fun ReviewFooter(state: ReviewUiState, actions: ReviewActions, onJump: (
                 }
             }
         }
-        if (state.selectedTasks + state.selectedExpenses == 0) Text("Select at least one item to save.", style = MaterialTheme.typography.bodySmall, color = c.subtle)
+        if (state.selectedTasks + state.selectedExpenses + state.selectedCelebrations == 0) Text("Select at least one item to save.", style = MaterialTheme.typography.bodySmall, color = c.subtle)
         TayButton(
-            if (state.saving) "Saving…" else "Save ${reviewSummary(state.selectedTasks, state.selectedExpenses)}", actions.save, Modifier.fillMaxWidth(),
+            if (state.saving) "Saving…" else "Save ${reviewSummary(state.selectedTasks, state.selectedExpenses, state.selectedCelebrations)}", actions.save, Modifier.fillMaxWidth(),
             size = ButtonSize.Lg, loading = state.saving, enabled = !state.blocked && !state.saving,
         )
     }
@@ -354,13 +384,14 @@ private fun DoneState(state: ReviewUiState, nav: ReviewNav, modifier: Modifier) 
     val queued = state.queuedSaves > 0
     val tasks = state.savedTasks
     val exps = state.savedExpenses
+    val dates = state.savedCelebrations
     ContentWidth(maxWidth = AppDimensions.FormMaxWidth) {
         Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(AppDimensions.gutter), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             TayCard {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Icon(if (queued) Lucide.CloudOff else Lucide.CircleCheck, null, Modifier.size(40.dp), tint = if (queued) c.warning else c.success)
                     Text(
-                        "${reviewSummary(tasks.size, exps.size)} ${if (queued) "saved on this device" else "saved"}",
+                        "${reviewSummary(tasks.size, exps.size, dates.size)} ${if (queued) "saved on this device" else "saved"}",
                         style = MaterialTheme.typography.titleLarge, color = c.fg, textAlign = TextAlign.Center,
                         modifier = Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite },
                     )
@@ -392,8 +423,20 @@ private fun DoneState(state: ReviewUiState, nav: ReviewNav, modifier: Modifier) 
                     }
                 }
             }
+            if (dates.isNotEmpty()) TayCard(contentPadding = 0.dp) {
+                Column {
+                    dates.forEachIndexed { i, d ->
+                        if (i > 0) TayDivider()
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Lucide.Cake, null, Modifier.size(16.dp), tint = c.subtle)
+                            Text(d.name.ifBlank { "Date ${i + 1}" }, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = c.fg, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 TayButton("Capture more", nav.toCapture, variant = ButtonVariant.Secondary, leadingIcon = Lucide.Mic)
+                if (dates.isNotEmpty()) TayButton("Go to my dates", nav.toCelebrations, variant = if (tasks.isNotEmpty() || exps.isNotEmpty()) ButtonVariant.Secondary else ButtonVariant.Primary, leadingIcon = Lucide.Cake)
                 if (exps.isNotEmpty()) TayButton("Go to Accounts", nav.toExpenses, variant = if (tasks.isNotEmpty()) ButtonVariant.Secondary else ButtonVariant.Primary, leadingIcon = Lucide.Wallet)
                 if (tasks.isNotEmpty()) TayButton("Go to tasks", nav.toTasks, leadingIcon = Lucide.ListChecks)
             }

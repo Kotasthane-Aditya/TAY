@@ -17,6 +17,7 @@ const SORTS = {
   priority: "FIELD(t.priority, 'URGENT', 'HIGH', 'MEDIUM', 'LOW'), t.due_at IS NULL, t.due_at ASC, t.id",
   '-updatedAt': 't.updated_at DESC, t.id',
   createdAt: 't.created_at ASC, t.id',
+  '-createdAt': 't.created_at DESC, t.id',
 };
 const CLIENT_STATUSES = ['pending', 'in_progress', 'completed', 'overdue'];
 const FU_STATUSES = ['pending', 'done', 'rescheduled'];
@@ -55,7 +56,10 @@ export default async function taskRoutes(app, deps) {
     const params = [];
     const scope = q.scope ?? 'mine';
     if (q.kind !== undefined && q.kind !== '' && !KINDS.includes(q.kind)) fieldError({ kind: 'Kind must be individual or organizational' });
-    if (q.kind === 'individual') {
+    if (q.kind && a.accountType !== 'business') {
+      // Individual accounts store the kind on the task (NULL = individual: personal to-dos made before the column existed).
+      where.push(q.kind === 'individual' ? "(t.kind IS NULL OR t.kind = 'INDIVIDUAL')" : "t.kind = 'ORGANIZATIONAL'");
+    } else if (q.kind === 'individual') {
       // `kind` replaces `scope` (clients still send a legacy scope so older servers keep working). Visibility is applied by loadTasks.
       where.push(INDIVIDUAL_SQL);
       params.push(a.userId, a.userId);
@@ -271,6 +275,15 @@ export default async function taskRoutes(app, deps) {
         changed.push('categoryId');
         sets.push('category_id = UUID_TO_BIN(?)');
         params.push(categoryId);
+      }
+      if (b.kind !== undefined) {
+        if (!KINDS.includes(b.kind)) fieldError({ kind: 'Kind must be individual or organizational' });
+        // Only individual accounts store a kind; business accounts derive it from the assignees, so the field is ignored there.
+        if (a.accountType !== 'business' && b.kind !== t.kind) {
+          changed.push('kind');
+          sets.push('kind = ?');
+          params.push(b.kind === 'organizational' ? 'ORGANIZATIONAL' : 'INDIVIDUAL');
+        }
       }
       if (changed.length) await logActivity(tx, { orgId, taskId: t.id, type: 'updated', actorId: me, requestId: req.id, message: `Updated ${changed.join(', ')}` });
 
@@ -517,7 +530,7 @@ export default async function taskRoutes(app, deps) {
       if (!PRIORITIES.includes(priority)) errors.push('Priority must be High, Medium or Low');
       if (dueDate && Number.isNaN(new Date(dueDate).getTime())) errors.push(`Invalid due date "${dueDate}"`);
       const emails = (str(r?.assigneeEmails) ?? '').split(/[;,]/).map((s) => s.trim().toLowerCase()).filter(Boolean);
-      const people = emails.map((e) => dir.find((u) => u.email.toLowerCase() === e));
+      const people = emails.map((e) => dir.find((u) => (u.email ?? '').toLowerCase() === e));
       emails.forEach((e, i) => {
         if (!people[i]) errors.push(`No employee with email ${e}`);
         else if (people[i].status !== 'ACTIVE' || !people[i].is_active) errors.push(`${e} is deactivated`);

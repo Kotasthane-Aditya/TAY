@@ -81,12 +81,21 @@ class TasksViewModelKindTest {
         assertEquals("organizational", queries.last().kind); assertEquals("org", queries.last().scope)
     }
 
-    @Test fun `individual account has no kind and sends the old mine query`() {
-        val m = vm(solo, prefs(stored = TaskKind.Individual))
-        assertNull(m.state.value.filters.kind)
-        assertNull(queries.last().kind); assertEquals("mine", queries.last().scope)
-        m.setKind(TaskKind.Individual) // never reachable from the UI; must not change anything
-        assertNull(m.state.value.filters.kind); assertNull(queries.last().kind)
+    @Test fun `individual account has the same two lists and starts on Individual`() {
+        val m = vm(solo)
+        assertEquals(TaskKind.Individual, m.state.value.filters.kind)
+        assertEquals("individual", queries.last().kind); assertEquals("mine", queries.last().scope)
+        m.setKind(TaskKind.Organizational)
+        assertEquals(TaskKind.Organizational, m.state.value.filters.kind)
+        assertEquals("organizational", queries.last().kind); assertEquals("mine", queries.last().scope) // no task.view_all: never org
+    }
+
+    @Test fun `individual account restores its last choice and saves a new one`() {
+        val p = prefs(stored = TaskKind.Organizational)
+        val m = vm(solo, p)
+        assertEquals(TaskKind.Organizational, m.state.value.filters.kind)
+        m.setKind(TaskKind.Individual)
+        coVerify { p.setTaskKind("s1", TaskKind.Individual) }
     }
 
     @Test fun `last choice is restored on start`() {

@@ -2,7 +2,9 @@ import { useId, type ReactNode } from 'react'
 import { AlertTriangle, RotateCcw, Sparkles } from 'lucide-react'
 import { Badge, ConfidencePill, Input, Segmented, Select, Switch, Textarea } from '@/components/ui/primitives'
 import { cn, fromLocalInput, toLocalInput } from '@/lib/format'
-import { usePermission } from '@/store/authStore'
+import { usePermission, useAuthStore } from '@/store/authStore'
+import { useT } from '@/i18n'
+import { TASK_KIND_LABEL, TASK_KINDS, type TaskKind } from '@/lib/taskKind'
 import { useIntakeStore, type CandidateDraft, type EditableField } from '@/store/intakeStore'
 import { useLookupStore } from '@/store/lookupStore'
 import type { Priority } from '@/types/models'
@@ -93,6 +95,9 @@ export function CandidateCard({ draft: c, index, total, active, onActivate }: Ca
   const update = useIntakeStore((s) => s.updateCandidate)
   const categories = useLookupStore((s) => s.categories)
   const canAssign = usePermission('task.assign')
+  const { t } = useT()
+  // Individual accounts have no one to assign to; they choose which list the task goes to instead.
+  const chooseKind = useAuthStore((s) => s.user?.accountType !== 'business')
   const uid = useId()
   const o = c.original
   const color = candidateColor(index)
@@ -259,6 +264,20 @@ export function CandidateCard({ draft: c, index, total, active, onActivate }: Ca
             </div>
           )}
         </AiField>
+
+        {chooseKind && (
+          <div className="flex flex-col gap-1.5">
+            <span className="text-sm font-medium text-fg">{t('Task kind')}</span>
+            <div>
+              <Segmented<TaskKind>
+                label={t('Task kind')}
+                value={c.kind ?? 'individual'}
+                onChange={(kind) => update(c.candidateId, { kind })}
+                options={TASK_KINDS.map((k) => ({ value: k, label: t(TASK_KIND_LABEL[k]) }))}
+              />
+            </div>
+          </div>
+        )}
 
         {canAssign && (
           <AssigneePicker id={ids.assignees} label="Assignee" hint="Defaults to you" value={c.assigneeIds} onChange={(assigneeIds) => set({ assigneeIds }, 'assigneeIds')} />

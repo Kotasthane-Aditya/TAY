@@ -8,6 +8,9 @@ import co.tay.app.core.session.SessionManager
 import co.tay.app.core.voice.SpeechOutput
 import co.tay.app.core.voice.VoiceFactory
 import co.tay.app.data.remote.dto.CandidateDeadline
+import co.tay.app.data.remote.dto.CelebrationCandidate
+import co.tay.app.data.remote.dto.MyCelebration
+import co.tay.app.data.remote.dto.SaveCelebrationRequest
 import co.tay.app.data.remote.dto.CreateTaskRequest
 import co.tay.app.data.remote.dto.ExtractResponse
 import co.tay.app.data.remote.dto.ScoredString
@@ -15,6 +18,7 @@ import co.tay.app.data.remote.dto.TaskCandidate
 import co.tay.app.domain.model.Task
 import co.tay.app.domain.model.User
 import co.tay.app.domain.repository.AiRepository
+import co.tay.app.domain.repository.CelebrationRepository
 import co.tay.app.domain.repository.ExpenseRepository
 import co.tay.app.domain.repository.LookupRepository
 import co.tay.app.domain.repository.QueuedResult
@@ -45,7 +49,9 @@ class ReviewViewModelTest {
     private val session = ReviewSession(TayJson)
     private val tasks = mockk<TaskRepository>()
     private val expenses = mockk<ExpenseRepository>(relaxed = true)
+    private val celebrations = mockk<CelebrationRepository>()
     private val ai = mockk<AiRepository>(relaxed = true)
+    private val savedDates = mutableListOf<SaveCelebrationRequest>()
     private val created = mutableListOf<CreateTaskRequest>()
 
     private fun candidate(id: String, title: String) = TaskCandidate(id, title.lowercase(), actionItem = ScoredString(title, 0.9), deadline = CandidateDeadline("2026-12-01T12:30:00Z", "dec 1", 0.9))
@@ -61,7 +67,7 @@ class ReviewViewModelTest {
             every { notice } returns MutableStateFlow(null)
         }
         val voice = mockk<VoiceFactory> { every { speechOutput() } returns output }
-        return ReviewViewModel(session, tasks, expenses, ai, lookup, auth, FakeNetworkMonitor(true), voice, CoroutineScope(SupervisorJob() + dispatcher))
+        return ReviewViewModel(session, tasks, expenses, celebrations, ai, lookup, auth, mockk<co.tay.app.core.datastore.UserPreferences>(relaxed = true), FakeNetworkMonitor(true), voice, CoroutineScope(SupervisorJob() + dispatcher))
     }
 
     @Before fun setUp() {
@@ -71,6 +77,10 @@ class ReviewViewModelTest {
             AppResult.Success(QueuedResult(Task(id = "srv-${created.size}", title = r.title), queued = false))
         }
         coEvery { ai.feedback(any()) } returns AppResult.Success(Unit)
+        coEvery { celebrations.create(any()) } answers {
+            val r = firstArg<SaveCelebrationRequest>(); savedDates += r
+            AppResult.Success(MyCelebration(id = "cel-srv-${savedDates.size}", kind = r.kind, name = r.name, month = r.month, day = r.day, source = r.source))
+        }
     }
 
     @After fun tearDown() { Dispatchers.resetMain() }
@@ -145,5 +155,83 @@ class ReviewViewModelTest {
         vm.discard()
         assertNull(session.payload.value); assertEquals(ReviewStatus.Empty, vm.state.value.status)
         coVerify { ai.deleteDraft("d9") }
+    }
+
+    private fun date(id: String, name: String, month: Int = 12, day: Int = 31, kind: String = "birthday") =
+        CelebrationCandidate(candidateId = id, kind = kind, name = name, month = month, day = day, sourceText = "remind me on 31 dec")
+
+    private fun openDates(vararg d: CelebrationCandidate, tasks: List<TaskCandidate> = emptyList()) =
+        session.open(ReviewPayload(ExtractResponse(extractionId = "ex-1", candidates = tasks, celebrations = d.toList()), "t", "en-IN", CaptureSource.Voice))
+
+    @Test fun aCaptureWithOnlyADateIsReviewableAndSavesToMyDates() {
+        openDates(date("d1", "Aditya"))
+        val vm = vm()
+        assertEquals(ReviewStatus.Review, vm.state.value.status)
+        assertEquals(1, vm.state.value.selectedCelebrations)
+        assertEquals(false, vm.state.value.blocked)
+        vm.save()
+        val s = vm.state.value
+        assertEquals(ReviewStatus.Done, s.status)
+        assertEquals(1, savedDates.size)
+        assertEquals(SaveCelebrationRequest("birthday", "Aditya", 12, 31, null, null, "ai"), savedDates[0])
+        assertEquals(listOf("Aditya"), s.savedCelebrations.map { it.name })
+        coVerify(exactly = 0) { tasks.create(any()) }
+        coVerify(exactly = 1) { ai.feedback(match { it.candidateId == "d1" && it.accepted && it.corrections.isEmpty() }) }
+        assertNull(session.payload.value)
+    }
+
+    @Test fun editedAndExcludedDatesAreRespectedAndTasksStillSave() {
+        openDates(date("d1", "Aditya"), date("d2", "Priya", 2, 14, "anniversary"), tasks = listOf(candidate("c1", "Send report")))
+        val vm = vm()
+        vm.editCelebration("d1") { it.copy(name = "Aditya K", year = "1993") }
+        vm.editCelebration("d2") { it.copy(include = false) }
+        assertEquals(2, vm.state.value.editCount) // one changed date + one excluded date
+        vm.save()
+        assertEquals(ReviewStatus.Done, vm.state.value.status)
+        assertEquals(1, created.size)
+        assertEquals(listOf(SaveCelebrationRequest("birthday", "Aditya K", 12, 31, 1993, null, "ai")), savedDates)
+        coVerify(exactly = 1) { ai.feedback(match { it.candidateId == "d2" && !it.accepted }) }
+    }
+
+    @Test fun anIncompleteDateBlocksSavingUntilFixed() {
+        openDates(date("d1", "Aditya", month = 0, day = 0))
+        val vm = vm()
+        assertTrue(vm.state.value.blocked)
+        assertEquals(IssueKind.Celebration, vm.state.value.issues.first().kind)
+        vm.save()
+        assertTrue(savedDates.isEmpty()); assertTrue(vm.state.value.showErrors)
+        vm.editCelebration("d1") { it.copy(day = "31", month = 12) }
+        assertEquals(false, vm.state.value.blocked)
+    }
+
+    @Test fun aFailedDateKeepsEarlierSavesAndRetryNeverDuplicates() {
+        openDates(date("d1", "Aditya"), date("d2", "Priya", 2, 14, "anniversary"))
+        var fail = true
+        coEvery { celebrations.create(match { it.name == "Priya" }) } answers {
+            if (fail) AppResult.Failure(ApiError(ErrorKind.Validation, "Bad day", fields = mapOf("day" to "No such day", "bogus" to "x")))
+            else AppResult.Success(MyCelebration(id = "cel-p", name = "Priya", kind = "anniversary", month = 2, day = 14, source = "ai"))
+        }
+        val vm = vm()
+        vm.save()
+        var s = vm.state.value
+        assertEquals(ReviewStatus.Review, s.status)
+        assertTrue(s.error!!.startsWith("Couldn't save"))
+        assertEquals(mapOf("day" to "No such day"), s.celebrationErrors["d2"])
+        assertEquals(listOf("d1"), s.savedCelebrations.map { it.candidateId })
+        fail = false
+        vm.save()
+        s = vm.state.value
+        assertEquals(ReviewStatus.Done, s.status)
+        assertEquals(listOf("d1", "d2"), s.savedCelebrations.map { it.candidateId })
+        coVerify(exactly = 1) { celebrations.create(match { it.name == "Aditya" }) }
+    }
+
+    @Test fun aServerWithoutCelebrationsStillWorks() {
+        open(candidate("c1", "Send report"))
+        val vm = vm()
+        assertTrue(vm.state.value.celebrations.isEmpty())
+        vm.save()
+        assertEquals(ReviewStatus.Done, vm.state.value.status)
+        coVerify(exactly = 0) { celebrations.create(any()) }
     }
 }

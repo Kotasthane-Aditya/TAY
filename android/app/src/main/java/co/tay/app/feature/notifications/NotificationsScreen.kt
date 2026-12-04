@@ -119,7 +119,7 @@ private data class TypeMeta(val icon: ImageVector, val bg: @Composable () -> Col
 @Composable
 private fun metaFor(n: AppNotification): TypeMeta {
     val c = TayTheme.colors
-    if (n.type == "system" && n.link?.startsWith("/admin/celebrations") == true) return TypeMeta(Lucide.Cake, { c.dangerSoft }, { c.danger }, tr("Celebration"))
+    if (n.type == "system" && (n.link?.startsWith("/admin/celebrations") == true || n.link?.startsWith("/app/celebrations") == true)) return TypeMeta(Lucide.Cake, { c.dangerSoft }, { c.danger }, tr("Celebration"))
     return when (n.type) {
         "task_assigned" -> TypeMeta(Lucide.UserPlus, { c.brandSoftOpaque }, { c.brandStrong }, tr("Task assigned"))
         "task_updated" -> TypeMeta(Lucide.PencilLine, { c.infoSoft }, { c.info }, tr("Task updated"))

@@ -1,16 +1,18 @@
 // In-process mock of the backend REST API. Each handler honours the contracts in
 // ../contracts.ts, including auth, RBAC, validation errors and version conflicts,
 // so the client behaves identically against the real Spring Boot service.
+import { classifyLoginIdentifier, maskPhone, phoneKey } from '@/lib/loginIdentifier'
 import { addMinutes, differenceInHours, eachDayOfInterval, endOfDay, format, startOfDay, startOfWeek, subDays } from 'date-fns'
 import type { HttpMethod, MockHandler } from '../http'
 import type * as C from '../contracts'
 import type { ActivityEntry, ActivityType, AppNotification, Category, Designation, EntryCategory, EntryType, Expense, OrgInvite, Permission, Priority, RoleDef, Task, TaskStatus, User } from '@/types/models'
 import { categoriesFor as entryCategoriesFor, isCategoryOf, onlyType } from '@/lib/accounts'
-import { db, persist, type StoredDesignation, type StoredInvite, type StoredJoinRequest } from './db'
-import { extract, parseExpenses, polishTask } from './nlp'
+import { db, persist, type StoredCelebration, type StoredDesignation, type StoredInvite, type StoredJoinRequest } from './db'
+import { extract, parseCelebrations, parseExpenses, polishTask } from './nlp'
 import { env } from '@/config/env'
 import { uid } from '@/lib/id'
 import { filterByKind, isTaskKind } from '@/lib/taskKind'
+import { daysInMonth, MIN_YEAR } from '@/lib/celebrations'
 
 type Ctx = { user: User; query: Record<string, unknown>; body: any; params: Record<string, string> }
 type PublicCtx = Omit<Ctx, 'user'> & { user?: User }
@@ -168,6 +170,7 @@ function createTask(u: User, b: C.CreateTaskRequest): Task {
   validate({
     title: !b.title?.trim() && 'Title is required',
     priority: !['high', 'medium', 'low'].includes(b.priority) && 'Choose a priority',
+    kind: b.kind !== undefined && !isTaskKind(b.kind) && 'Kind must be individual or organizational',
     dueAt: b.dueAt && isNaN(Date.parse(b.dueAt)) && 'Invalid date',
   })
   // Idempotency: offline retries with the same clientId return the original task.
@@ -200,6 +203,8 @@ function createTask(u: User, b: C.CreateTaskRequest): Task {
     teamId: b.teamId,
     orgId: u.orgId && assignees.some((a) => a !== u.id) ? u.orgId : cat?.orgId,
     source: b.source,
+    // Individual accounts store the kind (default individual); business accounts derive it from the assignees.
+    kind: u.accountType === 'business' ? undefined : b.kind === 'organizational' ? 'organizational' : 'individual',
     carryForwardCount: 0,
     attachments: [],
     version: 1,
@@ -273,10 +278,17 @@ const pub = (method: HttpMethod, path: string, handler: PublicHandler) => route(
 // ----- Auth -----
 pub('POST', '/auth/login', ({ body }) => {
   const b = body as C.LoginRequest
-  validate({ email: !b?.email && 'Email is required', password: !b?.password && 'Password is required' })
-  const u = db().users.find((x) => x.email.toLowerCase() === b.email.trim().toLowerCase())
-  const cred = u && db().credentials.find((c) => c.userId === u.id)
-  if (!u || !cred || cred.password !== b.password) fail(401, 'UNAUTHENTICATED', 'Incorrect email or password')
+  const id = classifyLoginIdentifier(b?.email ?? b?.phone ?? '')
+  validate({
+    identifier: id.kind === 'invalid' && (id.reason === 'empty' ? 'Enter your email or phone number' : 'Enter a valid email or phone number'),
+    password: !b?.password && 'Password is required',
+  })
+  // A phone number isn't unique: the account whose password matches is the one signing in.
+  const matches = db().users.filter((x) =>
+    id.kind === 'email' ? x.email.toLowerCase() === id.email : id.kind === 'phone' && !!x.phone && phoneKey(x.phone) === phoneKey(id.phone),
+  )
+  const u = matches.find((x) => db().credentials.find((c) => c.userId === x.id)?.password === b.password)
+  if (!u) fail(401, 'UNAUTHENTICATED', id.kind === 'phone' ? 'Incorrect phone number or password' : 'Incorrect email or password')
   blockUnapprovedMember(u!)
   if (!u!.active) fail(403, 'FORBIDDEN', 'This account has been deactivated. Contact your administrator.')
   return session(u!)
@@ -299,21 +311,25 @@ function orgName(orgId?: string) {
 
 pub('POST', '/auth/register', ({ body }) => {
   const b = body as C.RegisterRequest
+  const email = (b?.email ?? '').trim().toLowerCase()
+  const phone = (b?.phone ?? '').trim()
   validate({
     name: !b?.name?.trim() && 'Name is required',
-    email: !EMAIL_RE.test(b?.email ?? '') && 'Enter a valid email',
+    phone: !phone ? 'Phone number is required' : classifyLoginIdentifier(phone).kind !== 'phone' && 'Enter a valid phone number',
+    email: !!email && !EMAIL_RE.test(email) && 'Enter a valid email',
     password: passwordIssue(b?.password),
   })
-  if (db().users.some((u) => u.email.toLowerCase() === b.email.toLowerCase())) fail(409, 'DUPLICATE', 'An account with this email already exists', { fields: { email: 'Already registered' } })
+  if (email && db().users.some((u) => u.email.toLowerCase() === email)) fail(409, 'DUPLICATE', 'An account with this email already exists', { fields: { email: 'Already registered' } })
+  if (db().users.some((u) => !!u.phone && phoneKey(u.phone) === phoneKey(phone))) fail(409, 'DUPLICATE', 'An account with this phone number already exists', { fields: { phone: 'Already registered' } })
   const u: User = {
     id: uid('u'),
     name: b.name.trim(),
-    email: b.email.trim().toLowerCase(),
-    phone: b.phone,
+    email, // '' for phone-only accounts, like the real API
+    phone,
     accountType: 'individual',
     role: 'individual',
     permissions: ['task.create', 'report.view'],
-    active: false, // activated after OTP
+    active: true, // instant sign-up: no verification step
     onboarded: false,
     language: 'en-IN',
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -323,16 +339,17 @@ pub('POST', '/auth/register', ({ body }) => {
   }
   db().users.push(u)
   db().credentials.push({ userId: u.id, password: b.password })
-  return otpFor(u, 'register')
+  persist()
+  return { kind: 'session', session: session(u) } satisfies C.RegisterResponse
 })
 
-function otpFor(u: User, purpose: 'register' | 'reset'): C.OtpChallenge {
+function otpFor(u: User, purpose: 'register' | 'reset', channel: 'email' | 'sms' = 'email'): C.OtpChallenge {
   const challengeId = uid('otp')
   const expiresAt = addMinutes(new Date(), 10).toISOString()
   // Mock OTP is always 123456. The real service delivers via email/SMS.
-  db().otps[challengeId] = { code: '123456', userId: u.id, purpose, expiresAt }
+  db().otps[challengeId] = { code: '123456', userId: u.id, purpose, expiresAt, channel }
   persist()
-  return { challengeId, channel: 'email', destinationMasked: mask(u.email), expiresAt }
+  return { challengeId, channel, destinationMasked: channel === 'sms' ? maskPhone(u.phone ?? '') : mask(u.email), expiresAt }
 }
 
 pub('POST', '/auth/otp/verify', ({ body }) => {
@@ -368,16 +385,20 @@ pub('POST', '/auth/otp/resend', ({ body }) => {
   if (!ch) fail(400, 'INVALID_OTP', 'Challenge not found. Start again.')
   ch.expiresAt = addMinutes(new Date(), 10).toISOString()
   const u = db().users.find((x) => x.id === ch.userId)!
-  return { challengeId: body.challengeId, channel: 'email', destinationMasked: mask(u.email), expiresAt: ch.expiresAt } satisfies C.OtpChallenge
+  const channel = ch.channel ?? 'email'
+  return { challengeId: body.challengeId, channel, destinationMasked: channel === 'sms' ? maskPhone(u.phone ?? '') : mask(u.email), expiresAt: ch.expiresAt } satisfies C.OtpChallenge
 })
 
 pub('POST', '/auth/password/forgot', ({ body }) => {
   const b = body as C.ForgotPasswordRequest
-  validate({ email: !EMAIL_RE.test(b?.email ?? '') && 'Enter a valid email' })
-  const u = db().users.find((x) => x.email.toLowerCase() === b.email.toLowerCase())
+  const id = classifyLoginIdentifier(b?.email ?? b?.phone ?? '')
+  const key = b?.email !== undefined ? 'email' : 'phone'
+  validate({ [key]: id.kind === 'invalid' && (id.reason === 'empty' ? 'Enter your email or phone number' : 'Enter a valid email or phone number') })
+  const u = db().users.find((x) => (id.kind === 'email' ? x.email.toLowerCase() === id.email : id.kind === 'phone' && !!x.phone && phoneKey(x.phone) === phoneKey(id.phone)) && x.active)
+  const channel = id.kind === 'phone' ? 'sms' : 'email'
   // Do not reveal whether the account exists: return a challenge either way.
-  if (!u) return { challengeId: uid('otp'), channel: 'email', destinationMasked: mask(b.email), expiresAt: addMinutes(new Date(), 10).toISOString() }
-  return otpFor(u, 'reset')
+  if (!u) return { challengeId: uid('otp'), channel, destinationMasked: id.kind === 'phone' ? maskPhone(id.phone) : mask(id.kind === 'email' ? id.email : ''), expiresAt: addMinutes(new Date(), 10).toISOString() }
+  return otpFor(u, 'reset', channel)
 })
 
 pub('POST', '/auth/password/reset', ({ body }) => {
@@ -532,7 +553,7 @@ route('PATCH', '/tasks/:id', ({ user, params, body }) => {
   // Assignees may only move status; everything else needs edit rights.
   if (isAssigneeOnly && Object.keys(b).some((k) => !['version', 'status'].includes(k))) fail(403, 'FORBIDDEN', 'Only the task owner can change these fields. Request an extension to change the deadline.')
   checkVersion(t, b.version)
-  validate({ title: b.title !== undefined && !b.title.trim() && 'Title is required' })
+  validate({ title: b.title !== undefined && !b.title.trim() && 'Title is required', kind: b.kind !== undefined && !isTaskKind(b.kind) && 'Kind must be individual or organizational' })
 
   if (b.dueAt !== undefined && b.dueAt !== t.dueAt) {
     log(t.id, 'deadline_changed', user.id, 'Deadline changed', { from: t.dueAt, to: b.dueAt ?? undefined, reason: b.changeReason })
@@ -556,6 +577,10 @@ route('PATCH', '/tasks/:id', ({ user, params, body }) => {
   if (b.categoryId !== undefined && b.categoryId !== t.categoryId) {
     t.categoryId = b.categoryId ?? undefined
     changed.push('categoryId' as any)
+  }
+  if (b.kind !== undefined && user.accountType !== 'business' && b.kind !== (t.kind ?? 'individual')) {
+    t.kind = b.kind
+    changed.push('kind' as any)
   }
   if (changed.length) log(t.id, 'updated', user.id, `Updated ${changed.join(', ')}`)
   bump(t)
@@ -845,6 +870,13 @@ route('POST', '/ai/parse-expense', ({ user, body }) => {
   validate({ text: (!b?.text || b.text.trim().length < 2) && 'Say or type the expense, e.g. “Spent 450 on a cab”' })
   const expenses = parseExpenses(b.text, new Date(b.referenceTime || nowIso()), currencyFor(user), { requireCue: false })
   return { extractionId: uid('pex'), provider: 'heuristic', expenses } satisfies C.ParseExpenseResponse
+})
+
+route('POST', '/ai/parse-celebration', ({ body }) => {
+  const b = body as C.ParseCelebrationRequest
+  validate({ text: (!b?.text || b.text.trim().length < 2) && 'Say or type the date, e.g. “Remind me on 31 Dec to wish Aditya happy birthday”' })
+  const celebrations = parseCelebrations(b.text, new Date(b.referenceTime || nowIso()))
+  return { extractionId: uid('pce'), provider: 'heuristic', celebrations } satisfies C.ParseCelebrationResponse
 })
 
 route('POST', '/ai/feedback', () => ({ ok: true }))
@@ -1793,6 +1825,90 @@ function registerEntryRoutes(type: EntryType, prefix: '/expenses' | '/income') {
 
 registerEntryRoutes('expense', '/expenses')
 registerEntryRoutes('income', '/income')
+
+// ----- My birthdays & anniversaries (private to each user, every account type) -----
+
+const celebrationValidation = (b: Partial<C.CreateCelebrationRequest>, partial: boolean, current?: StoredCelebration) => {
+  const thisYear = new Date().getFullYear()
+  const month = b.month ?? current?.month
+  const year = b.year === undefined ? current?.year : (b.year ?? undefined)
+  validate({
+    kind: b.kind !== undefined || !partial ? b.kind !== 'birthday' && b.kind !== 'anniversary' && 'Choose birthday or anniversary' : false,
+    name: b.name !== undefined || !partial ? (typeof b.name !== 'string' || !b.name.trim() ? 'Enter a name' : b.name.trim().length > 200 && 'Keep the name under 200 characters') : false,
+    month: b.month !== undefined || !partial ? !(Number.isInteger(b.month) && b.month! >= 1 && b.month! <= 12) && 'Pick a month' : false,
+    day:
+      b.day !== undefined || !partial || b.month !== undefined
+        ? !(Number.isInteger(b.day ?? current?.day) && (b.day ?? current?.day)! >= 1 && (b.day ?? current?.day)! <= 31)
+          ? 'Pick a day'
+          : !!month && (b.day ?? current?.day)! > daysInMonth(month, year) && 'That day does not exist in that month'
+        : false,
+    year: b.year != null && (!Number.isInteger(b.year) || b.year < MIN_YEAR ? 'Use a year from 1900' : b.year > thisYear + 1 && 'That year is in the future'),
+    note: typeof b.note === 'string' && b.note.trim().length > 300 && 'Keep the note under 300 characters',
+  })
+}
+
+function celebrationItem(c: StoredCelebration): C.CelebrationEntry {
+  const next = nextOccurrence(`2000-${String(c.month).padStart(2, '0')}-${String(c.day).padStart(2, '0')}`, startOfDay(new Date()))
+  const years = c.year ? next.getFullYear() - c.year : 0
+  return {
+    id: c.id,
+    kind: c.kind,
+    name: c.name,
+    month: c.month,
+    day: c.day,
+    date: format(next, 'yyyy-MM-dd'),
+    daysAway: Math.round((next.getTime() - startOfDay(new Date()).getTime()) / 864e5),
+    source: c.source,
+    createdAt: c.createdAt,
+    ...(c.year ? { year: c.year } : {}),
+    ...(years >= 1 ? { years } : {}),
+    ...(c.note ? { note: c.note } : {}),
+  }
+}
+
+const myCelebrations = (user: User) => (db().personalCelebrations ??= []).filter((c) => c.userId === user.id)
+
+route('GET', '/me/celebrations', ({ user }) => ({
+  items: myCelebrations(user).map(celebrationItem).sort((a, b) => a.daysAway - b.daysAway || a.name.localeCompare(b.name)),
+}))
+
+route('POST', '/me/celebrations', ({ user, body }) => {
+  const b = (body ?? {}) as C.CreateCelebrationRequest
+  celebrationValidation(b, false)
+  const name = b.name.trim()
+  // The same person and date twice (a retry, a double tap) returns the existing entry.
+  const dup = myCelebrations(user).find((c) => c.kind === b.kind && c.month === b.month && c.day === b.day && c.name.toLowerCase() === name.toLowerCase())
+  if (dup) return celebrationItem(dup)
+  const row: StoredCelebration = { id: uid('cel'), userId: user.id, kind: b.kind, name, month: b.month, day: b.day, year: b.year ?? undefined, note: b.note?.trim() || undefined, source: b.source === 'ai' ? 'ai' : 'manual', createdAt: nowIso() }
+  ;(db().personalCelebrations ??= []).push(row)
+  persist()
+  return celebrationItem(row)
+})
+
+route('PATCH', '/me/celebrations/:id', ({ user, params, body }) => {
+  const row = myCelebrations(user).find((c) => c.id === params.id)
+  if (!row) fail(404, 'NOT_FOUND', 'Entry not found')
+  const b = (body ?? {}) as C.UpdateCelebrationRequest
+  celebrationValidation(b, true, row!)
+  Object.assign(row!, {
+    ...(b.kind !== undefined ? { kind: b.kind } : {}),
+    ...(b.name !== undefined ? { name: b.name.trim() } : {}),
+    ...(b.month !== undefined ? { month: b.month } : {}),
+    ...(b.day !== undefined ? { day: b.day } : {}),
+    ...(b.year !== undefined ? { year: b.year ?? undefined } : {}),
+    ...(b.note !== undefined ? { note: b.note?.trim() || undefined } : {}),
+  })
+  persist()
+  return celebrationItem(row!)
+})
+
+route('DELETE', '/me/celebrations/:id', ({ user, params }) => {
+  if (!myCelebrations(user).some((c) => c.id === params.id)) fail(404, 'NOT_FOUND', 'Entry not found')
+  const all = (db().personalCelebrations ??= [])
+  all.splice(all.findIndex((c) => c.id === params.id), 1)
+  persist()
+  return { ok: true as const }
+})
 
 // ----- People: birthdays & work anniversaries -----
 

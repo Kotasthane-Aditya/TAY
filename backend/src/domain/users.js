@@ -34,7 +34,7 @@ export function mapUser(row) {
   return {
     id: row.id,
     name: row.display_name,
-    email: row.email,
+    email: row.email ?? '', // phone-only accounts have no email; clients always get a string
     phone: row.phone ?? undefined,
     accountType: business ? 'business' : 'individual',
     role: business ? row.base_role ?? 'employee' : 'individual',

@@ -16,6 +16,7 @@ import { VoiceInputCard } from './VoiceInputCard'
 import { LanguagePreferenceCard } from './LanguagePreferenceCard'
 import { t, useT, tx } from '@/i18n'
 import { rich } from '@/lib/rich'
+import { contactOf } from '@/lib/loginIdentifier'
 
 const ROLE_LABEL = { admin: tx('Administrator'), manager: tx('Manager'), employee: tx('Employee'), individual: tx('Individual') } as const
 
@@ -120,7 +121,7 @@ export function ProfileTab() {
         <div className="grid gap-4 sm:grid-cols-2">
           <Input label={t('Full name')} required autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} error={fields.name} />
           <Input label={t('Phone')} type="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} error={fields.phone} hint={t('Used for SMS notifications.')} />
-          <Input label={t('Email')} type="email" value={user.email} readOnly disabled hint={t('Contact support to change your sign-in email.')} />
+          <Input label={t('Email')} type="email" value={user.email} placeholder="—" readOnly disabled hint={t('Contact support to change your sign-in email.')} />
           <Input label={t('Organisation')} value={org?.name ?? '—'} readOnly disabled hint={org ? t('Managed by your administrator.') : t('Individual accounts have no organisation.')} />
           {user.accountType === 'business' && (
             <Input label={t('Post')} value={user.designationName ?? t('Not assigned')} readOnly disabled hint={t('Your position in the organisation hierarchy. Ask your administrator to change it.')} />
@@ -287,14 +288,14 @@ export function SecurityTab() {
 
   return (
     <div className="space-y-6">
-      <SettingsCard title={t('Password')} subtitle={t('Passwords are changed with a one-time code sent to your email, so only you can do it.')}>
+      <SettingsCard title={t('Password')} subtitle={t('Passwords are changed with a one-time code sent to your phone or email, so only you can do it.')}>
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex gap-3">
             <span className="h-fit rounded-lg bg-surface-2 p-2 text-muted">
               <KeyRound className="h-5 w-5" aria-hidden />
             </span>
             <p className="text-sm text-muted">
-              {rich(t('To change your password you’ll be signed out, then we’ll send a code to {email}. Enter it and choose a new password.'), { email: <span className="font-medium text-fg">{user.email}</span> })}
+              {rich(t('To change your password you’ll be signed out, then we’ll send a code to {email}. Enter it and choose a new password.'), { email: <span className="font-medium text-fg">{contactOf(user)}</span> })}
             </p>
           </div>
           <Button variant="secondary" loading={busy === 'reset'} disabled={!!busy} onClick={() => void signOut('/forgot-password')} className="shrink-0">
@@ -312,7 +313,7 @@ export function SecurityTab() {
               <p className="font-medium text-fg">
                 {describeDevice()} <Badge tone="success" className="ml-1 align-middle">{t('This device')}</Badge>
               </p>
-              <p className="text-muted">{t('Signed in as {email}', { email: user.email })}</p>
+              <p className="text-muted">{t('Signed in as {email}', { email: contactOf(user) })}</p>
               <p className="text-xs text-subtle">{t('Time zone {timezone}', { timezone: user.timezone })}</p>
             </div>
           </div>

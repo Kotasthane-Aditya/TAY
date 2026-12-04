@@ -41,8 +41,8 @@ export default function PersonalDashboardPage() {
 
   const today = format(new Date(), 'yyyy-MM-dd')
   const s = data?.stats
-  // Business accounts split the task list into Individual / Organizational: send tiles to the one holding most of their tasks.
-  const kindParam = (tasks: Task[] | undefined) => (user.accountType === 'business' ? `kind=${dominantKind(tasks ?? [], user.id)}` : '')
+  // The task list is split into Individual / Organizational: send tiles to the one holding most of their tasks.
+  const kindParam = (tasks: Task[] | undefined) => `kind=${dominantKind(tasks ?? [], user.id, user.accountType === 'business' ? 'organizational' : 'individual')}`
   const tasksLink = (query: string, tasks: Task[] | undefined) => `/app/tasks?${[query, kindParam(tasks)].filter(Boolean).join('&')}`
 
   return (

@@ -15,7 +15,8 @@ import { useAuthStore, usePermission } from '@/store/authStore'
 import { useLookupStore } from '@/store/lookupStore'
 import { useSyncStore } from '@/store/syncStore'
 import { fetchTaskDetail, taskCommands } from '@/store/taskStore'
-import { toast } from '@/store/uiStore'
+import { toast, useUiStore } from '@/store/uiStore'
+import { isTaskKind, TASK_KIND_LABEL, TASK_KINDS, type TaskKind } from '@/lib/taskKind'
 import type { Priority, Task } from '@/types/models'
 import { useT } from '@/i18n'
 
@@ -41,14 +42,17 @@ interface FormState {
   followUpDueAt: string
   followUpUrgency: Priority
   assigneeIds: string[]
+  /** Individual accounts only: which list the task belongs to. */
+  kind: TaskKind
   numberOverride: string
   changeReason: string
 }
 
 const PRIORITIES: Priority[] = ['high', 'medium', 'low']
 
-function emptyForm(params: URLSearchParams, userId?: string): FormState {
+function emptyForm(params: URLSearchParams, userId?: string, defaultKind?: TaskKind): FormState {
   const p = params.get('priority') as Priority | null
+  const k = params.get('kind')
   const due = params.get('dueAt') ?? ''
   return {
     title: params.get('title') ?? '',
@@ -64,6 +68,7 @@ function emptyForm(params: URLSearchParams, userId?: string): FormState {
     followUpDueAt: '',
     followUpUrgency: 'medium',
     assigneeIds: userId ? [userId] : [],
+    kind: isTaskKind(k) ? k : defaultKind ?? 'individual',
     numberOverride: '',
     changeReason: '',
   }
@@ -85,6 +90,7 @@ function fromTask(t: Task): FormState {
     followUpDueAt: toLocalInput(fu?.dueAt),
     followUpUrgency: fu?.urgency ?? 'medium',
     assigneeIds: [...t.assigneeIds],
+    kind: t.kind ?? 'individual',
     numberOverride: '',
     changeReason: '',
   }
@@ -138,6 +144,9 @@ export default function TaskFormPage() {
   const user = useAuthStore((s) => s.user)
   const canAssign = usePermission('task.assign')
   const showAssign = canAssign && user?.accountType === 'business'
+  // Individual accounts have no one to assign to: they choose Individual / Organizational instead (business accounts derive it).
+  const showKind = !!user && user.accountType !== 'business'
+  const lastKind = useUiStore((s) => s.taskKind)
   const online = useSyncStore((s) => s.online)
   const categories = useLookupStore((s) => s.categories)
   const teams = useLookupStore((s) => s.teams)
@@ -145,7 +154,7 @@ export default function TaskFormPage() {
   const detail = useAsync(() => (id ? fetchTaskDetail(id) : Promise.resolve(null)), [id])
   const task = detail.data?.task
 
-  const [form, setForm] = useState<FormState>(() => emptyForm(params, user?.id))
+  const [form, setForm] = useState<FormState>(() => emptyForm(params, user?.id, lastKind))
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [formError, setFormError] = useState<string>()
   const [conflict, setConflict] = useState(false)
@@ -194,9 +203,10 @@ export default function TaskFormPage() {
     if (form.dueAt !== toLocalInput(task.dueAt)) p.dueAt = fromLocalInput(form.dueAt) ?? null
     if (form.reminderAt !== toLocalInput(task.reminderAt)) p.reminderAt = fromLocalInput(form.reminderAt) ?? null
     if (showAssign && !sameSet(form.assigneeIds, task.assigneeIds)) p.assigneeIds = form.assigneeIds
+    if (showKind && form.kind !== (task.kind ?? 'individual')) p.kind = form.kind
     if (p.dueAt !== undefined && needsReason) p.changeReason = form.changeReason.trim()
     return p
-  }, [form, task, showAssign, needsReason])
+  }, [form, task, showAssign, showKind, needsReason])
 
   const followUpChanged = useMemo(() => {
     if (!task) return false
@@ -322,13 +332,14 @@ export default function TaskFormPage() {
       dueAt: fromLocalInput(form.dueAt),
       reminderAt: fromLocalInput(form.reminderAt),
       assigneeIds: showAssign && form.assigneeIds.length ? form.assigneeIds : undefined,
+      kind: showKind ? form.kind : undefined,
       source: 'form',
       followUp: fu ? { ...fu, aiGenerated: false } : undefined,
       attachmentIds: newFiles.length ? newFiles.map((f) => f.id) : undefined,
     })
     toast(res.queued ? { kind: 'warning', title: t('Saved offline'), body: t('The task will sync when you’re back online.') } : { kind: 'success', title: t('Task created'), body: res.data.number ? `${res.data.number} · ${res.data.title}` : res.data.title })
     if (another) {
-      setForm({ ...emptyForm(new URLSearchParams(), user?.id), categoryId: form.categoryId, assigneeIds: form.assigneeIds })
+      setForm({ ...emptyForm(new URLSearchParams(), user?.id, form.kind), categoryId: form.categoryId, assigneeIds: form.assigneeIds })
       setErrors({})
       titleRef.current?.focus()
       return
@@ -453,6 +464,15 @@ export default function TaskFormPage() {
             />
           )}
           <Textarea label={t('Description')} value={form.description} error={errors.description} onChange={(e) => set('description', e.target.value)} rows={3} placeholder={t('Add context, links or acceptance criteria')} />
+
+          {showKind && (
+            <div className="flex flex-col gap-1.5">
+              <span className="text-sm font-medium text-fg">{t('Task kind')}</span>
+              <div>
+                <Segmented<TaskKind> label={t('Task kind')} value={form.kind} onChange={(v) => set('kind', v)} options={TASK_KINDS.map((k) => ({ value: k, label: t(TASK_KIND_LABEL[k]) }))} />
+              </div>
+            </div>
+          )}
 
           <div className="grid gap-4 sm:grid-cols-2">
             <Select label={t('Category')} value={form.categoryId} error={errors.categoryId} onChange={(e) => set('categoryId', e.target.value)} options={categoryOptions} placeholder={t('None')} />

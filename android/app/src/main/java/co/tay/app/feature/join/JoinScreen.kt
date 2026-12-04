@@ -236,7 +236,7 @@ private fun JoinForm(state: JoinUiState, user: User?, info: JoinInfoResponse, vm
                         Column(Modifier.weight(1f)) {
                             Text(tr("Joining as"), style = MaterialTheme.typography.bodySmall, color = c.muted)
                             Text(user.name, style = MaterialTheme.typography.labelLarge, color = c.fg, maxLines = 1)
-                            Text(user.email, style = MaterialTheme.typography.bodySmall, color = c.subtle, maxLines = 1)
+                            if (user.email.isNotBlank()) Text(user.email, style = MaterialTheme.typography.bodySmall, color = c.subtle, maxLines = 1)
                         }
                     }
                     TayButton(tr("Use a different account"), vm::signOut, variant = ButtonVariant.Ghost, size = ButtonSize.Sm, leadingIcon = Lucide.LogOut)

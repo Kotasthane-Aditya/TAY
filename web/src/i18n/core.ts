@@ -3,6 +3,7 @@
 //   t('{n} of {total}', { n, total })      interpolation
 //   t('{count, plural, one {# task} other {# tasks}}', { count })
 //   const { t } = useT()                   inside components: re-renders immediately when the language changes
+import { tokenStorage } from '@/lib/tokenStorage'
 import { useMemo } from 'react'
 import { create } from 'zustand'
 import { DEFAULT_LANGUAGE, intlLocaleFor, isLanguageCode, LANGUAGES, languageOf } from './languages'
@@ -92,6 +93,12 @@ export const getSavedLanguage = (): string | null => {
 
 /** Loads the saved language before the first render so there is no flash of English. Never throws. */
 export async function initI18n(): Promise<void> {
+  // The language belongs to the account. Without a session (never signed in, or signed out) the app starts in English and
+  // forgets any language left over on this device; signing in restores the account's language.
+  if (!tokenStorage.getRefresh() && !tokenStorage.getAccess()) {
+    safe.remove(STORAGE_KEY)
+    safe.remove(PENDING_KEY)
+  }
   const saved = getSavedLanguage()
   const code = saved ?? DEFAULT_LANGUAGE
   try {
@@ -123,6 +130,24 @@ export async function setLanguage(code: string, opts: { sync?: boolean } = {}): 
   if (code === PSEUDO) return // QA only: never sent to the account
   if (opts.sync !== false && navigator.onLine !== false) void push(code)
   else if (opts.sync !== false) safe.set(PENDING_KEY, code)
+}
+
+/**
+ * Sign-out: a language change still waiting to reach the account is sent first (`flushPendingLanguage`, while the token is
+ * still valid), then this device goes back to English so the sign-in and sign-up pages, and the next person, start in the default language. Signing in restores the
+ * account's language from the server.
+ */
+export async function flushPendingLanguage(): Promise<void> {
+  const pending = safe.get(PENDING_KEY)
+  if (isLanguageCode(pending)) await push(pending)
+}
+
+/** Second half of the sign-out reset (after the tokens are gone): forget the device choice and show English. */
+export function resetLanguageForSignOut(): void {
+  safe.remove(STORAGE_KEY)
+  safe.remove(PENDING_KEY)
+  useI18nStore.setState({ language: DEFAULT_LANGUAGE })
+  applyToDocument(DEFAULT_LANGUAGE)
 }
 
 /**

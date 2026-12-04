@@ -5,6 +5,7 @@
 //       optionally fallbackReason (see web/src/api/contracts.ts, docs/04-API-SERVICE-CONTRACTS.md §10)
 //   async polishTask({ title, description, language, timezone, referenceTime, categories })
 //   async parseExpense({ text, language, timezone, referenceTime, currency })
+//   async parseCelebration({ text, language, timezone, referenceTime })  → { celebrations } (birthdays / anniversaries; extract also returns them)
 // AiIntakeService adds extractionId/latencyMs and persists each run in ai_intake_runs.
 //
 // AI_PROVIDER=gemini with GEMINI_API_KEY → GeminiAiProvider (falls back to the heuristic on any error).

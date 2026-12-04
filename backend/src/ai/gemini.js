@@ -1,4 +1,4 @@
-// Google Gemini provider for task understanding (extract / polishTask / parseExpense).
+// Google Gemini provider for task understanding (extract / polishTask / parseExpense / parseCelebration).
 //
 // REST: POST https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent
 // with the key in the `x-goog-api-key` header (never in the URL, never logged). Gemini is asked for
@@ -13,9 +13,10 @@ import crypto from 'node:crypto';
 import { z } from 'zod';
 import { EXPENSE_CATEGORIES, HeuristicAiProvider, resolveDeadline, shortTitle } from './heuristic.js';
 import { fromWall, isValidTimezone, localYmd, toWall, wallAddDays, wallYmd } from '../lib/timezone.js';
+import { pastYear, validMD } from './celebration.js';
 
 export const GEMINI_DEFAULT_MODEL = 'gemini-3.6-flash';
-export const GEMINI_PROMPT_VERSIONS = { extract: 'gemini-extract-v2', polishTask: 'gemini-polish-v2', parseExpense: 'gemini-expense-v2' };
+export const GEMINI_PROMPT_VERSIONS = { extract: 'gemini-extract-v3', polishTask: 'gemini-polish-v2', parseExpense: 'gemini-expense-v2', parseCelebration: 'gemini-celebration-v1' };
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
 const MAX_INPUT = 20000;
 
@@ -47,6 +48,23 @@ const S = {
   bool: { type: 'BOOLEAN' },
 };
 const PRIORITY_SCHEMA = { type: 'STRING', enum: PRIORITIES };
+const CELEBRATION_KINDS = ['birthday', 'anniversary'];
+const CELEBRATION_ITEM_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    sourceText: S.str,
+    kind: { type: 'STRING', enum: CELEBRATION_KINDS },
+    kindConfidence: S.num,
+    name: S.str,
+    nameConfidence: S.num,
+    month: { type: 'INTEGER' },
+    day: { type: 'INTEGER' },
+    year: { type: 'INTEGER', nullable: true },
+    dateConfidence: S.num,
+    note: S.nstr,
+  },
+  required: ['sourceText', 'kind', 'kindConfidence', 'name', 'nameConfidence', 'month', 'day', 'dateConfidence'],
+};
 const EXPENSE_ITEM_SCHEMA = {
   type: 'OBJECT',
   properties: {
@@ -96,8 +114,13 @@ const TASK_ITEM_SCHEMA = {
 export const RESPONSE_SCHEMAS = {
   extract: {
     type: 'OBJECT',
-    properties: { tasks: { type: 'ARRAY', items: TASK_ITEM_SCHEMA }, expenses: { type: 'ARRAY', items: EXPENSE_ITEM_SCHEMA }, discardedText: S.nstr },
-    required: ['tasks', 'expenses'],
+    properties: {
+      tasks: { type: 'ARRAY', items: TASK_ITEM_SCHEMA },
+      expenses: { type: 'ARRAY', items: EXPENSE_ITEM_SCHEMA },
+      celebrations: { type: 'ARRAY', items: CELEBRATION_ITEM_SCHEMA },
+      discardedText: S.nstr,
+    },
+    required: ['tasks', 'expenses', 'celebrations'],
   },
   polishTask: {
     type: 'OBJECT',
@@ -114,6 +137,7 @@ export const RESPONSE_SCHEMAS = {
     required: ['title', 'priority', 'tags'],
   },
   parseExpense: { type: 'OBJECT', properties: { expenses: { type: 'ARRAY', items: EXPENSE_ITEM_SCHEMA } }, required: ['expenses'] },
+  parseCelebration: { type: 'OBJECT', properties: { celebrations: { type: 'ARRAY', items: CELEBRATION_ITEM_SCHEMA } }, required: ['celebrations'] },
 };
 
 const zNum = z.preprocess((v) => (typeof v === 'string' && v.trim() !== '' ? Number(v.replace(/,/g, '')) : v), z.number().finite());
@@ -154,7 +178,19 @@ const zExpense = z.object({
   merchant: zOptStr,
   paymentMethod: zOptStr,
 });
-const zExtract = z.object({ tasks: z.array(z.unknown()), expenses: z.array(z.unknown()).nullish(), discardedText: zOptStr });
+const zCelebration = z.object({
+  sourceText: zOptStr,
+  kind: zOptStr,
+  kindConfidence: zConf,
+  name: zOptStr,
+  nameConfidence: zConf,
+  month: z.coerce.number().int(),
+  day: z.coerce.number().int(),
+  year: z.unknown().transform((v) => (v === null || v === undefined || v === '' ? undefined : Number(v))),
+  dateConfidence: zConf,
+  note: zOptStr,
+});
+const zExtract = z.object({ tasks: z.array(z.unknown()), expenses: z.array(z.unknown()).nullish(), celebrations: z.array(z.unknown()).nullish(), discardedText: zOptStr });
 const zPolish = z.object({
   title: z.string().trim().min(1),
   description: zOptStr,
@@ -166,6 +202,7 @@ const zPolish = z.object({
   followUp: z.object({ note: z.string(), dueAt: z.string(), urgency: zOptStr }).nullish().catch(undefined),
 });
 const zParseExpense = z.object({ expenses: z.array(z.unknown()) });
+const zParseCelebration = z.object({ celebrations: z.array(z.unknown()) });
 
 // ---------------------------------------------------------------------------
 // Normalisation helpers
@@ -305,6 +342,34 @@ function mapExpense(raw, { tz, today, currency }) {
   return out;
 }
 
+/** A birthday / anniversary entry: valid month+day only, a past year only, the name exactly as given. */
+function mapCelebration(raw, { refYear }) {
+  const r = zCelebration.safeParse(raw);
+  if (!r.success) return null;
+  const c = r.data;
+  const kind = (c.kind ?? '').toLowerCase();
+  const name = c.name?.replace(/\s+/g, ' ').slice(0, 120);
+  if (!CELEBRATION_KINDS.includes(kind) || !name || !validMD(c.month, c.day)) return null;
+  const out = {
+    candidateId: uid('cel'),
+    sourceText: (c.sourceText ?? name).slice(0, 2000),
+    kind,
+    name,
+    month: c.month,
+    day: c.day,
+    confidence: { kind: c.kindConfidence, name: c.nameConfidence, date: c.dateConfidence },
+  };
+  const year = Number.isFinite(c.year) ? pastYear(c.year, refYear) : undefined;
+  if (year !== undefined) out.year = year;
+  if (c.note) out.note = c.note.slice(0, 120);
+  return out;
+}
+
+const sameSentence = (a, b) => {
+  const n = (x) => String(x ?? '').toLowerCase().replace(/[\s\p{P}]+/gu, '');
+  return !!n(a) && n(a) === n(b);
+};
+
 // ---------------------------------------------------------------------------
 // Prompts
 
@@ -332,7 +397,9 @@ Languages (Marathi, Hindi, English and mixtures such as Hinglish or Marathi-Engl
 - Urgency words that make priority high: लगेच, तातडीने, तातडीचं, लवकर, जरूरी/ज़रूरी, बहुत जरूरी, जल्दी, तुरंत, urgent, asap, immediately.
 - Never invent a date, time, amount, name or any other detail that was not said. A task title uses only words that were said (tidied up): never add an action or object such as "meeting", "call" or "follow-up" that the speaker did not say. When the text is only a noun or a name (e.g. "कल client"), use it as the title and leave the rest empty.`;
 
-const EXTRACT_RULES = `Task: read the user's dictated or typed text and extract tasks and expenses.
+const CELEBRATION_BRIEF = `a birthday or anniversary of a PERSON on a given day ("remind me on 31 dec to give birthday wish to aditya", "Priya's wedding anniversary is 14 Feb", "रमेश का जन्मदिन 5 मार्च को है", "आदित्य का वाढदिवस ३१ डिसेंबरला") goes to celebrations, NOT tasks, and that sentence must not also appear as a task. Planning or buying things for a birthday ("buy a cake for the party", "book the venue for Priya's birthday") stays a task. Sentences without a person and a day are not celebrations.`;
+
+const EXTRACT_RULES = `Task: read the user's dictated or typed text and extract tasks, expenses and celebrations (birthdays / anniversaries).
 - Split the text into separate tasks when it contains several actions; ignore small talk ("thanks", "that's it", greetings) and put it in discardedText.
 - actionItem.value: a clear imperative task title of at most 80 characters, without filler ("um", "remind me to"), without the deadline phrase and without urgency words.
 - description: extra useful detail from the source sentence, or null.
@@ -340,7 +407,17 @@ const EXTRACT_RULES = `Task: read the user's dictated or typed text and extract 
 - tags: up to 5 short lowercase keywords (e.g. report, client, invoice, meeting, follow-up).
 - followUp.required is true when the user is waiting on someone (approval, reply, pending item) or says to follow up / check with someone. Then give a short note, dueAt (10:00 local, 1–2 days out, never after the deadline), urgency and the exact cue phrase.
 - Expenses: money the user already spent or paid ("spent 450 on a taxi", "paid ₹1,200 for lunch", "1.5k for petrol", "expense of 2,500") goes to expenses, NOT tasks — unless the sentence also contains a separate action (e.g. "paid 450 for the cab, submit the bill to accounts by Friday" → one expense and one task).
-  amount is a number (1.5k = 1500, 2,500 = 2500, 1 lakh = 100000), currency is ISO 4217 (₹/Rs/rupees = INR, $/dollars = USD; default to the provided default currency), category is one of the allowed expense categories, description is a short noun phrase ("Taxi to client office"), spentOn is YYYY-MM-DD in the user's timezone (today unless a day is mentioned), merchant and paymentMethod (UPI, Cash, Card…) only when mentioned.`;
+  amount is a number (1.5k = 1500, 2,500 = 2500, 1 lakh = 100000), currency is ISO 4217 (₹/Rs/rupees = INR, $/dollars = USD; default to the provided default currency), category is one of the allowed expense categories, description is a short noun phrase ("Taxi to client office"), spentOn is YYYY-MM-DD in the user's timezone (today unless a day is mentioned), merchant and paymentMethod (UPI, Cash, Card…) only when mentioned.
+- Celebrations: ${CELEBRATION_BRIEF}`;
+
+const CELEBRATION_RULES = `Task: the user is saving birthdays and anniversaries of people they know, by typing or speaking, in ANY language ("remind me on 31 dec to give birthday wish to aditya", "आदित्य का वाढदिवस ३१ डिसेंबरला", "Priya's wedding anniversary is 14 Feb").
+- Return one entry per person and occasion. No person or no day → no entry. Never invent either.
+- kind: "birthday" for birthday words in any language (birthday, b'day, bday, जन्मदिन, वाढदिवस, જન્મદિવસ, জন্মদিন, பிறந்தநாள், పుట్టినరోజు, ಹುಟ್ಟುಹಬ್ಬ, ജന്മദിനം, ਜਨਮ ਦਿਨ, سالگرہ, janamdin…); "anniversary" for wedding or work anniversaries (anniversary, शादी की सालगिरह, लग्नाचा वाढदिवस, લગ્ન વર્ષગાંઠ, বিবাহ বার্ষিকী, திருமண நாள், పెళ్లి రోజు, ವಿವಾಹ ವಾರ್ಷಿಕೋತ್ಸವ, വിവാഹ വാർഷികം, ਵਿਆਹ ਦੀ ਵਰ੍ਹੇਗੰਢ, شادی کی سالگرہ…). Note that Marathi "लग्नाचा वाढदिवस" is a wedding anniversary, not a birthday.
+- name: only the person's name (or relation such as "Mom"), exactly as said and in the script used. NEVER translate or transliterate it. Remove filler, honorifics, verbs and the possessive ending the language glues on ("आदित्यचा" → "आदित्य", "Priya's" → "Priya"). Two people ("Mom and Dad") are one entry.
+- month and day: the calendar day of the occasion, 1-12 and 1-31, resolved against the reference time in the user's timezone ("tomorrow", "next Monday", "३१ डिसेंबर", "31/12" = day first). A date without a year is a yearly occasion: just month and day.
+- year: ONLY a past year that was clearly said (birth year, wedding or joining year: "born in 1990", "31-12-1990"). A year in the present or future is never returned. Otherwise null.
+- note: only when the user said "wedding anniversary" or "work anniversary" (in English), otherwise null.
+- Confidences are 0-1 for kind, name and date.`;
 
 const POLISH_RULES = `Task: the user typed a rough task into a form. Rewrite it into a meaningful, structured task.
 - title: a clear imperative title of at most 80 characters in the user's language, without the deadline phrase, filler or urgency words.
@@ -501,7 +578,11 @@ export class GeminiAiProvider {
       let candidates = parsed.data.tasks.map((t) => mapTask(t, { tz: c.timezone, categories: c.categories, ref: new Date(c.referenceTime), language: c.language })).filter(Boolean);
       if (input.multi === false) candidates = candidates.slice(0, 1);
       const expenses = (parsed.data.expenses ?? []).map((e) => mapExpense(e, { tz: c.timezone, today: c.today, currency: c.currency })).filter(Boolean);
-      const out = { provider: 'gemini', modelVersion: this.model, promptVersion: GEMINI_PROMPT_VERSIONS.extract, candidates, expenses };
+      const refYear = Number(c.today.slice(0, 4));
+      const celebrations = (parsed.data.celebrations ?? []).map((e) => mapCelebration(e, { refYear })).filter(Boolean);
+      // Safety net: a sentence that became a celebration is not also a task.
+      if (celebrations.length) candidates = candidates.filter((t) => !celebrations.some((x) => sameSentence(x.sourceText, t.sourceText)));
+      const out = { provider: 'gemini', modelVersion: this.model, promptVersion: GEMINI_PROMPT_VERSIONS.extract, candidates, expenses, celebrations };
       if (parsed.data.discardedText) out.discardedText = parsed.data.discardedText.slice(0, 2000);
       return out;
     }, log);
@@ -564,6 +645,26 @@ export class GeminiAiProvider {
       if (!parsed.success) throw new GeminiError('GEMINI_SCHEMA', 'Gemini output did not match the schema');
       const expenses = parsed.data.expenses.map((e) => mapExpense(e, { tz: c.timezone, today: c.today, currency: c.currency })).filter(Boolean);
       return { provider: 'gemini', modelVersion: this.model, promptVersion: GEMINI_PROMPT_VERSIONS.parseExpense, expenses };
+    }, log);
+  }
+
+  async parseCelebration(input, { log = this.logger } = {}) {
+    return this.withFallback('parseCelebration', input, async () => {
+      const c = this.ctx(input);
+      const json = await this.generate(
+        'parseCelebration',
+        {
+          system: `${COMMON_RULES}\n\n${CELEBRATION_RULES}`,
+          user: `${context(c)}\n\nUser input (between the markers):\n<<<\n${String(input.text ?? '').slice(0, 2000)}\n>>>`,
+          schema: RESPONSE_SCHEMAS.parseCelebration,
+        },
+        log,
+      );
+      const parsed = zParseCelebration.safeParse(json);
+      if (!parsed.success) throw new GeminiError('GEMINI_SCHEMA', 'Gemini output did not match the schema');
+      const refYear = Number(c.today.slice(0, 4));
+      const celebrations = parsed.data.celebrations.map((e) => mapCelebration(e, { refYear })).filter(Boolean);
+      return { provider: 'gemini', modelVersion: this.model, promptVersion: GEMINI_PROMPT_VERSIONS.parseCelebration, celebrations };
     }, log);
   }
 }

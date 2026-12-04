@@ -30,14 +30,14 @@ export function routeLimits(config) {
   const timeWindow = rl.windowMs ?? 60_000;
   const byIp = (max) => ({ config: { rateLimit: { max, timeWindow, keyGenerator: (req) => req.ip } } });
   return {
-    // Keyed by IP + email, so one office NAT doesn't lock everyone out; runs after body parsing.
+    // Keyed by IP + email/phone, so one office NAT doesn't lock everyone out; runs after body parsing.
     login: {
       config: {
         rateLimit: {
           max: rl.login ?? 10,
           timeWindow,
           hook: 'preHandler',
-          keyGenerator: (req) => `${req.ip}|${String(req.body?.email ?? '').trim().toLowerCase().slice(0, 254)}`,
+          keyGenerator: (req) => `${req.ip}|${String(req.body?.identifier ?? req.body?.email ?? req.body?.phone ?? '').trim().toLowerCase().slice(0, 254)}`,
         },
       },
     },

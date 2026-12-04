@@ -52,15 +52,22 @@ class CelebrationsViewModel @Inject constructor(
     val state: StateFlow<CelebrationsUiState> = _state.asStateFlow()
 
     val canManage: Boolean = session.currentUser?.can(Perm.EMPLOYEE_MANAGE) == true
+
+    /** The team sections (and the team endpoint) are for business accounts that may see the whole team. Everyone else sees only their own dates. */
+    val showTeam: Boolean = CelebrationRules.canViewTeam(session.currentUser)
     val organization: StateFlow<Organization?> = session.organizationFlow
     val people: StateFlow<List<DirectoryEntry>> = lookup.people
 
     init {
-        viewModelScope.launch { lookup.load() }
-        refresh()
+        if (showTeam) {
+            viewModelScope.launch { lookup.load() }
+            refresh()
+        }
     }
 
     fun refresh() {
+        // Never call the team endpoint for an account that may not see the team.
+        if (!showTeam) return
         val days = _state.value.days
         _state.update { s -> s.copy(load = s.data?.let { Loadable.Content(it, refreshing = true) } ?: Loadable.Loading) }
         viewModelScope.launch {
@@ -76,6 +83,7 @@ class CelebrationsViewModel @Inject constructor(
     }
 
     fun setWindow(days: Int) {
+        if (!showTeam) return
         if (days == _state.value.days) return
         _state.update { it.copy(days = days) }
         refresh()

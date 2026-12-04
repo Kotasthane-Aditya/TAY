@@ -200,7 +200,7 @@ private fun EmployeeCard(u: User, data: EmployeesData, departments: List<Categor
                         if (u.id == meId) tr("{name} (you)", "name" to u.name) else u.name,
                         style = MaterialTheme.typography.titleSmall, color = if (dim) c.muted else c.fg, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     )
-                    Text(u.email, style = MaterialTheme.typography.bodySmall, color = c.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (u.email.isNotBlank()) Text(u.email, style = MaterialTheme.typography.bodySmall, color = c.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 TayBadge(
                     status.label,
@@ -281,7 +281,7 @@ private fun EmployeeDialog(
             onSelected = { v -> actions.onForm({ it.copy(departmentId = v) }, "departmentId") }, label = tr("Department"), error = err["departmentId"],
         )
         TayPickerField(
-            options = listOf(Option("", tr("None"))) + managers.map { Option(it.id, it.name, hint = it.email) },
+            options = listOf(Option("", tr("None"))) + managers.map { Option(it.id, it.name, hint = it.email.ifBlank { null }) },
             selected = setOf(f.managerId), onChange = { v -> actions.onForm({ it.copy(managerId = v.firstOrNull().orEmpty()) }, "managerId") },
             label = tr("Manager"), multi = false, error = err["managerId"],
         )

@@ -97,6 +97,12 @@ object I18n {
         return true
     }
 
+    /** Back to English and forget this device's saved choice (sign-out): the next person starts in English. */
+    fun resetToDefault() {
+        appContext?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.remove(KEY_LANGUAGE)?.remove(KEY_PENDING)?.apply()
+        current = DEFAULT
+    }
+
     /** Locale for dates/numbers: the language's own locale if the JVM knows it, else the first fallback that it does, else en-IN. */
     fun formatLocale(code: String = current): Locale {
         val known = Locale.getAvailableLocales().mapTo(HashSet()) { it.language }

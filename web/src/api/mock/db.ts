@@ -64,10 +64,25 @@ export interface MockDB {
   expenses: Expense[]
   /** idempotency: clientId -> entry id. Expense keys are `user:clientId`, income keys `income:user:clientId` (per prefix). */
   expenseClientIds: Record<string, string>
+  /** "My birthdays & anniversaries" (private to each user). Optional so older stored databases keep working. */
+  personalCelebrations?: StoredCelebration[]
   sessions: Record<string, string> // token -> userId
-  otps: Record<string, { code: string; userId: string; purpose: 'register' | 'reset'; expiresAt: string }>
+  otps: Record<string, { code: string; userId: string; purpose: 'register' | 'reset'; expiresAt: string; channel?: 'email' | 'sms'; destination?: string }>
   resetTokens: Record<string, string>
   clientIds: Record<string, string> // idempotency: clientId -> taskId
+}
+
+export interface StoredCelebration {
+  id: string
+  userId: string
+  kind: 'birthday' | 'anniversary'
+  name: string
+  month: number
+  day: number
+  year?: number
+  note?: string
+  source: 'manual' | 'ai'
+  createdAt: string
 }
 
 const KEY = 'tm_mock_db_v6'

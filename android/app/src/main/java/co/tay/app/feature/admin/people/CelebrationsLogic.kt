@@ -3,6 +3,7 @@ package co.tay.app.feature.admin.people
 import co.tay.app.data.remote.dto.CelebrationItem
 import co.tay.app.data.remote.dto.CelebrationsResponse
 import co.tay.app.domain.model.MembershipStatus
+import co.tay.app.domain.model.Perm
 import co.tay.app.domain.model.User
 import java.net.URLEncoder
 import java.time.LocalDate
@@ -20,6 +21,9 @@ data class CelebrationEntry(val kind: CelebrationKind, val item: CelebrationItem
 val CELEBRATION_WINDOWS = listOf(7, 30, 90)
 
 object CelebrationRules {
+    /** Team birthdays & anniversaries: business accounts with employee.manage or task.view_all (what the server's team endpoint allows). */
+    fun canViewTeam(user: User?): Boolean = user != null && user.isBusiness && user.canAny(Perm.EMPLOYEE_MANAGE, Perm.TASK_VIEW_ALL)
+
     fun whenLabel(daysAway: Int) = when (daysAway) {
         0 -> tr("Today")
         1 -> tr("Tomorrow")

@@ -33,6 +33,8 @@ export interface NavItem {
   icon: LucideIcon
   /** Any-of permission check. Omit for items every signed-in user sees. */
   perms?: Permission[]
+  /** Hidden for business users holding any of these permissions (they get the same page under the admin menu). */
+  hideWithPerms?: Permission[]
   /** Restrict to account types. */
   accountTypes?: User['accountType'][]
   roles?: User['role'][]
@@ -49,10 +51,11 @@ export interface NavSection {
 export const WORKSPACE_NAV: NavSection = {
   title: tx('My work'),
   items: [
-    { to: '/app', label: tx('Dashboard'), icon: LayoutDashboard, end: true },
     { to: '/app/tasks', label: tx('Tasks'), icon: ListChecks },
+    { to: '/app', label: tx('Dashboard'), icon: LayoutDashboard, end: true },
     { to: '/app/capture', label: tx('Voice assistant'), icon: Mic },
     { to: '/app/follow-ups', label: tx('Follow-ups'), icon: CalendarClock },
+    { to: '/app/celebrations', label: tx('Birthdays & anniversaries'), icon: Cake, hideWithPerms: ['employee.manage', 'task.view_all'] },
     { to: '/app/accounts', label: tx('Accounts'), icon: Wallet },
     { to: '/app/extensions', label: tx('My extension requests'), icon: Hourglass, accountTypes: ['business'], roles: ['employee', 'manager'] },
     { to: '/app/insights', label: tx('Productivity'), icon: TrendingUp },
@@ -96,6 +99,7 @@ export function itemVisible(user: User | undefined, item: NavItem) {
   if (!user) return false
   if (item.accountTypes && !item.accountTypes.includes(user.accountType)) return false
   if (item.roles && !item.roles.includes(user.role)) return false
+  if (item.hideWithPerms && user.accountType === 'business' && hasPermission(user, item.hideWithPerms)) return false
   if (item.perms && !hasPermission(user, item.perms)) return false
   return true
 }

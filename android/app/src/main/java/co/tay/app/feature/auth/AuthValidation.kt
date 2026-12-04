@@ -11,8 +11,36 @@ object AuthValidation {
 
     fun isEmail(value: String) = EMAIL_RE.matches(value.trim())
 
+    /**
+     * What the sign-in field holds: an email address or a phone number. Mirrors the backend's `classifyLogin`: an "@"
+     * means email, otherwise 7-15 digits with only spaces, dashes, dots, brackets and "+".
+     */
+    sealed interface LoginId {
+        data class Email(val value: String) : LoginId
+        data class Phone(val value: String) : LoginId
+        /** [empty] distinguishes "nothing typed" from "typed something that is neither an email nor a phone number". */
+        data class Invalid(val empty: Boolean) : LoginId
+    }
+
+    private val PHONE_CHARS_RE = Regex("^[\\d\\s+().-]+$")
+
+    fun classifyLogin(raw: String): LoginId {
+        val v = raw.trim()
+        if (v.isEmpty()) return LoginId.Invalid(empty = true)
+        if (v.contains('@')) return if (isEmail(v)) LoginId.Email(v.lowercase()) else LoginId.Invalid(empty = false)
+        val digits = v.count { it.isDigit() }
+        return if (PHONE_CHARS_RE.matches(v) && digits in 7..15) LoginId.Phone(v) else LoginId.Invalid(empty = false)
+    }
+
     /** Phone is optional everywhere: a blank value is valid. */
     fun isPhoneOrBlank(value: String) = value.isBlank() || PHONE_RE.matches(value.trim())
+
+    /** Sign-up: the phone number is the one required contact. Same rule as the backend (7-15 digits, usual punctuation only). */
+    fun phoneIssue(value: String): String? = when {
+        value.isBlank() -> tr("Phone number is required")
+        classifyLogin(value) is LoginId.Phone -> null
+        else -> tr("Enter a valid phone number")
+    }
 }
 
 class PasswordRule(val id: String, val label: String, val test: (String) -> Boolean)

@@ -6,14 +6,31 @@ import { peopleApi } from '@/api/services'
 import { Avatar, Card, CardHeader, EmptyState, ErrorState, PageHeader, Segmented, Skeleton, Tabs } from '@/components/ui/primitives'
 import { useAsync } from '@/hooks/useAsync'
 import { cn } from '@/lib/format'
-import { useAuthStore, usePermission } from '@/store/authStore'
+import { hasPermission, useAuthStore, usePermission } from '@/store/authStore'
 import { useLookupStore } from '@/store/lookupStore'
 import { CelebrationRow, KindIcon, occasion, wishesHref, type CelebrationKind } from './components/celebrations'
 import { useT } from '@/i18n'
+import { MyDates } from '@/features/celebrations/MyDates'
 
 type Window = '7' | '30' | '90'
 
+/** Everyone: "My dates" (their own saved birthdays and anniversaries). Business admins and managers also see the team's. */
 export default function CelebrationsPage() {
+  const { t } = useT()
+  const canTeam = useAuthStore((s) => s.user?.accountType === 'business' && hasPermission(s.user, ['employee.manage', 'task.view_all']))
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title={t('Birthdays & anniversaries')}
+        subtitle={canTeam ? t('Your own dates and your team’s birthdays and work anniversaries, in one place.') : t('Never miss a birthday or an anniversary: save the dates that matter to you and get a reminder on the day.')}
+      />
+      <MyDates />
+      {canTeam && <TeamCelebrations />}
+    </div>
+  )
+}
+
+function TeamCelebrations() {
   const { t } = useT()
   const org = useAuthStore((s) => s.organization)
   const canManage = usePermission('employee.manage')
@@ -32,22 +49,22 @@ export default function CelebrationsPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader
-        title={t('Birthdays & anniversaries')}
-        subtitle={t('Celebrate your people — only the day and month are shown, never the year or age.')}
-        actions={
-          <Segmented
-            label={t('Show upcoming')}
-            value={win}
-            onChange={setWin}
-            options={[
-              { value: '7', label: t('7 days') },
-              { value: '30', label: t('30 days') },
-              { value: '90', label: t('90 days') },
-            ]}
-          />
-        }
-      />
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="text-base font-semibold text-fg">{t('Your team')}</h2>
+          <p className="text-sm text-muted">{t('Celebrate your people — only the day and month are shown, never the year or age.')}</p>
+        </div>
+        <Segmented
+          label={t('Show upcoming')}
+          value={win}
+          onChange={setWin}
+          options={[
+            { value: '7', label: t('7 days') },
+            { value: '30', label: t('30 days') },
+            { value: '90', label: t('90 days') },
+          ]}
+        />
+      </div>
 
       {canManage && missing > 0 && data && (
         <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-info/30 bg-info-soft px-3 py-2.5 text-sm text-info">

@@ -2,6 +2,8 @@ package co.tay.app.feature.capture
 
 import co.tay.app.data.remote.dto.CandidateDeadline
 import co.tay.app.data.remote.dto.CandidateFollowUp
+import co.tay.app.data.remote.dto.CelebrationCandidate
+import co.tay.app.feature.celebrations.MyCelebrationRules
 import co.tay.app.data.remote.dto.DeadlineAlternative
 import co.tay.app.data.remote.dto.ExpenseCandidate
 import co.tay.app.data.remote.dto.ScoredExpenseCategory
@@ -109,6 +111,35 @@ class ReviewLogicTest {
         assertEquals(1, issues.size); assertEquals(IssueKind.Expense, issues[0].kind)
     }
 
+    @Test fun dateIssuesBlockOnlyWhenIncludedAndNotYetSaved() {
+        val ok = MyCelebrationRules.fromCandidate(CelebrationCandidate("d1", name = "Aditya", month = 12, day = 31), 0)
+        val noName = ok.copy(candidateId = "d2", name = " ")
+        val badDay = ok.copy(candidateId = "d3", month = 2, day = "30")
+        assertTrue(ReviewLogic.issues(emptyList(), emptyList(), listOf(ok)).isEmpty())
+        val issues = ReviewLogic.issues(emptyList(), emptyList(), listOf(ok, noName, badDay))
+        assertEquals(listOf("d2", "d3"), issues.map { it.candidateId }); assertTrue(issues.all { it.kind == IssueKind.Celebration })
+        assertTrue(issues[0].label.startsWith("Date 2: "))
+        assertTrue(ReviewLogic.issues(emptyList(), emptyList(), listOf(noName.copy(include = false))).isEmpty())
+        assertTrue(ReviewLogic.issues(emptyList(), emptyList(), listOf(noName), savedCelebrationIds = setOf("d2")).isEmpty())
+    }
+
+    @Test fun datesCountAsEditsOnlyWhenChangedOrExcluded() {
+        val a = MyCelebrationRules.fromCandidate(CelebrationCandidate("d1", name = "Aditya", month = 12, day = 31), 0)
+        val b = MyCelebrationRules.fromCandidate(CelebrationCandidate("d2", name = "Priya", month = 2, day = 14), 1)
+        val originals = listOf(a, b)
+        assertEquals(0, ReviewLogic.editCount(emptyList(), emptyList(), originals, originals))
+        assertEquals(2, ReviewLogic.editCount(emptyList(), emptyList(), listOf(a.copy(name = "Aditya K"), b.copy(include = false)), originals))
+        assertEquals(listOf(true, true), ReviewLogic.acceptAllDates(listOf(a.copy(include = false), b)).map { it.include })
+    }
+
+    @Test fun datesGetFeedbackAndAreReadAloud() {
+        val a = MyCelebrationRules.fromCandidate(CelebrationCandidate("d1", name = "Aditya", month = 12, day = 31), 0)
+        val f = ReviewLogic.feedback("ex-1", emptyList(), emptyList(), listOf(a, a.copy(candidateId = "d2", include = false)))
+        assertEquals(listOf(true, false), f.map { it.accepted }); assertTrue(f.all { it.corrections.isEmpty() })
+        val text = ReviewLogic.readout(emptyList(), emptyList(), listOf(a)) { "x" }
+        assertTrue("I found 1 date." in text); assertTrue("Date 1: Birthday of Aditya on" in text)
+    }
+
     @Test fun halfwayIsMidwayBetweenNowAndTheDeadline() {
         val now = Instant.parse("2026-11-17T00:00:00Z")
         assertEquals("2026-11-17T12:00:00Z", ReviewLogic.halfway(now, "2026-11-18T00:00:00Z"))
@@ -122,6 +153,14 @@ class ReviewLogicTest {
         assertEquals("ex-1", r.extraction?.extractionId); assertEquals("c1", r.extraction?.candidateId); assertEquals(listOf("title"), r.extraction?.corrections)
         assertEquals("Follow up", r.followUp?.note); assertTrue(r.followUp!!.aiGenerated)
         assertEquals(TaskSource.Form, ReviewLogic.toCreateRequest(d, "ex-1", CaptureSource.Text, "me").source)
+    }
+
+    @Test fun individualAccountsSendTheChosenKind() {
+        val d = draft().copy(kind = co.tay.app.domain.model.TaskKind.Organizational)
+        assertEquals(co.tay.app.domain.model.TaskKind.Organizational, ReviewLogic.toCreateRequest(d, "ex-1", CaptureSource.Text, "me", sendKind = true).kind)
+        assertNull(ReviewLogic.toCreateRequest(d, "ex-1", CaptureSource.Text, "me").kind) // organisation accounts send none
+        assertEquals(co.tay.app.domain.model.TaskKind.Individual, ReviewLogic.toDraft(candidate, "me").kind)
+        assertEquals(co.tay.app.domain.model.TaskKind.Organizational, ReviewLogic.toDraft(candidate, "me", co.tay.app.domain.model.TaskKind.Organizational).kind)
     }
 
     @Test fun editedFollowUpIsNoLongerAiGeneratedAndDisabledFollowUpIsOmitted() {

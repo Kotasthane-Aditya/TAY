@@ -14,7 +14,7 @@ import kotlin.reflect.KClass
 @Serializable data object Login
 @Serializable data object Register
 /** [purpose]: "register" | "reset" | "join". [devCode] is only present on development servers. */
-@Serializable data class VerifyOtp(val challengeId: String, val destinationMasked: String, val purpose: String, val devCode: String? = null, val email: String? = null, val joinToken: String? = null)
+@Serializable data class VerifyOtp(val challengeId: String, val destinationMasked: String, val purpose: String, val devCode: String? = null, val email: String? = null, val joinToken: String? = null, val channel: String = "email")
 @Serializable data object ForgotPassword
 @Serializable data class ResetPassword(val resetToken: String)
 @Serializable data object Onboarding
@@ -38,6 +38,8 @@ import kotlin.reflect.KClass
 @Serializable data object CaptureReview
 @Serializable data object FollowUps
 @Serializable data object Expenses
+/** "Birthdays & anniversaries": every account sees its own dates; business admins also see the team. Web `/app/celebrations`. */
+@Serializable data object Celebrations
 @Serializable data object MyExtensions
 @Serializable data object Insights
 @Serializable data object Notifications

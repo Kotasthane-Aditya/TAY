@@ -153,6 +153,7 @@ export async function createTask(deps, auth, body, { requestId } = {}) {
   validate({
     title: (typeof b.title !== 'string' || !b.title.trim()) ? 'Title is required' : b.title.trim().length > 500 ? 'Keep the title under 500 characters' : undefined,
     priority: !PRIORITIES.includes(b.priority) && 'Choose a priority',
+    kind: b.kind != null && b.kind !== '' && !['individual', 'organizational'].includes(b.kind) && 'Kind must be individual or organizational',
     dueAt: b.dueAt != null && b.dueAt !== '' && !isDate(b.dueAt) && 'Invalid date',
     reminderAt: b.reminderAt != null && b.reminderAt !== '' && !isDate(b.reminderAt) && 'Invalid date',
     'followUp.note': b.followUp && typeof b.followUp.note !== 'string' && 'Describe the follow-up',
@@ -178,6 +179,8 @@ export async function createTask(deps, auth, body, { requestId } = {}) {
   const source = SOURCES.includes(b.source) ? b.source : 'form';
   const tags = Array.isArray(b.tags) ? [...new Set(b.tags.filter((x) => typeof x === 'string').map((x) => x.trim()).filter(Boolean))] : [];
   const extraction = b.extraction && typeof b.extraction === 'object' ? b.extraction : null;
+  // Individual accounts record the choice (default individual); business accounts derive it from the assignees.
+  const kindColumn = auth.accountType === 'business' ? null : b.kind === 'organizational' ? 'ORGANIZATIONAL' : 'INDIVIDUAL';
   const id = newId();
 
   let task;
@@ -208,12 +211,12 @@ export async function createTask(deps, auth, body, { requestId } = {}) {
       const description = typeof b.description === 'string' && b.description !== '' ? cipher.encrypt(b.description) : null;
       await tx.query(
         `INSERT INTO tasks (id, organization_id, task_number, category_id, title, description_encrypted, priority, tags, status,
-                            owner_user_id, team_id, due_at, reminder_at, source, ai_metadata, client_id, version)
-         VALUES (UUID_TO_BIN(?), UUID_TO_BIN(?), ?, UUID_TO_BIN(?), ?, ?, ?, ?, 'PENDING', UUID_TO_BIN(?), UUID_TO_BIN(?), ?, ?, ?, ?, ?, 1)`,
+                            owner_user_id, team_id, due_at, reminder_at, source, ai_metadata, client_id, kind, version)
+         VALUES (UUID_TO_BIN(?), UUID_TO_BIN(?), ?, UUID_TO_BIN(?), ?, ?, ?, ?, 'PENDING', UUID_TO_BIN(?), UUID_TO_BIN(?), ?, ?, ?, ?, ?, ?, 1)`,
         [
           id, orgId, number, category?.id ?? null, b.title.trim(), description, PRIORITY_IN[b.priority], JSON.stringify(tags),
           me, teamId, toDate(b.dueAt || null), toDate(b.reminderAt || null), source,
-          extraction ? JSON.stringify({ extraction }) : null, clientId,
+          extraction ? JSON.stringify({ extraction }) : null, clientId, kindColumn,
         ],
       );
       await replaceAssignees(tx, id, assignees, me);

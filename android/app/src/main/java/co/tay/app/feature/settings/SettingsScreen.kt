@@ -190,7 +190,7 @@ private fun ProfileTab(state: SettingsUiState, vm: SettingsViewModel) {
             state.profile.phone, { v -> vm.editProfile { it.copy(phone = v) } }, label = tr("Phone"), keyboardType = KeyboardType.Phone,
             error = state.profileErrors["phone"], hint = tr("Used for SMS notifications."), maxLength = 40,
         )
-        TayTextField(user.email, {}, label = tr("Email"), enabled = false, hint = tr("Contact support to change your sign-in email."))
+        TayTextField(user.email, {}, label = tr("Email"), enabled = false, hint = if (user.email.isBlank()) tr("There is no email address on this account.") else tr("Contact support to change your sign-in email."))
         TayTextField(state.org?.name ?: "-", {}, label = tr("Organisation"), enabled = false, hint = if (state.org != null) tr("Managed by your administrator.") else tr("Individual accounts have no organisation."))
         if (user.isBusiness) TayTextField(user.designationName ?: tr("Not assigned"), {}, label = tr("Post"), enabled = false, hint = tr("Your position in the organisation hierarchy. Ask your administrator to change it."))
         DateField(
@@ -510,15 +510,19 @@ private fun AccountTab(state: SettingsUiState, vm: SettingsViewModel) {
     val c = TayTheme.colors
     var confirm by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
-    SettingsCard(tr("Password"), tr("Passwords are changed with a one-time code sent to your email, so only you can do it.")) {
-        Text(tr("To change your password, sign out and choose “Forgot password” on the sign-in screen. We'll send a code to {email}.", "email" to user.email), style = MaterialTheme.typography.bodyMedium, color = c.muted)
+    SettingsCard(tr("Password"), if (user.email.isBlank()) tr("Passwords are changed with a one-time code sent to your phone, so only you can do it.") else tr("Passwords are changed with a one-time code sent to your email, so only you can do it.")) {
+        Text(
+            if (user.email.isBlank()) tr("To change your password, sign out and choose “Forgot password” on the sign-in screen. We'll text a code to {phone}.", "phone" to user.phone.orEmpty())
+            else tr("To change your password, sign out and choose “Forgot password” on the sign-in screen. We'll send a code to {email}.", "email" to user.email),
+            style = MaterialTheme.typography.bodyMedium, color = c.muted,
+        )
     }
     SettingsCard(tr("Active session"), tr("Where you're signed in right now.")) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(tr("This device"), style = MaterialTheme.typography.labelLarge, color = c.fg)
             TayBadge(tr("Signed in"), tone = Tone.Success)
         }
-        Text(tr("Signed in as {email}", "email" to user.email), style = MaterialTheme.typography.bodyMedium, color = c.muted)
+        Text(tr("Signed in as {email}", "email" to user.email.ifBlank { user.phone.orEmpty() }), style = MaterialTheme.typography.bodyMedium, color = c.muted)
         Text(tr("Time zone {timezone}", "timezone" to user.timezone), style = MaterialTheme.typography.bodySmall, color = c.subtle)
         TayButton(tr("Sign out"), { confirm = true }, Modifier.fillMaxWidth(), variant = ButtonVariant.Outline, leadingIcon = Lucide.LogOut, loading = busy)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

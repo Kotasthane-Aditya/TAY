@@ -160,6 +160,7 @@ class AiRepositoryImpl @Inject constructor(private val api: AiApi, private val d
     override suspend fun extract(request: ExtractRequest) = safeApiCall { api.extract(request) }
     override suspend fun polishTask(request: PolishTaskRequest) = safeApiCall { api.polishTask(request) }
     override suspend fun parseExpense(request: ParseExpenseRequest) = safeApiCall { api.parseExpense(request) }
+    override suspend fun parseCelebration(request: ParseCelebrationRequest) = safeApiCall { api.parseCelebration(request) }
     override suspend fun feedback(request: AiFeedbackRequest) = safeApiCall { api.feedback(request); Unit }
 
     override suspend fun speechConfig() = safeApiCall { api.speechConfig() }
@@ -214,6 +215,14 @@ class OrgRepositoryImpl @Inject constructor(private val api: OrgApi, private val
     override suspend fun notificationRules() = safeApiCall { api.rules() }
     override suspend fun updateNotificationRule(id: String, request: UpsertNotificationRuleRequest) = safeApiCall { api.updateRule(id, request) }
     override suspend fun celebrations(days: Int) = safeApiCall { api.celebrations(days) }
+}
+
+@Singleton
+class CelebrationRepositoryImpl @Inject constructor(private val api: CelebrationApi) : CelebrationRepository {
+    override suspend fun list() = safeApiCall { api.list().items }
+    override suspend fun create(request: SaveCelebrationRequest) = safeApiCall { api.create(request) }
+    override suspend fun update(id: String, patch: JsonObject) = safeApiCall { api.update(id, patch) }
+    override suspend fun delete(id: String) = safeApiCall { api.remove(id); Unit }
 }
 
 @Singleton

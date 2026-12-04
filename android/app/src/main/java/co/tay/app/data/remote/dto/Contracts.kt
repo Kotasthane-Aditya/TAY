@@ -12,7 +12,8 @@ import kotlinx.serialization.Serializable
 
 // ---------- Auth ----------
 
-@Serializable data class LoginRequest(val email: String, val password: String)
+/** Sign in with an email address ([email]) or a phone number ([phone]) plus the password; the unused one is omitted. */
+@Serializable data class LoginRequest(val email: String? = null, val phone: String? = null, val password: String)
 
 @Serializable
 data class AuthSession(
@@ -27,11 +28,13 @@ data class AuthSession(
 /** The refresh endpoint returns a full session; only the tokens are needed. */
 @Serializable data class RefreshResponse(val accessToken: String, val refreshToken: String, val expiresAt: String = "")
 
-@Serializable data class RegisterRequest(val name: String, val email: String, val phone: String? = null, val password: String)
+/** The phone number is required; [email] is optional and omitted (explicitNulls = false) when the person gave none. */
+@Serializable data class RegisterRequest(val name: String, val email: String? = null, val phone: String, val password: String)
 
 @Serializable
 data class OtpChallenge(
     val challengeId: String,
+    /** "email" or "sms": where the code was sent. */
     val channel: String = "email",
     val destinationMasked: String = "",
     val expiresAt: String = "",
@@ -41,10 +44,28 @@ data class OtpChallenge(
 
 @Serializable data class VerifyOtpRequest(val challengeId: String, val code: String)
 @Serializable data class ResendOtpRequest(val challengeId: String)
-@Serializable data class ForgotPasswordRequest(val email: String)
+/** Reset by email (code by email) or by phone number (code by SMS): exactly one of [email] / [phone] is sent. */
+@Serializable data class ForgotPasswordRequest(val email: String? = null, val phone: String? = null)
 @Serializable data class ResetPasswordRequest(val resetToken: String, val newPassword: String)
 @Serializable data class LogoutRequest(val refreshToken: String? = null)
 @Serializable data class OkResponse(val ok: Boolean = true)
+
+/**
+ * POST /auth/register answers with either a signed-in session (`kind == "session"`, the default) or, when the server
+ * requires verification, an OTP challenge (challenge fields present, no `kind`).
+ */
+@Serializable
+data class RegisterResponse(
+    val kind: String? = null,
+    val session: AuthSession? = null,
+    val challengeId: String? = null,
+    val channel: String? = null,
+    val destinationMasked: String? = null,
+    val expiresAt: String? = null,
+    val devCode: String? = null,
+) {
+    fun otpChallenge(): OtpChallenge? = challengeId?.let { OtpChallenge(it, channel ?: "email", destinationMasked ?: "", expiresAt ?: "", devCode) }
+}
 
 /** `kind`: "session" | "reset" | "pending" (joined a company via link and waiting for admin approval). */
 @Serializable
@@ -165,7 +186,7 @@ data class TaskQuery(
     val assigneeId: List<String> = emptyList(),
     /** "mine" | "assigned" | "org" (org needs task.view_all). Legacy: a server that knows [kind] ignores it when [kind] is set. */
     val scope: String? = null,
-    /** "individual" | "organizational" (business accounts; see [co.tay.app.domain.model.TaskKind]). */
+    /** "individual" | "organizational" (every account; see [co.tay.app.domain.model.TaskKind]). */
     val kind: String? = null,
     val dueFrom: String? = null,
     val dueTo: String? = null,
@@ -196,6 +217,8 @@ data class CreateTaskRequest(
     val reminderAt: String? = null,
     val assigneeIds: List<String>? = null,
     val teamId: String? = null,
+    /** Individual accounts only (stored on the task); organisation accounts leave it null. */
+    val kind: co.tay.app.domain.model.TaskKind? = null,
     val source: TaskSource = TaskSource.Form,
     val followUp: FollowUpInput? = null,
     val attachmentIds: List<String>? = null,
@@ -444,6 +467,8 @@ data class ExtractResponse(
     val provider: String? = null,
     val candidates: List<TaskCandidate> = emptyList(),
     val expenses: List<ExpenseCandidate> = emptyList(),
+    /** Birthdays / anniversaries the assistant heard ("remind me on 31 Dec to wish Aditya"). Absent on older servers. */
+    val celebrations: List<CelebrationCandidate> = emptyList(),
     val discardedText: String? = null,
 )
 
@@ -468,6 +493,12 @@ data class PolishTaskResponse(
 
 @Serializable
 data class ParseExpenseRequest(val text: String, val language: String, val timezone: String, val referenceTime: String, val source: String)
+
+@Serializable
+data class ParseCelebrationRequest(val text: String, val language: String, val timezone: String, val referenceTime: String, val source: String)
+
+@Serializable
+data class ParseCelebrationResponse(val extractionId: String = "", val provider: String = "heuristic", val celebrations: List<CelebrationCandidate> = emptyList())
 
 @Serializable
 data class ParseExpenseResponse(val extractionId: String = "", val provider: String = "heuristic", val expenses: List<ExpenseCandidate> = emptyList())
@@ -704,3 +735,110 @@ data class ReportResponse(
 // ---- interface language preference (GET/PUT /user/preferences) ----
 @Serializable data class UserPreferencesResponse(val language: String? = null)
 @Serializable data class UpdateUserPreferencesRequest(val language: String)
+
+// ---------- My birthdays & anniversaries (`/me/celebrations`, private to the user, every account type) ----------
+
+/** One saved date. [kind] is "birthday" | "anniversary"; [date] is the next occurrence, [years] the age / years reached on it (only when a year was given). */
+@Serializable
+data class MyCelebration(
+    val id: String,
+    val kind: String = "birthday",
+    val name: String = "",
+    val month: Int = 1,
+    val day: Int = 1,
+    val year: Int? = null,
+    val years: Int? = null,
+    val note: String? = null,
+    val date: String = "",
+    val daysAway: Int = 0,
+    /** "manual" | "ai" */
+    val source: String = "manual",
+    val createdAt: String = "",
+)
+
+@Serializable
+data class MyCelebrationsResponse(val items: List<MyCelebration> = emptyList())
+
+@Serializable
+data class SaveCelebrationRequest(
+    val kind: String,
+    val name: String,
+    val month: Int,
+    val day: Int,
+    val year: Int? = null,
+    val note: String? = null,
+    val source: String = "manual",
+)
+
+/**
+ * A birthday / anniversary the assistant found. Parsed leniently: each field may arrive plain (`"name": "Aditya"`) or as a
+ * scored object (`"name": {"value": "Aditya", "confidence": 0.9}`, like the expense candidate), and a missing month/day can be
+ * read from a `date` ("2026-12-31" or "12-31"). An older server simply has no candidates.
+ */
+@Serializable(with = CelebrationCandidateSerializer::class)
+data class CelebrationCandidate(
+    val candidateId: String = "",
+    val kind: String = "birthday",
+    val name: String = "",
+    val month: Int = 0,
+    val day: Int = 0,
+    val year: Int? = null,
+    val note: String? = null,
+    val confidence: Double? = null,
+    val sourceText: String = "",
+)
+
+@Serializable
+internal data class CelebrationCandidateWire(
+    val candidateId: String = "",
+    val kind: String = "birthday",
+    val name: String = "",
+    val month: Int = 0,
+    val day: Int = 0,
+    val year: Int? = null,
+    val note: String? = null,
+    val confidence: Double? = null,
+    val sourceText: String = "",
+)
+
+object CelebrationCandidateSerializer : kotlinx.serialization.KSerializer<CelebrationCandidate> {
+    override val descriptor: kotlinx.serialization.descriptors.SerialDescriptor = CelebrationCandidateWire.serializer().descriptor
+
+    override fun serialize(encoder: kotlinx.serialization.encoding.Encoder, value: CelebrationCandidate) {
+        encoder.encodeSerializableValue(
+            CelebrationCandidateWire.serializer(),
+            CelebrationCandidateWire(value.candidateId, value.kind, value.name, value.month, value.day, value.year, value.note, value.confidence, value.sourceText),
+        )
+    }
+
+    override fun deserialize(decoder: kotlinx.serialization.encoding.Decoder): CelebrationCandidate {
+        val input = decoder as? kotlinx.serialization.json.JsonDecoder ?: error("CelebrationCandidate is JSON only")
+        return fromJson(input.decodeJsonElement())
+    }
+
+    /** Pure and total: whatever the server sent, this returns a candidate (blank name / zero month mean "needs review"). */
+    fun fromJson(element: kotlinx.serialization.json.JsonElement): CelebrationCandidate {
+        val o = element as? kotlinx.serialization.json.JsonObject ?: return CelebrationCandidate()
+        fun prim(key: String): kotlinx.serialization.json.JsonPrimitive? {
+            val v = o[key]
+            val inner = (v as? kotlinx.serialization.json.JsonObject)?.get("value") ?: v
+            return (inner as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it !is kotlinx.serialization.json.JsonNull }
+        }
+        fun str(key: String) = prim(key)?.content?.trim()?.takeIf { it.isNotEmpty() }
+        fun int(key: String) = prim(key)?.let { it.content.trim().toIntOrNull() ?: it.content.trim().toDoubleOrNull()?.toInt() }
+        var month = int("month") ?: 0
+        var day = int("day") ?: 0
+        if (month == 0 || day == 0) {
+            str("date")?.let { Regex("^(?:\\d{4}-)?(\\d{1,2})-(\\d{1,2})$").find(it) }?.let { m ->
+                month = m.groupValues[1].toInt(); day = m.groupValues[2].toInt()
+            }
+        }
+        val confidence = (o["confidence"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()
+            ?: ((o["confidence"] as? kotlinx.serialization.json.JsonObject)?.get("value") as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()
+        return CelebrationCandidate(
+            candidateId = str("candidateId").orEmpty(), kind = str("kind")?.lowercase().orEmpty().ifEmpty { "birthday" },
+            name = str("name").orEmpty(), month = month, day = day, year = int("year")?.takeIf { it > 0 }, note = str("note"),
+            confidence = confidence, sourceText = str("sourceText").orEmpty(),
+        )
+    }
+}

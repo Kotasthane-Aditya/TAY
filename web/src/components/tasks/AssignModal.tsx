@@ -9,6 +9,7 @@ import { useLookupStore } from '@/store/lookupStore'
 import { useTaskStore } from '@/store/taskStore'
 import { toast } from '@/store/uiStore'
 import { useT } from '@/i18n'
+import { contactOf } from '@/lib/loginIdentifier'
 
 type Mode = 'reassign' | 'escalate'
 
@@ -109,7 +110,7 @@ export function AssignModal({ task, open, onClose, onDone, initialMode = 'reassi
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm text-fg">{p.name}</span>
                     <span className="block truncate text-xs text-subtle">
-                      {p.email} · {p.role}
+                      {[contactOf(p), p.role].filter(Boolean).join(' · ')}
                     </span>
                   </span>
                 </label>

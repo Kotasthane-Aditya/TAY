@@ -62,6 +62,7 @@ export default function VoiceCapturePage() {
   const error = useIntakeStore((s) => s.error)
   const candidateCount = useIntakeStore((s) => s.candidates.length)
   const expenseCount = useIntakeStore((s) => s.expenses.length)
+  const celebrationCount = useIntakeStore((s) => s.celebrations.length)
   const intake = useIntakeStore.getState
 
   const online = useSyncStore((s) => s.online)
@@ -82,7 +83,7 @@ export default function VoiceCapturePage() {
   const lastHint = useRef<string>(AUTO)
   const stopping = useRef(false)
   // Status was 'review' when we arrived → offer to continue rather than redirect.
-  const [resumeReview] = useState(() => useIntakeStore.getState().status === 'review' && useIntakeStore.getState().candidates.length + useIntakeStore.getState().expenses.length > 0)
+  const [resumeReview] = useState(() => useIntakeStore.getState().status === 'review' && useIntakeStore.getState().candidates.length + useIntakeStore.getState().expenses.length + useIntakeStore.getState().celebrations.length > 0)
 
   const voiceLanguage = useVoiceStore((s) => s.voiceLanguage)
   const speechConfig = useVoiceStore((s) => s.config)
@@ -404,7 +405,7 @@ export default function VoiceCapturePage() {
         <div className="flex flex-col gap-3 rounded-lg border border-info/30 bg-info-soft p-4 sm:flex-row sm:items-center sm:justify-between" role="status">
           <p className="flex items-start gap-2 text-sm text-info">
             <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-            You have {reviewSummary(candidateCount, expenseCount)} waiting for review.
+            You have {reviewSummary(candidateCount, expenseCount, celebrationCount)} waiting for review.
           </p>
           <div className="flex gap-2">
             <Button size="sm" variant="ghost" onClick={captureAnother}>
@@ -746,7 +747,7 @@ export default function VoiceCapturePage() {
                 <div className="min-w-0">
                   <p className="truncate text-sm text-fg">“{d.transcript}”</p>
                   <p className="text-xs text-subtle">
-                    {d.source === 'voice' ? 'Voice' : 'Text'} · {fmtRelative(d.createdAt)} · {reviewSummary(d.extraction?.candidates.length ?? 0, d.extraction?.expenses?.length ?? 0)} found
+                    {d.source === 'voice' ? 'Voice' : 'Text'} · {fmtRelative(d.createdAt)} · {reviewSummary(d.extraction?.candidates.length ?? 0, d.extraction?.expenses?.length ?? 0, d.extraction?.celebrations?.length ?? 0)} found
                   </p>
                 </div>
                 <Button size="sm" variant="secondary" onClick={() => continueReview(d.id)}>

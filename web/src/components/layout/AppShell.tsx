@@ -13,6 +13,7 @@ import { cn } from '@/lib/format'
 import { PRODUCT_NAME, TayMark, TayWordmark } from '@/components/brand/TayLogo'
 import { env } from '@/config/env'
 import { useT } from '@/i18n'
+import { contactOf } from '@/lib/loginIdentifier'
 
 function useBadges() {
   const user = useAuthStore((s) => s.user)
@@ -199,7 +200,7 @@ function UserMenu() {
           <div className="border-b border-border px-3 py-2.5">
             <p className="truncate text-sm font-medium text-fg">{user.name}</p>
             {user.designationName && <p className="truncate text-xs text-muted">{user.designationName}</p>}
-            <p className="truncate text-xs text-subtle">{user.email}</p>
+            <p className="truncate text-xs text-subtle">{contactOf(user)}</p>
             <p className="mt-1 text-xs text-brand-strong">{roleLabel}</p>
           </div>
           {[
@@ -280,7 +281,8 @@ function OfflineBanner() {
 function MobileTabs() {
   const { t } = useT()
   const user = useAuthStore((s) => s.user)
-  const items = WORKSPACE_NAV.items.filter((i) => MOBILE_TABS.includes(i.to))
+  // The bar keeps its own order (Home, Tasks, ...) whatever order the sidebar lists the items in.
+  const items = WORKSPACE_NAV.items.filter((i) => MOBILE_TABS.includes(i.to)).sort((a, b) => MOBILE_TABS.indexOf(a.to) - MOBILE_TABS.indexOf(b.to))
   void user
   return (
     <nav aria-label={t('Primary')} className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">

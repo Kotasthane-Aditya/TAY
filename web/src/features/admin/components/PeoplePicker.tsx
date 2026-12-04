@@ -10,6 +10,7 @@ import { useTaskStore } from '@/store/taskStore'
 import { toast } from '@/store/uiStore'
 import { errorMessage } from '../shared'
 import { tx, useT } from '@/i18n'
+import { contactOf } from '@/lib/loginIdentifier'
 
 const ROLE_LABEL: Record<DirectoryEntry['role'], string> = { admin: tx('Admin'), manager: tx('Manager'), employee: tx('Employee'), individual: tx('Individual') }
 
@@ -97,7 +98,7 @@ export function PeoplePicker({ selected, onChange, filter, workload, showTeams, 
                 <Avatar name={p.name} color={p.avatarColor} size={30} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium text-fg">{p.name}</span>
-                  <span className="block truncate text-xs text-subtle">{p.email}</span>
+                  <span className="block truncate text-xs text-subtle">{contactOf(p)}</span>
                 </span>
                 <Badge tone={p.role === 'admin' ? 'brand' : p.role === 'manager' ? 'info' : 'neutral'}>{t(ROLE_LABEL[p.role])}</Badge>
                 {open !== undefined && (

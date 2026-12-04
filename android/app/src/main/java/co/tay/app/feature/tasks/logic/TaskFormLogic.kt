@@ -9,6 +9,7 @@ import co.tay.app.domain.model.Category
 import co.tay.app.domain.model.FollowUpStatus
 import co.tay.app.domain.model.Priority
 import co.tay.app.domain.model.Task
+import co.tay.app.domain.model.TaskKind
 import co.tay.app.domain.model.TaskSource
 import co.tay.app.feature.tasks.voice.TaskFill
 import kotlinx.serialization.json.JsonObject
@@ -35,6 +36,8 @@ data class TaskFormState(
     val followUpUrgency: Priority = Priority.Medium,
     val assigneeIds: List<String> = emptyList(),
     val teamId: String? = null,
+    /** Individual accounts only: file the task as Individual or Organizational (stored on the task). */
+    val kind: TaskKind = TaskKind.Individual,
     val numberOverride: String = "",
     val changeReason: String = "",
     /** `Voice` when the form was filled from dictated words, so the task shows the microphone like voice-captured tasks. */
@@ -52,7 +55,7 @@ object TaskFormLogic {
 
     private fun LocalDateTime?.min(): LocalDateTime? = this?.truncatedTo(ChronoUnit.MINUTES)
 
-    fun emptyForm(userId: String?): TaskFormState = TaskFormState(assigneeIds = listOfNotNull(userId))
+    fun emptyForm(userId: String?, kind: TaskKind = TaskKind.Individual): TaskFormState = TaskFormState(assigneeIds = listOfNotNull(userId), kind = kind)
 
     /**
      * Puts what the voice box found into the form: only what was heard changes, everything else stays. People are only taken
@@ -87,6 +90,7 @@ object TaskFormLogic {
                 .map { FileRef(it.id, it.name, it.size, existing = true) },
             followUpEnabled = fu != null, followUpNote = fu?.note.orEmpty(), followUpDueAt = Format.toLocalDateTime(fu?.dueAt),
             followUpUrgency = fu?.urgency ?: Priority.Medium, assigneeIds = t.assigneeIds, teamId = t.teamId,
+            kind = t.kind ?: TaskKind.Individual,
         )
     }
 
@@ -110,7 +114,8 @@ object TaskFormLogic {
         return FollowUpInput(form.followUpNote.trim().ifEmpty { tr("Follow up") }, Format.toIso(form.followUpDueAt), form.followUpUrgency, aiGenerated = false)
     }
 
-    fun buildCreate(form: TaskFormState, showAssign: Boolean, clientId: String? = null): CreateTaskRequest {
+    /** [showKind]: the account is an individual account, whose tasks carry a stored kind. */
+    fun buildCreate(form: TaskFormState, showAssign: Boolean, clientId: String? = null, showKind: Boolean = false): CreateTaskRequest {
         val newFiles = form.files.filter { !it.existing }
         val base = CreateTaskRequest(
             title = form.title.trim(),
@@ -123,6 +128,7 @@ object TaskFormLogic {
             reminderAt = form.reminderAt?.let(Format::toIso),
             assigneeIds = form.assigneeIds.takeIf { showAssign && it.isNotEmpty() },
             teamId = form.teamId.takeIf { showAssign },
+            kind = form.kind.takeIf { showKind },
             source = form.source,
             followUp = followUpInput(form),
             attachmentIds = newFiles.map { it.id }.ifEmpty { null },
@@ -131,7 +137,7 @@ object TaskFormLogic {
     }
 
     /** PATCH body with only the changed fields (explicit nulls clear a value). `version` is added by the repository. */
-    fun buildPatch(form: TaskFormState, task: Task, showAssign: Boolean, needsReason: Boolean): JsonObject {
+    fun buildPatch(form: TaskFormState, task: Task, showAssign: Boolean, needsReason: Boolean, showKind: Boolean = false): JsonObject {
         val dueChanged = dueChanged(form, task)
         return patch {
             if (form.title.trim() != task.title) set("title", form.title.trim())
@@ -142,6 +148,7 @@ object TaskFormLogic {
             if (dueChanged) set("dueAt", form.dueAt?.let(Format::toIso))
             if (form.reminderAt.min() != Format.toLocalDateTime(task.reminderAt).min()) set("reminderAt", form.reminderAt?.let(Format::toIso))
             if (showAssign && (form.assigneeIds.toSet() != task.assigneeIds.toSet() || form.assigneeIds.size != task.assigneeIds.size)) setStrings("assigneeIds", form.assigneeIds)
+            if (showKind && form.kind != (task.kind ?: TaskKind.Individual)) set("kind", form.kind.wire)
             if (dueChanged && needsReason) set("changeReason", form.changeReason.trim())
         }
     }

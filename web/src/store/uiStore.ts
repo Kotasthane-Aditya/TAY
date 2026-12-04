@@ -16,7 +16,7 @@ interface UiState {
   theme: ThemePref
   sidebarCollapsed: boolean
   taskView: 'list' | 'kanban' | 'calendar'
-  /** Last Individual / Organizational choice on the Tasks page (business accounts); unset until the first choice. */
+  /** Last Individual / Organizational choice on the Tasks page (every account); unset until the first choice. */
   taskKind?: TaskKind
   branding?: Branding
   toasts: Toast[]

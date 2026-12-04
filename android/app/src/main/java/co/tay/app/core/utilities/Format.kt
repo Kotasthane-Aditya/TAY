@@ -23,7 +23,7 @@ object Format {
         iso?.takeIf { it.isNotBlank() }?.let { runCatching { Instant.parse(it).atZone(zone) }.getOrNull() ?: runCatching { LocalDate.parse(it.take(10)).atStartOfDay(zone) }.getOrNull() }
 
     /** "Today, 5:00 PM", "Tomorrow", "Friday", "3 Mar 2026, 9:30 AM" (web `fmtDate`). */
-    fun date(iso: String?, withTime: Boolean = false, now: ZonedDateTime = ZonedDateTime.now(zone)): String {
+    fun date(iso: String?, withTime: Boolean = false, now: ZonedDateTime = ZonedDateTime.now(zone), compactYear: Boolean = false): String {
         val d = parse(iso) ?: return "—"
         val time = if (withTime) ", ${d.format(fmt("h:mm a"))}" else ""
         val diff = ChronoUnit.DAYS.between(now.toLocalDate(), d.toLocalDate())
@@ -32,6 +32,8 @@ object Format {
             diff == 1L -> tr("Tomorrow{time}", "time" to time)
             diff == -1L -> tr("Yesterday{time}", "time" to time)
             diff in 2..6 -> "${d.format(fmt("EEEE"))}$time"
+            // compactYear: dense lists leave the year out for dates in the current year ("26 Nov, 5:00 pm").
+            compactYear && d.year == now.year -> d.format(fmt(if (withTime) "d MMM, h:mm a" else "d MMM"))
             else -> d.format(fmt(if (withTime) "d MMM yyyy, h:mm a" else "d MMM yyyy"))
         }
     }

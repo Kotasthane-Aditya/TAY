@@ -93,6 +93,8 @@ data class ReviewPayload(
 ) {
     val taskCount: Int get() = extraction.candidates.size
     val expenseCount: Int get() = extraction.expenses.size
+    /** Birthdays and anniversaries heard in the text (older servers send none). */
+    val celebrationCount: Int get() = extraction.celebrations.size
 }
 
 /** A draft as listed on the capture and sync screens. */
@@ -105,6 +107,7 @@ data class DraftSummary(
     val tasks: Int,
     val expenses: Int,
     val error: String?,
+    val celebrations: Int = 0,
 ) {
     val readyForReview: Boolean get() = status == DraftStatus.READY
     val awaiting: Boolean get() = status == DraftStatus.AWAITING
@@ -125,7 +128,7 @@ object CaptureDrafts {
 
     fun summary(draft: DraftEntity, json: Json = TayJson): DraftSummary {
         val e = extraction(draft, json)
-        return DraftSummary(draft.id, draft.transcript, CaptureSource.of(draft.source), draft.createdAt, draft.status, e?.candidates?.size ?: 0, e?.expenses?.size ?: 0, draft.error)
+        return DraftSummary(draft.id, draft.transcript, CaptureSource.of(draft.source), draft.createdAt, draft.status, e?.candidates?.size ?: 0, e?.expenses?.size ?: 0, draft.error, e?.celebrations?.size ?: 0)
     }
 
     /** Only text may be queued: an audio-only capture can never become a draft (the server has no speech-to-text). */
@@ -134,13 +137,16 @@ object CaptureDrafts {
     const val MIN_TEXT = 3
 }
 
-/** "2 tasks & 1 expense" (web `reviewSummary`). */
-fun reviewSummary(tasks: Int, expenses: Int): String {
-    val t = "$tasks task${if (tasks == 1) "" else "s"}"
-    val e = "$expenses expense${if (expenses == 1) "" else "s"}"
-    return when {
-        tasks > 0 && expenses > 0 -> "$t & $e"
-        expenses > 0 -> e
-        else -> t
+/** "2 tasks & 1 expense" (web `reviewSummary`); birthdays and anniversaries count as "dates": "2 tasks, 1 expense & 1 date". */
+fun reviewSummary(tasks: Int, expenses: Int, celebrations: Int = 0): String {
+    val parts = listOfNotNull(
+        if (tasks > 0) "$tasks task${if (tasks == 1) "" else "s"}" else null,
+        if (expenses > 0) "$expenses expense${if (expenses == 1) "" else "s"}" else null,
+        if (celebrations > 0) "$celebrations date${if (celebrations == 1) "" else "s"}" else null,
+    )
+    return when (parts.size) {
+        0 -> "0 tasks"
+        1 -> parts[0]
+        else -> parts.dropLast(1).joinToString(", ") + " & " + parts.last()
     }
 }

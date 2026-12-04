@@ -273,6 +273,8 @@ data class Task(
     val teamId: String? = null,
     val orgId: String? = null,
     val source: TaskSource = TaskSource.Form,
+    /** Stored kind: set by the server for individual accounts only (organisation accounts derive it, see [TaskKind]). */
+    val kind: TaskKind? = null,
     val followUp: FollowUp? = null,
     val carryForwardCount: Int = 0,
     val attachments: List<Attachment> = emptyList(),

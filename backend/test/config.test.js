@@ -15,6 +15,7 @@ const strong = {
   API_PUBLIC_URL: 'https://api.tay.co.in',
   APP_URL: 'https://tay.co.in',
   SMTP_HOST: 'email-smtp.ap-south-1.amazonaws.com',
+  SMS_PROVIDER: 'msg91',
 };
 
 test('production config with strong settings passes without warnings', () => {
@@ -73,4 +74,12 @@ test('development defaults are unchanged', () => {
   assert.equal(cfg.storage.driver, 'local');
   assert.equal(config({ RATE_LIMIT_ENABLED: 'false' }).rateLimit.enabled, false);
   assert.equal(config({ SMTP_PORT: '465' }).mail.secure, true);
+});
+
+test('production warns when no SMS provider is configured, and reads the provider settings', () => {
+  assert.match(validateProductionEnv({ ...strong, SMS_PROVIDER: '' }).warnings.join('\n'), /SMS_PROVIDER/);
+  const cfg = config({ ...strong, MSG91_AUTH_KEY: 'k', MSG91_OTP_TEMPLATE_ID: 't', SMS_DEFAULT_COUNTRY_CODE: '+44' });
+  assert.equal(cfg.sms.provider, 'msg91');
+  assert.equal(cfg.sms.msg91AuthKey, 'k');
+  assert.equal(cfg.sms.defaultCountryCode, '44');
 });

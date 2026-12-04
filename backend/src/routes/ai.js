@@ -1,4 +1,4 @@
-// AI intake (docs/04-API-SERVICE-CONTRACTS.md §10): extract (tasks + expenses), polish-task, parse-expense,
+// AI intake (docs/04-API-SERVICE-CONTRACTS.md §10): extract (tasks + expenses + celebrations), polish-task, parse-expense, parse-celebration,
 // feedback. (/ai/transcribe lives in routes/speech.js.) The provider is Gemini when configured, else the heuristic (see src/ai/provider.js).
 import { z } from 'zod';
 import { AiIntakeService } from '../ai/service.js';
@@ -30,6 +30,12 @@ const polishSchema = z.object({
 
 const parseExpenseSchema = z.object({
   text: z.string({ required_error: 'Say or type the expense', invalid_type_error: 'Say or type the expense' }).trim().min(2, 'Say or type the expense').max(2000, 'Keep it under 2,000 characters'),
+  source: z.enum(['voice', 'text']).default('text'),
+  ...commonSchema,
+});
+
+const parseCelebrationSchema = z.object({
+  text: z.string({ required_error: 'Say or type the birthday or anniversary', invalid_type_error: 'Say or type the birthday or anniversary' }).trim().min(2, 'Say or type the birthday or anniversary').max(2000, 'Keep it under 2,000 characters'),
   source: z.enum(['voice', 'text']).default('text'),
   ...commonSchema,
 });
@@ -84,6 +90,19 @@ export default async function aiRoutes(app, { db, cipher, aiProvider }) {
     const b = parse(parseExpenseSchema, req.body);
     const a = req.auth;
     return service.parseExpense(a, {
+      text: b.text,
+      language: langFor(b, a),
+      timezone: tzFor(b, a),
+      referenceTime: b.referenceTime ?? new Date().toISOString(),
+      source: b.source,
+    });
+  });
+
+  // Birthdays & anniversaries ("remind me on 31 dec to give birthday wish to aditya", in any language). Nothing is saved here.
+  app.post('/ai/parse-celebration', auth, async (req) => {
+    const b = parse(parseCelebrationSchema, req.body);
+    const a = req.auth;
+    return service.parseCelebration(a, {
       text: b.text,
       language: langFor(b, a),
       timezone: tzFor(b, a),

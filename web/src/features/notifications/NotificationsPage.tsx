@@ -172,7 +172,7 @@ export default function NotificationsPage() {
 
 function NotificationRow({ n, onOpen }: { n: AppNotification; onOpen: () => void }) {
   const { t } = useT()
-  const celebration = n.type === 'system' && n.link?.startsWith('/admin/celebrations')
+  const celebration = n.type === 'system' && (n.link?.startsWith('/admin/celebrations') || n.link?.startsWith('/app/celebrations'))
   const meta = celebration ? { icon: Cake, tone: 'bg-danger-soft text-danger', label: tx('Celebration') } : (TYPE_META[n.type] ?? { icon: Bell, tone: 'bg-surface-2 text-muted', label: tx('Notification') })
   const Icon = meta.icon
   return (

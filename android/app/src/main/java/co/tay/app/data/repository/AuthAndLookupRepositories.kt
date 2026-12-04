@@ -1,9 +1,13 @@
 package co.tay.app.data.repository
 
+import co.tay.app.core.common.ApiError
 import co.tay.app.core.common.AppResult
 import co.tay.app.core.common.ApplicationScope
 import co.tay.app.core.common.asSuccess
+import co.tay.app.core.common.ErrorKind
 import co.tay.app.core.common.getOrNull
+import co.tay.app.core.i18n.I18n
+import co.tay.app.core.i18n.LanguageSync
 import co.tay.app.core.network.safeApiCall
 import co.tay.app.core.session.LocalKv
 import co.tay.app.core.session.SessionManager
@@ -15,6 +19,7 @@ import co.tay.app.data.remote.dto.*
 import co.tay.app.domain.model.*
 import co.tay.app.domain.repository.AuthRepository
 import co.tay.app.domain.repository.LookupRepository
+import co.tay.app.domain.repository.RegisterResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -32,17 +37,30 @@ class AuthRepositoryImpl @Inject constructor(
     private val api: AuthApi,
     private val session: SessionManager,
     private val scheduler: SyncScheduler,
+    private val languageSync: LanguageSync,
 ) : AuthRepository {
-    override suspend fun login(email: String, password: String): AppResult<User> {
-        val r = safeApiCall { api.login(LoginRequest(email.trim().lowercase(), password)) }
+    override suspend fun login(identifier: String, password: String): AppResult<User> {
+        // The sign-in field takes an email address or a phone number; the server accepts either with the password.
+        // The form has already validated the shape ("@" means email); the server re-validates both.
+        val request = if ('@' in identifier) LoginRequest(email = identifier.trim().lowercase(), password = password)
+        else LoginRequest(phone = identifier.trim(), password = password)
+        val r = safeApiCall { api.login(request) }
         return when (r) {
             is AppResult.Success -> { session.acceptSession(r.value); scheduler.schedulePeriodic(); r.value.user.asSuccess() }
             is AppResult.Failure -> r
         }
     }
 
-    override suspend fun register(name: String, email: String, phone: String?, password: String) =
-        safeApiCall { api.register(RegisterRequest(name.trim(), email.trim().lowercase(), phone?.trim()?.ifBlank { null }, password)) }
+    override suspend fun register(name: String, email: String?, phone: String, password: String): AppResult<RegisterResult> {
+        val r = safeApiCall { api.register(RegisterRequest(name.trim(), email?.trim()?.lowercase()?.ifBlank { null }, phone.trim(), password)) }
+        val body = when (r) {
+            is AppResult.Failure -> return AppResult.Failure(r.error)
+            is AppResult.Success -> r.value
+        }
+        body.session?.let { session.acceptSession(it); scheduler.schedulePeriodic(); return RegisterResult.SignedIn.asSuccess() }
+        val challenge = body.otpChallenge() ?: return AppResult.Failure(ApiError(ErrorKind.Server, "Unexpected response from the server."))
+        return RegisterResult.VerifyCode(challenge).asSuccess()
+    }
 
     override suspend fun verifyOtp(challengeId: String, code: String): AppResult<VerifyOtpResponse> {
         val r = safeApiCall { api.verifyOtp(VerifyOtpRequest(challengeId, code.trim())) }
@@ -51,13 +69,18 @@ class AuthRepositoryImpl @Inject constructor(
     }
 
     override suspend fun resendOtp(challengeId: String) = safeApiCall { api.resendOtp(ResendOtpRequest(challengeId)) }
-    override suspend fun forgotPassword(email: String) = safeApiCall { api.forgotPassword(ForgotPasswordRequest(email.trim().lowercase())) }
+    override suspend fun forgotPassword(identifier: String) = safeApiCall {
+        // "@" means email (the form has already validated the shape); anything else is a phone number.
+        api.forgotPassword(if ('@' in identifier) ForgotPasswordRequest(email = identifier.trim().lowercase()) else ForgotPasswordRequest(phone = identifier.trim()))
+    }
     override suspend fun resetPassword(resetToken: String, newPassword: String) =
         safeApiCall { api.resetPassword(ResetPasswordRequest(resetToken, newPassword)); Unit }
 
     override suspend fun signOut() {
         scheduler.cancelAll()
+        languageSync.flushPending()
         session.signOut()
+        I18n.resetToDefault()
     }
 
     override suspend fun refreshProfile(): AppResult<User> = when (val r = safeApiCall { api.me() }) {

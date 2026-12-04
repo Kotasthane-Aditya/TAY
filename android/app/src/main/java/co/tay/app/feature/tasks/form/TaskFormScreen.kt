@@ -53,6 +53,7 @@ import co.tay.app.core.designsystem.components.Tone
 import co.tay.app.core.notify.rememberNotificationPermissionRequester
 import co.tay.app.core.utilities.Format
 import co.tay.app.domain.model.Priority
+import co.tay.app.domain.model.TaskKind
 import co.tay.app.feature.tasks.components.AttachmentPickers
 import co.tay.app.feature.tasks.components.Lookups
 import co.tay.app.feature.tasks.components.UploadItem
@@ -227,6 +228,14 @@ fun TaskFormContent(
                             TagInput(form.tags, { v -> actions.edit { it.copy(tags = v) } })
 
                             if (state.showAssign) AssigneeSection(form, lookups, state.errors["assigneeIds"]) { actions.edit(it) }
+                            if (state.showKind) {
+                                FieldFrame(tr("Task kind")) {
+                                    ChoiceChips(
+                                        options = TaskKind.entries.map { Option(it, it.label) }, selected = setOf(form.kind),
+                                        onToggle = { k -> actions.edit { it.copy(kind = k) } },
+                                    )
+                                }
+                            }
 
                             AttachmentsSection(form, uploads, pickers, state.online, actions)
 
@@ -281,7 +290,7 @@ private fun AssigneeSection(form: TaskFormState, lookups: Lookups, error: String
             )
         }
         TayPickerField(
-            options = people.map { Option(it.id, it.name, hint = it.email) }, selected = form.assigneeIds.toSet(),
+            options = people.map { Option(it.id, it.name, hint = it.email.ifBlank { null }) }, selected = form.assigneeIds.toSet(),
             onChange = { sel -> edit { it.copy(assigneeIds = sel.toList()) } }, label = tr("Assignees"), placeholder = tr("Choose people"), sheetTitle = tr("Assignees"),
             error = error, hint = tr("Add people individually or a whole team at once."),
         )

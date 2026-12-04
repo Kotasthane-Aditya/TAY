@@ -32,6 +32,7 @@ object DeepLinks {
             // `/app/expenses` is the original path (old notifications); `/app/accounts` is the page's new name. Both open Accounts.
             parts == listOf("app", "expenses") || parts == listOf("app", "accounts") -> Expenses
             parts == listOf("app", "extensions") -> MyExtensions
+            parts == listOf("app", "celebrations") -> Celebrations
             parts == listOf("app", "notifications") -> Notifications
             parts == listOf("app", "sync") -> SyncCenter
             parts == listOf("app") -> Dashboard

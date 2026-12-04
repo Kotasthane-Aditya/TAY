@@ -13,6 +13,7 @@ import * as chrono from 'chrono-node';
 import {
   fromWall, isValidTimezone, toWall, tzOffsetMinutes, wallAddDays, wallAt, wallDateString, wallEndOfMonth, wallNextWeekday, wallOf, wallYmd,
 } from '../lib/timezone.js';
+import { celebrationsFrom } from './celebration.js';
 import {
   INDIC_CATEGORY_KEYWORDS, INDIC_EXPENSE_NOISE, INDIC_FILLER, INDIC_PAYMENT_METHODS, INDIC_SMALL_TALK, INDIC_SPLIT,
   digitsToAscii, hasIndic, indicExpenseCategory, indicExpenseCue, indicPriority, indicSpentOn, isFutureObligation,
@@ -20,7 +21,7 @@ import {
 } from './indic.js';
 
 export const HEURISTIC_MODEL_VERSION = 'heuristic-2026.10';
-export const HEURISTIC_PROMPT_VERSION = 'extract-v3';
+export const HEURISTIC_PROMPT_VERSION = 'extract-v4';
 
 const FILLERS = [
   /^(um+|uh+|so|okay|ok|well|hey|hi|right|alright|and|also|then|next)[,\s]+/i,
@@ -259,11 +260,19 @@ export class HeuristicAiProvider {
 
     const candidates = [];
     const expenses = [];
+    const celebrations = [];
     const discarded = [];
+    const celebrationCtx = celebrationContext(ref, tz, language);
     for (const part of parts) {
       // Pure chit-chat ("thanks", "that's it") is discarded instead of becoming a task.
       if (isSmallTalk(part)) {
         discarded.push(part);
+        continue;
+      }
+      // "Aditya's birthday is on 31 dec" / "remind me on 31 dec to wish Aditya" is a saved date, not a task.
+      const found = celebrationsFrom(part, celebrationCtx);
+      if (found.length) {
+        celebrations.push(...found);
         continue;
       }
       // "Spent 450 on a taxi" is an expense, not a task.
@@ -306,7 +315,7 @@ export class HeuristicAiProvider {
       }
     }
 
-    const out = { provider: 'heuristic', modelVersion: this.modelVersion, promptVersion: this.promptVersion, candidates, expenses };
+    const out = { provider: 'heuristic', modelVersion: this.modelVersion, promptVersion: this.promptVersion, candidates, expenses, celebrations };
     if (discarded.length) out.discardedText = discarded.join(' ');
     return out;
   }
@@ -357,6 +366,22 @@ export class HeuristicAiProvider {
   }
 
   /**
+   * "remind me on 31 dec to give birthday wish to aditya" → CelebrationCandidate[] (one per sentence, any language).
+   * @returns { provider, modelVersion, promptVersion, celebrations }
+   */
+  async parseCelebration({ text, language = 'en-IN', timezone = 'UTC', referenceTime }) {
+    const ref = referenceTime && !Number.isNaN(Date.parse(referenceTime)) ? new Date(referenceTime) : new Date();
+    const tz = isValidTimezone(timezone) ? timezone : 'UTC';
+    const ctx = celebrationContext(ref, tz, language);
+    const parts = String(text ?? '')
+      .split(new RegExp(`(?:\\.\\s+|;\\s+|\\n+|\\s+(?:and then|also|after that)\\s+|${INDIC_SPLIT})`, 'i'))
+      .map((p) => p?.trim())
+      .filter(Boolean);
+    const celebrations = parts.flatMap((part) => celebrationsFrom(part, ctx));
+    return { provider: 'heuristic', modelVersion: this.modelVersion, promptVersion: 'celebration-v1', celebrations };
+  }
+
+  /**
    * "I had an expense of 450 for a taxi yesterday" → ExpenseCandidate[] (one per sentence with an amount).
    * @returns { provider, modelVersion, promptVersion, expenses }
    */
@@ -374,6 +399,18 @@ export class HeuristicAiProvider {
     }
     return { provider: 'heuristic', modelVersion: this.modelVersion, promptVersion: 'expense-v1', expenses };
   }
+}
+
+/** Context for celebration parsing: relative days ("tomorrow", "next Monday", "उद्या") go through the task deadline resolver. */
+function celebrationContext(ref, tz, language) {
+  return {
+    ref,
+    tz,
+    relativeDate: (text) => {
+      const { value, strip } = resolveDeadline(text, ref, tz, language);
+      return value ? { value, strip } : undefined;
+    },
+  };
 }
 
 // ---------------------------------------------------------------------------

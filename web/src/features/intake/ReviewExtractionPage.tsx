@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { AlertCircle, AlertTriangle, CheckCircle2, ChevronDown, CloudOff, ListChecks, Mic, PencilLine, Sparkles, Trash2, Wallet } from 'lucide-react'
+import { AlertCircle, AlertTriangle, Cake, CheckCircle2, ChevronDown, CloudOff, ListChecks, Mic, PencilLine, Sparkles, Trash2, Wallet } from 'lucide-react'
 import { ExpenseDraftCard } from '@/components/expenses/ExpenseDraftCard'
 import { expenseDraftIssues, expenseFieldId } from '@/components/expenses/expenseDraft'
 import { ProviderBadge } from '@/components/intake/ProviderBadge'
+import { CelebrationDraftCard, celebrationDraftPrefix } from '@/components/intake/CelebrationDraftCard'
+import { celebrationFieldId, dayMonthLabel } from '@/features/celebrations/CelebrationFields'
+import { draftIssues, type CelebrationField } from '@/lib/celebrations'
 import { fmtMoney } from '@/lib/money'
 import { CandidateCard, candidateFieldId } from '@/components/intake/CandidateCard'
 import { CandidateMarker } from '@/components/intake/highlight'
@@ -20,7 +23,7 @@ interface Issue {
   label: string
   index: number
   targetId: string
-  kind: 'title' | 'deadline' | 'expense'
+  kind: 'title' | 'deadline' | 'expense' | 'celebration'
 }
 
 function focusField(issue: Issue) {
@@ -40,6 +43,8 @@ export default function ReviewExtractionPage() {
   const candidates = useIntakeStore((s) => s.candidates)
   const expenses = useIntakeStore((s) => s.expenses)
   const savedExpenses = useIntakeStore((s) => s.savedExpenses)
+  const celebrations = useIntakeStore((s) => s.celebrations)
+  const savedCelebrations = useIntakeStore((s) => s.savedCelebrations)
   const extraction = useIntakeStore((s) => s.extraction)
   const error = useIntakeStore((s) => s.error)
   const savedTaskIds = useIntakeStore((s) => s.savedTaskIds)
@@ -64,6 +69,8 @@ export default function ReviewExtractionPage() {
   const k = selected.length
   const m = expenses.length
   const ke = expenses.filter((x) => x.include).length
+  const c = celebrations.length
+  const kc = celebrations.filter((x) => x.include).length
   const issues: Issue[] = useMemo(() => {
     const list: Issue[] = []
     candidates.forEach((c, i) => {
@@ -77,11 +84,17 @@ export default function ReviewExtractionPage() {
       const first = (['amount', 'description', 'spentOn'] as const).find((f) => errs[f])
       if (first) list.push({ key: `${x.candidateId}-x`, label: `Expense ${i + 1}: ${errs[first]!.toLowerCase()}`, index: -1, targetId: expenseFieldId(x.candidateId, first), kind: 'expense' })
     })
+    celebrations.forEach((x, i) => {
+      if (!x.include) return
+      const errs = draftIssues(x)
+      const first = (['name', 'month', 'day', 'year', 'note'] as CelebrationField[]).find((f) => errs[f])
+      if (first) list.push({ key: `${x.candidateId}-c`, label: `Date ${i + 1}: ${errs[first]!.toLowerCase()}`, index: -1, targetId: celebrationFieldId(celebrationDraftPrefix(x.candidateId), first), kind: 'celebration' })
+    })
     return list
-  }, [candidates, expenses])
+  }, [candidates, expenses, celebrations])
 
   const saving = status === 'saving'
-  const blocked = issues.length > 0 || k + ke === 0
+  const blocked = issues.length > 0 || k + ke + kc === 0
 
   const save = async () => {
     await store().confirm()
@@ -106,13 +119,14 @@ export default function ReviewExtractionPage() {
   if (status === 'done') {
     const count = savedTaskIds.length
     const xCount = savedExpenses.length
+    const cCount = savedCelebrations.length
     return (
       <div className="mx-auto max-w-2xl">
         <div ref={doneRef} tabIndex={-1} className="outline-none"><Card className="p-6">
           <div role="status" aria-live="polite" className="text-center">
             {queuedSaves > 0 ? <CloudOff className="mx-auto mb-3 h-10 w-10 text-warning" aria-hidden /> : <CheckCircle2 className="mx-auto mb-3 h-10 w-10 text-success" aria-hidden />}
             <h1 className="text-xl font-semibold text-fg">
-              {reviewSummary(count, xCount)} {queuedSaves > 0 ? 'saved offline — will sync' : 'saved'}
+              {reviewSummary(count, xCount, cCount)} {queuedSaves > 0 ? 'saved offline — will sync' : 'saved'}
             </h1>
             {queuedSaves > 0 && <p className="mt-1 text-sm text-muted">{queuedSaves} will be sent to the server when you’re back online.</p>}
           </div>
@@ -160,6 +174,23 @@ export default function ReviewExtractionPage() {
               ))}
             </ul>
           )}
+          {cCount > 0 && (
+            <ul className="mt-4 divide-y divide-border rounded-lg border border-border" aria-label="Saved birthdays and anniversaries">
+              {savedCelebrations.map((x) => (
+                <li key={x.id} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
+                  <span className="flex min-w-0 items-center gap-2 text-fg">
+                    <Cake className="h-4 w-4 shrink-0 text-subtle" aria-hidden />
+                    <span className="truncate">
+                      {x.kind === 'birthday' ? 'Birthday' : 'Anniversary'} · {x.name} · {dayMonthLabel(x.month, x.day)}
+                    </span>
+                  </span>
+                  <Link to="/app/celebrations" className="shrink-0 text-xs font-medium text-brand-strong hover:underline">
+                    View
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
           <div className="mt-5 flex flex-wrap justify-center gap-2">
             <Button
               variant="secondary"
@@ -183,6 +214,18 @@ export default function ReviewExtractionPage() {
                 Go to accounts
               </Button>
             )}
+            {cCount > 0 && (
+              <Button
+                variant={count > 0 || xCount > 0 ? 'secondary' : 'primary'}
+                icon={<Cake className="h-4 w-4" aria-hidden />}
+                onClick={() => {
+                  store().reset()
+                  navigate('/app/celebrations')
+                }}
+              >
+                Go to birthdays
+              </Button>
+            )}
             {count > 0 && (
               <Button
                 icon={<ListChecks className="h-4 w-4" aria-hidden />}
@@ -201,7 +244,7 @@ export default function ReviewExtractionPage() {
   }
 
   // ---------- Nothing to review ----------
-  if (!n && !m) {
+  if (!n && !m && !c) {
     return (
       <Card>
         <EmptyState
@@ -230,7 +273,7 @@ export default function ReviewExtractionPage() {
         <div className="min-w-0">
           <h1 className="text-xl font-semibold tracking-tight text-fg sm:text-2xl">Review what the assistant understood</h1>
           <p className="mt-1 text-sm text-muted">
-            {reviewSummary(n, m)} found · nothing is saved until you confirm
+            {reviewSummary(n, m, c)} found · nothing is saved until you confirm
           </p>
           {extraction && (
             <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-subtle">
@@ -276,6 +319,20 @@ export default function ReviewExtractionPage() {
               ))}
             </section>
           )}
+          {c > 0 && (
+            <section className="flex flex-col gap-3" aria-labelledby="dates-detected">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h2 id="dates-detected" className="flex items-center gap-2 text-base font-semibold text-fg">
+                  <Cake className="h-5 w-5 text-brand" aria-hidden />
+                  Birthdays &amp; anniversaries detected
+                </h2>
+                <p className="text-xs text-subtle">Saved to My dates (not as tasks)</p>
+              </div>
+              {celebrations.map((x, i) => (
+                <CelebrationDraftCard key={x.candidateId} draft={x} index={i} total={c} disabled={saving} showErrors onChange={(patch, field) => store().updateCelebration(x.candidateId, patch, field)} />
+              ))}
+            </section>
+          )}
           {m > 0 && (
             <section className="flex flex-col gap-3" aria-labelledby="expenses-detected">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -304,7 +361,7 @@ export default function ReviewExtractionPage() {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0" aria-live="polite">
             <p className="text-sm font-medium text-fg">
-              {[n > 0 && `${k} of ${n} task${n === 1 ? '' : 's'}`, m > 0 && `${ke} of ${m} expense${m === 1 ? '' : 's'}`].filter(Boolean).join(' · ')} selected
+              {[n > 0 && `${k} of ${n} task${n === 1 ? '' : 's'}`, m > 0 && `${ke} of ${m} expense${m === 1 ? '' : 's'}`, c > 0 && `${kc} of ${c} date${c === 1 ? '' : 's'}`].filter(Boolean).join(' · ')} selected
             </p>
             {issues.length > 0 && (
               <ul className="mt-1 flex flex-wrap gap-1.5" aria-label="Needs attention before saving">
@@ -315,7 +372,7 @@ export default function ReviewExtractionPage() {
                       onClick={() => focusField(iss)}
                       className="inline-flex items-center gap-1.5 rounded-full bg-warning-soft py-0.5 pr-2.5 pl-0.5 text-xs font-medium text-warning hover:underline focus-visible:outline-2 focus-visible:outline-brand"
                     >
-                      {iss.index >= 0 ? <CandidateMarker index={iss.index} /> : <Wallet className="ml-1.5 h-3 w-3" aria-hidden />}
+                      {iss.index >= 0 ? <CandidateMarker index={iss.index} /> : iss.kind === 'celebration' ? <Cake className="ml-1.5 h-3 w-3" aria-hidden /> : <Wallet className="ml-1.5 h-3 w-3" aria-hidden />}
                       <AlertTriangle className="h-3 w-3" aria-hidden />
                       {iss.label}
                     </button>
@@ -323,10 +380,10 @@ export default function ReviewExtractionPage() {
                 ))}
               </ul>
             )}
-            {k + ke === 0 && <p className="mt-1 text-xs text-subtle">Select at least one item to save.</p>}
+            {k + ke + kc === 0 && <p className="mt-1 text-xs text-subtle">Select at least one item to save.</p>}
           </div>
           <Button size="lg" onClick={() => void save()} loading={saving} disabled={blocked || saving} className="w-full sm:w-auto">
-            {saving ? 'Saving…' : `Save ${reviewSummary(k, ke)}`}
+            {saving ? 'Saving…' : `Save ${reviewSummary(k, ke, kc)}`}
           </Button>
         </div>
       </div>
@@ -335,7 +392,7 @@ export default function ReviewExtractionPage() {
         open={confirmDiscard}
         onClose={() => setConfirmDiscard(false)}
         onConfirm={() => void discard()}
-        title={m > 0 && !n ? 'Discard these expenses?' : 'Discard these tasks?'}
+        title={c > 0 && !n && !m ? 'Discard these dates?' : m > 0 && !n ? 'Discard these expenses?' : 'Discard these tasks?'}
         body="Everything extracted and the transcript will be thrown away. Nothing has been saved yet."
         confirmLabel="Discard"
         danger

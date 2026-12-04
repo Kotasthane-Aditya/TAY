@@ -9,6 +9,7 @@
 // so the same reminder is not re-evaluated every run.
 import { logActivity, notify, usersWithPermission } from '../domain/activity.js';
 import { computeCelebrations, loadCelebrationRows } from '../domain/celebrations.js';
+import { mapEntry as mapPersonalEntry } from '../domain/personalCelebrations.js';
 import { todayIn } from '../lib/dates.js';
 import { json, newId } from '../lib/ids.js';
 import { fromWall, isValidTimezone, toWall, wallAddDays, wallDateString, wallStartOfDay, wallYmd } from '../lib/timezone.js';
@@ -330,6 +331,48 @@ export async function celebrations({ db, log, now = new Date() }) {
   return { notified };
 }
 
+// personal-celebrations: daily (08:00). Dates people saved under "My birthdays & anniversaries" become an in-app
+// notification (and a queued push) for their owner on the day, in the owner's timezone. Deduplicated per (entry, date).
+export async function personalCelebrations({ db, log, now = new Date() }) {
+  let rows;
+  try {
+    const [r] = await db.query(
+      `SELECT BIN_TO_UUID(p.id) id, p.kind, p.name, p.event_month, p.event_day, p.event_year, p.note, p.source, p.created_at,
+              BIN_TO_UUID(p.user_id) owner_id, u.preferred_timezone tz, BIN_TO_UUID(u.default_organization_id) org_id
+         FROM personal_celebrations p JOIN users u ON u.id = p.user_id
+        WHERE u.status = 'ACTIVE' AND u.default_organization_id IS NOT NULL`,
+    );
+    rows = r;
+  } catch (e) {
+    if (e?.code === 'ER_NO_SUCH_TABLE') return { skipped: true };
+    throw e;
+  }
+  const [sent] = await db.query(
+    `SELECT payload FROM notification_deliveries WHERE template_code = 'personal_celebration' AND created_at >= ?`,
+    [new Date(now.getTime() - 3 * 864e5)],
+  );
+  const seen = new Set(sent.map((x) => json(x.payload, {}).key));
+  let notified = 0;
+  for (const row of rows) {
+    const today = todayIn(tzOf(row.tz), now);
+    const item = mapPersonalEntry(row, today);
+    if (item.daysAway !== 0) continue;
+    const key = `${row.id}:${item.date}`;
+    if (seen.has(key)) continue;
+    const birthday = item.kind === 'birthday';
+    const title = birthday ? `🎂 Today is ${item.name}'s birthday` : `🎉 Today is ${item.name}'s anniversary`;
+    const body = birthday ? `Don't forget to wish ${item.name} a happy birthday!` : `Don't forget to congratulate ${item.name} on the anniversary!`;
+    await db.transaction(async (tx) => {
+      await notify(tx, { orgId: row.org_id, userIds: [row.owner_id], title, body, type: 'system', link: '/app/celebrations' });
+      await enqueueDeliveries(tx, { orgId: row.org_id, userIds: [row.owner_id], channels: ['push'], template: 'personal_celebration', log, payload: { key, kind: item.kind, name: item.name, date: item.date, title, link: '/app/celebrations' } });
+    });
+    seen.add(key);
+    notified++;
+  }
+  log?.info?.({ notified }, 'personal-celebrations');
+  return { notified };
+}
+
 export const JOBS = {
   'refresh-overdue': refreshOverdue,
   'carry-forward': carryForward,
@@ -337,6 +380,7 @@ export const JOBS = {
   'due-notifications': dueNotifications,
   'schedule-task-reminders': scheduleTaskReminders,
   celebrations,
+  'personal-celebrations': personalCelebrations,
 };
 
 /** Repeatable schedules registered by the worker (queue → scheduler id → repeat options). */
@@ -347,6 +391,7 @@ export const SCHEDULES = [
   { queue: 'reminders', id: 'due-notifications', repeat: { every: 5 * 60_000 } },
   // 08:00 every day in DEFAULT_TIMEZONE (the worker adds tz to cron patterns).
   { queue: 'automation', id: 'celebrations', repeat: { pattern: '0 8 * * *' } },
+  { queue: 'automation', id: 'personal-celebrations', repeat: { pattern: '0 8 * * *' } },
 ];
 
 export async function runJob(name, deps) {

@@ -6,7 +6,10 @@ import co.tay.app.data.remote.dto.ExtractionLink
 import co.tay.app.data.remote.dto.FollowUpInput
 import co.tay.app.data.remote.dto.TaskCandidate
 import co.tay.app.domain.model.Priority
+import co.tay.app.domain.model.TaskKind
 import co.tay.app.domain.model.TaskSource
+import co.tay.app.feature.celebrations.CelebrationDraft
+import co.tay.app.feature.celebrations.MyCelebrationRules
 import co.tay.app.feature.expenses.ExpenseDraft
 import co.tay.app.feature.expenses.ExpenseField
 import co.tay.app.feature.expenses.ExpenseRules
@@ -34,6 +37,8 @@ data class CandidateDraft(
     val tags: List<String>,
     val priority: Priority,
     val assigneeIds: List<String>,
+    /** Individual accounts only: file the task as Individual or Organizational (not an AI field, never a correction). */
+    val kind: TaskKind = TaskKind.Individual,
     val followUpEnabled: Boolean,
     val followUpNote: String,
     val followUpDueAt: String?,
@@ -49,7 +54,7 @@ data class CandidateDraft(
     fun edited(field: EditableField) = field in corrections
 }
 
-enum class IssueKind { Title, Deadline, FollowUpDate, FollowUpAfter, Expense }
+enum class IssueKind { Title, Deadline, FollowUpDate, FollowUpAfter, Expense, Celebration }
 
 /** A blocking problem listed in the review footer; tapping it scrolls to [candidateId]'s card. */
 data class ReviewIssue(val key: String, val kind: IssueKind, val label: String, val candidateId: String, val taskIndex: Int)
@@ -63,7 +68,7 @@ object ReviewLogic {
     const val MAX_TAGS = 10
     const val MAX_TAG_LENGTH = 30
 
-    fun toDraft(c: TaskCandidate, userId: String) = CandidateDraft(
+    fun toDraft(c: TaskCandidate, userId: String, kind: TaskKind = TaskKind.Individual) = CandidateDraft(
         candidateId = c.candidateId,
         sourceText = c.sourceText,
         title = c.actionItem.value,
@@ -73,6 +78,7 @@ object ReviewLogic {
         tags = c.tags.value,
         priority = c.priority.value,
         assigneeIds = listOf(userId),
+        kind = kind,
         followUpEnabled = c.followUp.required,
         followUpNote = c.followUp.note.orEmpty(),
         followUpDueAt = c.followUp.dueAt,
@@ -119,6 +125,8 @@ object ReviewLogic {
         if (iso == null) d.copy(dueAt = null, deadlineConfirmed = true) else setDeadline(d, iso)
 
     /** Include toggles are not corrections; they only decide what is saved (and `accepted` in the feedback). */
+    fun acceptAllDates(celebrations: List<CelebrationDraft>) = celebrations.map { it.copy(include = true) }
+
     fun acceptAll(candidates: List<CandidateDraft>, expenses: List<ExpenseDraft>) =
         candidates.map { it.copy(include = true) } to expenses.map { it.copy(include = true) }
 
@@ -167,7 +175,7 @@ object ReviewLogic {
         return now.plusMillis(ChronoUnit.MILLIS.between(now, due) / 2).truncatedTo(ChronoUnit.MINUTES).toString()
     }
 
-    fun issues(candidates: List<CandidateDraft>, expenses: List<ExpenseDraft>): List<ReviewIssue> {
+    fun issues(candidates: List<CandidateDraft>, expenses: List<ExpenseDraft>, celebrations: List<CelebrationDraft> = emptyList(), savedCelebrationIds: Set<String> = emptySet()): List<ReviewIssue> {
         val out = mutableListOf<ReviewIssue>()
         candidates.forEachIndexed { i, c ->
             if (!c.include || c.savedTaskId != null) return@forEachIndexed
@@ -182,6 +190,11 @@ object ReviewLogic {
             if (!x.include) return@forEachIndexed
             val first = x.issues.entries.firstOrNull() ?: return@forEachIndexed
             out += ReviewIssue("${x.candidateId}-x", IssueKind.Expense, "Expense ${i + 1}: ${first.value.replaceFirstChar { it.lowercase() }}", x.candidateId, -1)
+        }
+        celebrations.forEachIndexed { i, d ->
+            if (!d.include || d.candidateId in savedCelebrationIds) return@forEachIndexed
+            val first = MyCelebrationRules.issues(d).values.firstOrNull() ?: return@forEachIndexed
+            out += ReviewIssue("${d.candidateId}-c", IssueKind.Celebration, "Date ${i + 1}: ${first.replaceFirstChar { it.lowercase() }}", d.candidateId, -1)
         }
         return out
     }
@@ -208,7 +221,7 @@ object ReviewLogic {
 
     // ---------------------------------------------------------------- saving
 
-    fun toCreateRequest(d: CandidateDraft, extractionId: String, source: CaptureSource, userId: String): CreateTaskRequest = CreateTaskRequest(
+    fun toCreateRequest(d: CandidateDraft, extractionId: String, source: CaptureSource, userId: String, sendKind: Boolean = false): CreateTaskRequest = CreateTaskRequest(
         title = d.title.trim(),
         description = d.description.trim().ifEmpty { null },
         categoryId = d.categoryId,
@@ -216,6 +229,7 @@ object ReviewLogic {
         priority = d.priority,
         dueAt = d.dueAt,
         assigneeIds = d.assigneeIds.ifEmpty { listOf(userId) },
+        kind = d.kind.takeIf { sendKind },
         source = if (source == CaptureSource.Voice) TaskSource.Voice else TaskSource.Form,
         followUp = if (d.followUpEnabled && d.followUpDueAt != null)
             FollowUpInput(d.followUpNote.trim().ifEmpty { "Follow up" }, d.followUpDueAt, d.followUpUrgency, aiGenerated = EditableField.FollowUp !in d.corrections)
@@ -224,13 +238,16 @@ object ReviewLogic {
     )
 
     /** One feedback event per candidate (included or not). Expense corrections are limited to names the endpoint accepts. */
-    fun feedback(extractionId: String, candidates: List<CandidateDraft>, expenses: List<ExpenseDraft>): List<AiFeedbackRequest> =
+    fun feedback(extractionId: String, candidates: List<CandidateDraft>, expenses: List<ExpenseDraft>, celebrations: List<CelebrationDraft> = emptyList()): List<AiFeedbackRequest> =
         candidates.map { AiFeedbackRequest(extractionId, it.candidateId, it.corrections.map { f -> f.wire }, it.include) } +
-            expenses.map { AiFeedbackRequest(extractionId, it.candidateId, ExpenseRules.feedbackCorrections(it.corrections), it.include) }
+            expenses.map { AiFeedbackRequest(extractionId, it.candidateId, ExpenseRules.feedbackCorrections(it.corrections), it.include) } +
+            // The corrections list only knows task and expense fields, so a date reports just whether it was kept.
+            celebrations.map { AiFeedbackRequest(extractionId, it.candidateId, emptyList(), it.include) }
 
     /** Number of reviewed edits, for the "unsaved changes" guard. */
-    fun editCount(candidates: List<CandidateDraft>, expenses: List<ExpenseDraft>): Int =
-        candidates.count { it.corrections.isNotEmpty() || !it.include } + expenses.count { it.corrections.isNotEmpty() || !it.include }
+    fun editCount(candidates: List<CandidateDraft>, expenses: List<ExpenseDraft>, celebrations: List<CelebrationDraft> = emptyList(), celebrationOriginals: List<CelebrationDraft> = emptyList()): Int =
+        candidates.count { it.corrections.isNotEmpty() || !it.include } + expenses.count { it.corrections.isNotEmpty() || !it.include } +
+            celebrations.count { d -> !d.include || celebrationOriginals.firstOrNull { it.candidateId == d.candidateId }?.let { it != d.copy(include = true) } == true }
 
     // ---------------------------------------------------------------- transcript highlights (web TranscriptPanel)
 
@@ -280,8 +297,8 @@ object ReviewLogic {
     // ---------------------------------------------------------------- read aloud
 
     /** What "Read aloud" says: a short, listenable summary of the tasks and expenses found. */
-    fun readout(candidates: List<CandidateDraft>, expenses: List<ExpenseDraft>, formatDue: (String) -> String): String {
-        val parts = mutableListOf("I found ${reviewSummary(candidates.size, expenses.size)}.")
+    fun readout(candidates: List<CandidateDraft>, expenses: List<ExpenseDraft>, celebrations: List<CelebrationDraft> = emptyList(), formatDue: (String) -> String): String {
+        val parts = mutableListOf("I found ${reviewSummary(candidates.size, expenses.size, celebrations.size)}.")
         candidates.forEachIndexed { i, c ->
             val bits = mutableListOf("Task ${i + 1}: ${c.title.ifBlank { "untitled" }}.")
             c.dueAt?.let { bits += "Due ${formatDue(it)}." }
@@ -292,6 +309,10 @@ object ReviewLogic {
         }
         expenses.forEachIndexed { i, x ->
             parts += "Expense ${i + 1}: ${x.description.ifBlank { "untitled" }}, ${x.amount} ${x.currency}."
+        }
+        celebrations.forEachIndexed { i, d ->
+            val day = d.month?.let { m -> d.day.toIntOrNull()?.let { MyCelebrationRules.dayMonth(m, it) } }
+            parts += "Date ${i + 1}: ${MyCelebrationRules.kindLabel(d.kind)} of ${d.name.ifBlank { "someone" }}${day?.let { " on $it" }.orEmpty()}.${if (d.include) "" else " Not included."}"
         }
         parts += "Nothing is saved until you confirm."
         return parts.joinToString(" ")

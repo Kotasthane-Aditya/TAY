@@ -68,8 +68,10 @@ export interface Page<T> {
 
 // ---------- Auth ----------
 
+/** Sign in with an email address (`email`) or a phone number (`phone`), plus the password. */
 export interface LoginRequest {
-  email: string
+  email?: string
+  phone?: string
   password: string
 }
 export interface AuthSession {
@@ -79,10 +81,11 @@ export interface AuthSession {
   user: User
   organization?: Organization
 }
+/** The phone number is the one required contact; the email is optional (omit it or send ''). */
 export interface RegisterRequest {
   name: string
-  email: string
-  phone?: string
+  phone: string
+  email?: string
   password: string
 }
 export interface OtpChallenge {
@@ -93,6 +96,8 @@ export interface OtpChallenge {
   /** Development backends only: the code, so testers don't need an email provider. */
   devCode?: string
 }
+/** Sign-up signs the user straight in; only when the server requires verification does it return a code challenge. */
+export type RegisterResponse = OtpChallenge | { kind: 'session'; session: AuthSession }
 export interface RefreshRequest {
   refreshToken: string
 }
@@ -100,8 +105,10 @@ export interface VerifyOtpRequest {
   challengeId: string
   code: string
 }
+/** Reset by email (code by email) or by phone number (code by SMS): send one of the two. */
 export interface ForgotPasswordRequest {
-  email: string
+  email?: string
+  phone?: string
 }
 export interface ResetPasswordRequest {
   resetToken: string
@@ -218,8 +225,9 @@ export interface TaskQuery {
   /** Legacy: 'mine' = created by or assigned to me; 'org' requires task.view_all. Ignored by the server when `kind` is present. */
   scope?: 'mine' | 'assigned' | 'org'
   /**
-   * Business accounts' two-way choice. `individual` = created by me and assigned to nobody but me; `organizational` =
-   * every other task I can see (whole organisation with task.view_all). Clients also send a matching legacy `scope`.
+   * The two-way choice every account has. Business: `individual` = created by me and assigned to nobody but me; `organizational` =
+   * every other task I can see (whole organisation with task.view_all). Individual accounts: the kind stored on the task.
+   * Clients also send a matching legacy `scope`.
    */
   kind?: 'individual' | 'organizational'
   dueFrom?: string
@@ -244,6 +252,8 @@ export interface CreateTaskRequest {
   reminderAt?: string
   assigneeIds?: string[]
   teamId?: string
+  /** Individual accounts only (default individual); business accounts ignore it. */
+  kind?: 'individual' | 'organizational'
   source: Task['source']
   followUp?: { note: string; dueAt: string; urgency: Priority; aiGenerated: boolean }
   attachmentIds?: string[]
@@ -263,6 +273,8 @@ export interface UpdateTaskRequest {
   dueAt?: string | null
   reminderAt?: string | null
   assigneeIds?: string[]
+  /** Individual accounts only: move the task between the Individual and Organizational lists. */
+  kind?: 'individual' | 'organizational'
   /** Required when dueAt changes on an assigned task; stored in the deadline log. */
   changeReason?: string
 }
@@ -450,6 +462,28 @@ export interface ExpenseCandidate {
   paymentMethod?: string
 }
 
+/**
+ * A birthday or anniversary of a person mentioned in dictation/text ("remind me on 31 dec to wish Aditya happy birthday").
+ * Saved only after the user confirms. Fields may arrive as plain values or as `{ value, confidence }` (see `Scored`);
+ * the client reads both (lib/celebrations.ts `candidateToDraft`).
+ */
+export interface CelebrationCandidate {
+  candidateId: string
+  kind: CelebrationKind | Scored<CelebrationKind>
+  /** The person's name exactly as said (never translated). */
+  name: string | Scored<string>
+  /** 1-12 */
+  month: number | Scored<number>
+  /** 1-31 */
+  day: number | Scored<number>
+  /** Birth / wedding / start year, only when clearly said. */
+  year?: number | null
+  note?: string | null
+  sourceText?: string
+  /** A single 0-1 score, or per-field scores such as `{ kind, name, date }` (the server sends the latter). */
+  confidence?: number | Record<string, number>
+}
+
 export interface ExtractResponse {
   extractionId: string
   modelVersion: string
@@ -460,8 +494,23 @@ export interface ExtractResponse {
   candidates: TaskCandidate[]
   /** Expenses detected in the same input (may be empty). */
   expenses?: ExpenseCandidate[]
+  /** Birthdays / anniversaries of people mentioned in the same input (may be empty). Saved to `/me/celebrations` after the user confirms. */
+  celebrations?: CelebrationCandidate[]
   /** Leftover conversational content not attributed to any candidate. */
   discardedText?: string
+}
+
+export interface ParseCelebrationRequest {
+  text: string
+  language: string
+  timezone: string
+  referenceTime: string
+  source: 'voice' | 'text'
+}
+export interface ParseCelebrationResponse {
+  extractionId: string
+  provider: 'gemini' | 'heuristic'
+  celebrations: CelebrationCandidate[]
 }
 
 // ---------- AI: task polish (form path) & expense parsing ----------
@@ -542,6 +591,37 @@ export interface ExpenseSummaryResponse {
 }
 
 // ---------- People: birthdays & work anniversaries ----------
+
+export type CelebrationKind = 'birthday' | 'anniversary'
+
+/** A date the user saved under "My birthdays & anniversaries" (private to them, every account type). */
+export interface CelebrationEntry {
+  id: string
+  kind: CelebrationKind
+  name: string
+  month: number
+  day: number
+  /** Next occurrence, YYYY-MM-DD (the user's timezone). */
+  date: string
+  daysAway: number
+  source: 'manual' | 'ai'
+  createdAt: string
+  /** Birth / wedding / start year, when given. */
+  year?: number
+  /** Age or number of years reached on `date`; only present when `year` is. */
+  years?: number
+  note?: string
+}
+export interface CreateCelebrationRequest {
+  kind: CelebrationKind
+  name: string
+  month: number
+  day: number
+  year?: number | null
+  note?: string | null
+  source?: 'manual' | 'ai'
+}
+export type UpdateCelebrationRequest = Partial<Omit<CreateCelebrationRequest, 'source'>>
 
 export interface CelebrationItem {
   userId: string

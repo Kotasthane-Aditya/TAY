@@ -23,6 +23,7 @@ fun NavGraphBuilder.captureGraph(nav: NavHostController) {
                 toExpenses = { nav.navigateTopLevel(Expenses) },
                 toTask = { nav.navigate(TaskDetail(it)) },
                 toSync = { nav.navigateTopLevel(SyncCenter) },
+                toCelebrations = { nav.navigateTopLevel(Celebrations) },
             ),
         )
     }

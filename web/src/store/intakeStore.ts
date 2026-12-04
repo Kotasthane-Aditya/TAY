@@ -12,9 +12,10 @@
 import { create } from 'zustand'
 import type * as C from '@/api/contracts'
 import { ApiError } from '@/api/http'
-import { aiApi } from '@/api/services'
+import { aiApi, celebrationsApi } from '@/api/services'
 import { expenseDraftIssues, parseAmountInput, toExpenseDraft, type ExpenseDraft, type ExpenseField } from '@/components/expenses/expenseDraft'
 import { uid } from '@/lib/id'
+import { candidateToDraft, draftIssues, joinSummary, toRequest, type CelebrationDraft, type CelebrationField } from '@/lib/celebrations'
 import { extractionLanguage } from '@/lib/voice/plan'
 import { connectivity } from '@/offline/connectivity'
 import { localDb, type IntakeDraft } from '@/offline/db'
@@ -23,6 +24,8 @@ import { useAuthStore } from './authStore'
 import { expenseCommands } from './expenseStore'
 import { taskCommands } from './taskStore'
 import { useVoiceStore } from './voiceStore'
+import { useUiStore } from './uiStore'
+import type { TaskKind } from '@/lib/taskKind'
 
 export type IntakeStatus = 'idle' | 'listening' | 'paused' | 'extracting' | 'review' | 'saving' | 'done' | 'queued' | 'error'
 
@@ -39,6 +42,8 @@ export interface CandidateDraft {
   tags: string[]
   priority: Priority
   assigneeIds: string[]
+  /** Individual accounts: file as an individual or an organizational task. Unset on older saved drafts (the store then picks the default). */
+  kind?: TaskKind
   followUpEnabled: boolean
   followUpNote: string
   followUpDueAt?: string
@@ -64,11 +69,14 @@ interface IntakeState {
   extraction?: C.ExtractResponse
   candidates: CandidateDraft[]
   expenses: ExpenseDraft[]
+  /** Birthdays / anniversaries of people mentioned; saved to "My dates" (`/me/celebrations`) after confirmation. */
+  celebrations: CelebrationDraft[]
   draftId?: string
   source: 'voice' | 'text'
   error?: string
   savedTaskIds: string[]
   savedExpenses: SavedExpense[]
+  savedCelebrations: SavedCelebration[]
   /** candidateId -> saved id, so a retry after a partial failure never saves twice. */
   savedMap: Record<string, string>
   queuedSaves: number
@@ -84,17 +92,27 @@ interface IntakeState {
   loadDraft(d: IntakeDraft): void
   updateCandidate(id: string, patch: Partial<CandidateDraft>, field?: EditableField): void
   updateExpense(id: string, patch: Partial<ExpenseDraft>, field?: ExpenseField): void
+  updateCelebration(id: string, patch: Partial<CelebrationDraft>, field?: CelebrationField): void
   acceptAll(): void
   confirm(): Promise<void>
   reset(): void
 }
 
-/** "2 tasks & 1 expense" */
-export function reviewSummary(tasks: number, expenses: number) {
-  const t = `${tasks} task${tasks === 1 ? '' : 's'}`
-  const e = `${expenses} expense${expenses === 1 ? '' : 's'}`
-  if (tasks && expenses) return `${t} & ${e}`
-  return expenses ? e : t
+/** "2 tasks & 1 expense", "1 birthday" ... (celebrations are counted as "dates": birthdays and anniversaries). */
+export function reviewSummary(tasks: number, expenses: number, celebrations = 0) {
+  return joinSummary([
+    { count: tasks, one: 'task', many: 'tasks' },
+    { count: expenses, one: 'expense', many: 'expenses' },
+    { count: celebrations, one: 'date', many: 'dates' },
+  ]) || '0 tasks'
+}
+
+export interface SavedCelebration {
+  id: string
+  name: string
+  kind: 'birthday' | 'anniversary'
+  month: number
+  day: number
 }
 
 export interface SavedExpense {
@@ -117,6 +135,7 @@ function toDraft(c: C.TaskCandidate, userId: string): CandidateDraft {
     tags: c.tags.value,
     priority: c.priority.value,
     assigneeIds: [userId],
+    kind: useUiStore.getState().taskKind ?? 'individual',
     followUpEnabled: c.followUp.required,
     followUpNote: c.followUp.note ?? '',
     followUpDueAt: c.followUp.dueAt,
@@ -137,11 +156,13 @@ const initial = {
   extraction: undefined,
   candidates: [],
   expenses: [],
+  celebrations: [],
   draftId: undefined,
   source: 'voice' as 'voice' | 'text',
   error: undefined,
   savedTaskIds: [],
   savedExpenses: [],
+  savedCelebrations: [],
   savedMap: {},
   queuedSaves: 0,
 }
@@ -180,8 +201,9 @@ export const useIntakeStore = create<IntakeState>((set, get) => ({
     try {
       const extraction = await aiApi.extract(req)
       const expenses = extraction.expenses ?? []
-      if (!extraction.candidates.length && !expenses.length) return set({ status: 'error', error: 'No task or expense found in that. Try describing the action, e.g. “Send the report to Priya by Friday” or “Spent 450 on a cab”.' })
-      set({ extraction, candidates: extraction.candidates.map((c) => toDraft(c, user.id)), expenses: expenses.map(toExpenseDraft), savedMap: {}, status: 'review' })
+      const celebrations = extraction.celebrations ?? []
+      if (!extraction.candidates.length && !expenses.length && !celebrations.length) return set({ status: 'error', error: 'No task, expense, birthday or anniversary found in that. Try describing the action, e.g. “Send the report to Priya by Friday”, “Spent 450 on a cab” or “Remind me on 31 Dec to wish Aditya happy birthday”.' })
+      set({ extraction, candidates: extraction.candidates.map((c) => toDraft(c, user.id)), expenses: expenses.map(toExpenseDraft), celebrations: celebrations.map(candidateToDraft), savedMap: {}, status: 'review' })
     } catch (e) {
       const err = e as ApiError
       if (err.retryable) return queueOffline()
@@ -199,6 +221,7 @@ export const useIntakeStore = create<IntakeState>((set, get) => ({
       extraction: d.extraction,
       candidates: d.extraction.candidates.map((c) => toDraft(c, user.id)),
       expenses: (d.extraction.expenses ?? []).map(toExpenseDraft),
+      celebrations: (d.extraction.celebrations ?? []).map(candidateToDraft),
       draftId: d.id,
       source: d.source,
       status: 'review',
@@ -225,21 +248,40 @@ export const useIntakeStore = create<IntakeState>((set, get) => ({
     })
   },
 
+  updateCelebration(id, patch, field) {
+    set({
+      celebrations: get().celebrations.map((x) => {
+        if (x.candidateId !== id) return x
+        const corrections = field && !x.corrections.includes(field) ? [...x.corrections, field] : x.corrections
+        return { ...x, ...patch, corrections }
+      }),
+    })
+  },
+
   acceptAll() {
-    set({ candidates: get().candidates.map((c) => ({ ...c, include: true })), expenses: get().expenses.map((x) => ({ ...x, include: true })) })
+    set({
+      candidates: get().candidates.map((c) => ({ ...c, include: true })),
+      expenses: get().expenses.map((x) => ({ ...x, include: true })),
+      celebrations: get().celebrations.map((x) => ({ ...x, include: true })),
+    })
   },
 
   async confirm() {
-    const { candidates, expenses, extraction, draftId, source } = get()
+    const { candidates, expenses, celebrations, extraction, draftId, source } = get()
     const toSave = candidates.filter((c) => c.include)
     const expensesToSave = expenses.filter((x) => x.include)
+    const celebrationsToSave = celebrations.filter((x) => x.include)
     if (toSave.some((c) => !c.title.trim())) return set({ error: 'Every included task needs a title.' })
     if (toSave.some((c) => !c.deadlineConfirmed)) return set({ error: 'Confirm the highlighted deadlines before saving.' })
     if (expensesToSave.some((x) => Object.keys(expenseDraftIssues(x)).length)) return set({ error: 'Fix the highlighted expense fields before saving.' })
+    if (celebrationsToSave.some((x) => Object.keys(draftIssues(x)).length)) return set({ error: 'Fix the highlighted birthday or anniversary fields before saving.' })
+    // Dates are saved straight to the server (no offline outbox): say so instead of failing halfway through.
+    if (celebrationsToSave.length && !connectivity.isOnline()) return set({ error: 'You’re offline, so birthdays and anniversaries can’t be saved yet. Untick them to save the rest, or try again when you’re back online.' })
     set({ status: 'saving', error: undefined })
     // Survives a partial failure: anything already saved is skipped on retry.
     const savedMap = { ...get().savedMap }
     const savedExpenses: SavedExpense[] = [...get().savedExpenses]
+    const savedCelebrations: SavedCelebration[] = [...get().savedCelebrations]
     try {
       for (const c of toSave) {
         if (savedMap[c.candidateId]) continue
@@ -251,6 +293,7 @@ export const useIntakeStore = create<IntakeState>((set, get) => ({
           priority: c.priority,
           dueAt: c.dueAt,
           assigneeIds: c.assigneeIds,
+          kind: c.kind,
           source: source === 'voice' ? 'voice' : 'form',
           followUp: c.followUpEnabled && c.followUpDueAt ? { note: c.followUpNote || 'Follow up', dueAt: c.followUpDueAt, urgency: c.followUpUrgency, aiGenerated: !c.corrections.includes('followUp') } : undefined,
           extraction: extraction ? { extractionId: extraction.extractionId, candidateId: c.candidateId, corrections: c.corrections } : undefined,
@@ -276,15 +319,24 @@ export const useIntakeStore = create<IntakeState>((set, get) => ({
         savedExpenses.push({ id: res.data.id, description: res.data.description, amount: res.data.amount, currency: res.data.currency, queued: res.queued })
         set({ savedMap: { ...savedMap }, savedExpenses: [...savedExpenses] })
       }
+      for (const x of celebrationsToSave) {
+        if (savedMap[x.candidateId]) continue
+        const res = await celebrationsApi.create(toRequest(x, 'ai'))
+        savedMap[x.candidateId] = res.id
+        savedCelebrations.push({ id: res.id, name: res.name, kind: res.kind, month: res.month, day: res.day })
+        set({ savedMap: { ...savedMap }, savedCelebrations: [...savedCelebrations] })
+      }
       // Correction feedback powers the accuracy KPI; best effort only.
       if (extraction && connectivity.isOnline()) {
         for (const c of candidates) void aiApi.feedback({ extractionId: extraction.extractionId, candidateId: c.candidateId, corrections: c.corrections, accepted: c.include }).catch(() => {})
         for (const x of expenses) void aiApi.feedback({ extractionId: extraction.extractionId, candidateId: x.candidateId, corrections: x.corrections, accepted: x.include }).catch(() => {})
+        // The feedback API only knows task / expense field names, so dates report acceptance without field corrections.
+        for (const x of celebrations) void aiApi.feedback({ extractionId: extraction.extractionId, candidateId: x.candidateId, corrections: [], accepted: x.include }).catch(() => {})
       }
       if (draftId) await localDb.drafts.delete(draftId)
       const ids = toSave.map((c) => savedMap[c.candidateId])
       const queued = ids.filter((id) => id.startsWith('local_')).length + savedExpenses.filter((x) => x.queued).length
-      set({ status: 'done', savedTaskIds: ids, savedExpenses, queuedSaves: queued })
+      set({ status: 'done', savedTaskIds: ids, savedExpenses, savedCelebrations, queuedSaves: queued })
     } catch (e) {
       set({ status: 'review', error: (e as Error).message })
     }

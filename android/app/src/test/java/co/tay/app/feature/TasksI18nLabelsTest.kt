@@ -18,8 +18,8 @@ class TasksI18nLabelsTest {
     @Test fun enumTitlesAreGetters() {
         assertEquals(listOf("Today", "Yesterday", "Earlier"), NotificationGroup.entries.map { it.title })
         assertEquals(listOf("Overdue", "Today", "Upcoming"), FollowUpGroup.entries.map { it.title })
-        assertEquals(listOf("Due date", "Priority", "Recently updated"), TaskSort.entries.map { it.label })
-        assertEquals(listOf("dueAt", "priority", "-updatedAt"), TaskSort.entries.map { it.wire })
+        assertEquals(listOf("Newest first", "Due date", "Priority", "Recently updated"), TaskSort.entries.map { it.label })
+        assertEquals(listOf("-createdAt", "dueAt", "priority", "-updatedAt"), TaskSort.entries.map { it.wire })
     }
 
     @Test fun pluralSentences() {

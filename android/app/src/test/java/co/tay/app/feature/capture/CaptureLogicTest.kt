@@ -2,6 +2,7 @@ package co.tay.app.feature.capture
 
 import co.tay.app.data.local.DraftEntity
 import co.tay.app.data.local.DraftStatus
+import co.tay.app.data.remote.dto.CelebrationCandidate
 import co.tay.app.data.remote.dto.ExpenseCandidate
 import co.tay.app.data.remote.dto.ExtractResponse
 import co.tay.app.data.remote.dto.ScoredString
@@ -57,6 +58,21 @@ class CaptureLogicTest {
     @Test fun reviewSummaryWording() {
         assertEquals("1 task", reviewSummary(1, 0)); assertEquals("2 tasks", reviewSummary(2, 0))
         assertEquals("1 expense", reviewSummary(0, 1)); assertEquals("2 tasks & 1 expense", reviewSummary(2, 1))
+    }
+
+    @Test fun reviewSummaryCountsBirthdaysAndAnniversariesAsDates() {
+        assertEquals("1 date", reviewSummary(0, 0, 1)); assertEquals("3 dates", reviewSummary(0, 0, 3))
+        assertEquals("1 task & 1 date", reviewSummary(1, 0, 1)); assertEquals("1 expense & 2 dates", reviewSummary(0, 1, 2))
+        assertEquals("2 tasks, 1 expense & 1 date", reviewSummary(2, 1, 1))
+        assertEquals("0 tasks", reviewSummary(0, 0, 0))
+    }
+
+    @Test fun payloadAndDraftCountDates() {
+        val e = ExtractResponse(celebrations = listOf(CelebrationCandidate("d1", name = "Aditya", month = 12, day = 31), CelebrationCandidate("d2", name = "Priya", month = 2, day = 14)))
+        val p = ReviewPayload(e, "t", "en-IN", CaptureSource.Text)
+        assertEquals(2, p.celebrationCount); assertEquals(0, p.taskCount); assertEquals(0, p.expenseCount)
+        // an older server (or an older stored draft) has no `celebrations`
+        assertEquals(0, TayJson.decodeFromString<ExtractResponse>("""{"extractionId":"x","candidates":[]}""").celebrations.size)
     }
 
     @Test fun languagePickerFallsBackToASupportedLanguage() {

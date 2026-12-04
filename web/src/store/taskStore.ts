@@ -13,6 +13,7 @@ import { localDb, type OutboxOp } from '@/offline/db'
 import { syncEngine } from '@/offline/syncEngine'
 import type { Priority, Task } from '@/types/models'
 import { useAuthStore } from './authStore'
+import { useUiStore } from './uiStore'
 
 interface TaskState {
   /** Bumped after every mutation so views refetch. */
@@ -115,8 +116,11 @@ export async function fetchTaskDetail(id: string): Promise<C.TaskDetailResponse 
 
 export const taskCommands = {
   async create(input: Omit<C.CreateTaskRequest, 'clientId'>): Promise<CommandResult<Task>> {
-    const body: C.CreateTaskRequest = { ...input, clientId: uid('c') }
     const user = useAuthStore.getState().user!
+    // Individual accounts file every task as individual or organizational (default: the list they are looking at, else
+    // individual); business accounts derive the kind from the assignees, so none is sent.
+    const kind = user.accountType === 'business' ? undefined : input.kind ?? useUiStore.getState().taskKind ?? 'individual'
+    const body: C.CreateTaskRequest = { ...input, kind, clientId: uid('c') }
     return runOrQueue(() => taskApi.create(body), {
       op: { kind: 'task.create', body },
       label: t('Create “{title}”', { title: input.title }),
@@ -137,6 +141,7 @@ export const taskCommands = {
           createdBy: user.id,
           assigneeIds: body.assigneeIds?.length ? body.assigneeIds : [user.id],
           source: body.source,
+          kind: body.kind,
           carryForwardCount: 0,
           attachments: [],
           followUp: body.followUp ? { id: uid('fu'), taskId: '', status: 'pending', history: [], ...body.followUp } : undefined,

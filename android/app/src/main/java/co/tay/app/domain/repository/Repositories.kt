@@ -19,13 +19,24 @@ data class TaskList(val items: List<Task>, val total: Int, val fromCache: Boolea
 data class TaskDetail(val task: Task, val activity: List<ActivityEntry>, val extensions: List<ExtensionRequest>, val fromCache: Boolean)
 data class ExpenseList(val items: List<Expense>, val fromCache: Boolean)
 
+/** Outcome of creating an account. */
+sealed interface RegisterResult {
+    /** The account is active and the session is already stored: the user is signed in. */
+    data object SignedIn : RegisterResult
+    /** The server wants the phone/email verified first: a code was sent. */
+    data class VerifyCode(val challenge: OtpChallenge) : RegisterResult
+}
+
 interface AuthRepository {
-    suspend fun login(email: String, password: String): AppResult<User>
-    suspend fun register(name: String, email: String, phone: String?, password: String): AppResult<OtpChallenge>
+    /** [identifier] is an email address or a phone number. */
+    suspend fun login(identifier: String, password: String): AppResult<User>
+    /** [phone] is required; [email] is optional (null or blank = none). On [RegisterResult.SignedIn] the session is stored. */
+    suspend fun register(name: String, email: String?, phone: String, password: String): AppResult<RegisterResult>
     /** On `kind == "session"` the session is stored and the user is signed in before this returns. */
     suspend fun verifyOtp(challengeId: String, code: String): AppResult<VerifyOtpResponse>
     suspend fun resendOtp(challengeId: String): AppResult<OtpChallenge>
-    suspend fun forgotPassword(email: String): AppResult<OtpChallenge>
+    /** [identifier] is an email address (code by email) or a phone number (code by SMS). */
+    suspend fun forgotPassword(identifier: String): AppResult<OtpChallenge>
     suspend fun resetPassword(resetToken: String, newPassword: String): AppResult<Unit>
     suspend fun signOut()
     suspend fun refreshProfile(): AppResult<User>
@@ -83,6 +94,7 @@ interface AiRepository {
     suspend fun extract(request: ExtractRequest): AppResult<ExtractResponse>
     suspend fun polishTask(request: PolishTaskRequest): AppResult<PolishTaskResponse>
     suspend fun parseExpense(request: ParseExpenseRequest): AppResult<ParseExpenseResponse>
+    suspend fun parseCelebration(request: ParseCelebrationRequest): AppResult<ParseCelebrationResponse>
     suspend fun feedback(request: AiFeedbackRequest): AppResult<Unit>
 
     // Server speech-to-text. Never queued offline: a failed transcription is surfaced to the caller, which keeps the audio in memory.
@@ -124,6 +136,14 @@ interface OrgRepository {
     suspend fun notificationRules(): AppResult<List<NotificationRule>>
     suspend fun updateNotificationRule(id: String, request: UpsertNotificationRuleRequest): AppResult<NotificationRule>
     suspend fun celebrations(days: Int = 30): AppResult<CelebrationsResponse>
+}
+
+/** The user's own birthdays & anniversaries (`/me/celebrations`). Online only: writes are never queued. */
+interface CelebrationRepository {
+    suspend fun list(): AppResult<List<MyCelebration>>
+    suspend fun create(request: SaveCelebrationRequest): AppResult<MyCelebration>
+    suspend fun update(id: String, patch: JsonObject): AppResult<MyCelebration>
+    suspend fun delete(id: String): AppResult<Unit>
 }
 
 interface HierarchyRepository {

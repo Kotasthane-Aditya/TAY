@@ -93,10 +93,13 @@ A task that isn't visible gives **404**, not 403.
 
 ### `POST /auth/login` (public)
 
-**Request** `LoginRequest`
+**Request** `LoginRequest`: sign in with an email address **or** a phone number, plus the password.
 ```json
 { "email": "employee@acme.test", "password": "Demo@1234" }
+{ "phone": "+91 98200 11111", "password": "Demo@1234" }
 ```
+The server also accepts the value as `identifier` and decides by its shape: an `@` means email, otherwise it must be a phone number (7 to 15 digits; spaces, dashes, dots, brackets and `+` allowed). Phone numbers are matched on their last 10 digits, so `+91 98200 11111`, `098200-11111` and `9820011111` are the same number. Phone is optional at sign-up, so a person who never gave one signs in with email.
+
 **Response** `AuthSession`
 ```json
 {
@@ -123,25 +126,33 @@ A task that isn't visible gives **404**, not 403.
 }
 ```
 **Errors**
-- 422 `VALIDATION_FAILED` (`email`, `password` required).
-- 401 `UNAUTHENTICATED` "Incorrect email or password". Don't reveal which part was wrong.
+- 422 `VALIDATION_FAILED`: `fields.identifier` is "Enter your email or phone number" (empty) or "Enter a valid email or phone number" (neither shape); `fields.password` is "Password is required".
+- 401 `UNAUTHENTICATED` "Incorrect email or password" (email) or "Incorrect phone number or password" (phone). Don't reveal which part was wrong.
 - 403 `FORBIDDEN` "This account has been deactivated. Contact your administrator."
 
-**Server notes.** Email matching is case-insensitive and trimmed. Session TTL is 12 h in the mock. `organization` is omitted for individuals. The client does **not** fire its global 401 handler for this path.
+**Server notes.** Email matching is case-insensitive and trimmed. A phone number is not unique across accounts (it is free text on the profile), so every account with that number is tried and the one whose password matches signs in. The login rate limit is keyed on IP plus the email or phone typed. Session TTL is 12 h in the mock. `organization` is omitted for individuals. The client does **not** fire its global 401 handler for this path.
 
 ### `POST /auth/register` (public)
 
 **Request** `RegisterRequest`
 ```json
-{ "name": "Neha Kulkarni", "email": "neha@example.com", "phone": "+91 98220 12345", "password": "Secur3Pass" }
+{ "name": "Neha Kulkarni", "phone": "+91 98220 12345", "email": "neha@example.com", "password": "Secur3Pass" }
 ```
-**Response** `OtpChallenge`
+The **phone number is required; the email is optional** (omit it or send `""`). There is **no confirm-password field and, by default, no verification step**: the account is active and signed in straight away.
+
+**Response (default, instant sign-up)** `{ "kind": "session", "session": AuthSession }` with `user.onboarded: false` (the client continues to onboarding). With `REQUIRE_SIGNUP_VERIFICATION=true` on the server the response is the `OtpChallenge` below instead (no `kind`; clients check for `kind === "session"` first) and the account is activated by `POST /auth/otp/verify`.
+
+`OtpChallenge` (verification mode)
 ```json
-{ "challengeId": "otp_a1b2c3d4e5f6", "channel": "email", "destinationMasked": "ne••@example.com", "expiresAt": "2026-10-07T12:25:00.000Z" }
+{ "challengeId": "otp_a1b2c3d4e5f6", "channel": "sms", "destinationMasked": "+••••••••2345", "expiresAt": "2026-10-07T12:25:00.000Z" }
 ```
+`channel` is `sms` or `email`: the code goes by SMS whenever an SMS provider is configured (`SMS_PROVIDER`), otherwise to the email if one was given, otherwise by SMS (in development the code is only logged and echoed as `devCode`; in production without a provider the request answers 503 "SMS delivery is not configured. Contact support.").
 **Errors**
-- 422 with fields `name` ("Name is required"), `email` ("Enter a valid email") and `password`. Password rule: at least 8 characters with upper case, lower case and a digit. Messages: "Use at least 8 characters" / "Include upper and lower case letters and a number".
-- 409 `DUPLICATE` `fields.email = "Already registered"`.
+- 422 with fields `name` ("Name is required"), `phone` ("Phone number is required" / "Enter a valid phone number"), `email` ("Enter a valid email", only when one was typed) and `password`. Password rule: at least 8 characters with upper case, lower case and a digit. Messages: "Use at least 8 characters" / "Include upper and lower case letters and a number".
+- 409 `DUPLICATE` `fields.email = "Already registered"` or `fields.phone = "Already registered"` (a number is matched on its last 10 digits). An unverified earlier attempt with the same email or number is refreshed instead of blocked.
+- 503 `SERVICE_UNAVAILABLE` "Sign-up without an email is not available yet. Please enter an email address." until migration 009 (`users.email` nullable) is applied.
+
+Accounts without an email return `user.email = ""` (never null). Their codes and password resets go by SMS.
 
 **Server notes.** Creates the user as `accountType:'individual'`, `role:'individual'`, `permissions:['task.create','report.view']`, `active:false` (activated by the OTP), `onboarded:false`, and `timezone` taken from the server or client. Sends a 6-digit OTP valid for 10 min. The mock's OTP is always `123456`. Rate-limit per email/IP (429).
 
@@ -170,9 +181,9 @@ A task that isn't visible gives **404**, not 403.
 
 ### `POST /auth/password/forgot` (public)
 
-**Request** `ForgotPasswordRequest` `{ "email": "individual@demo.test" }`. **Response** `OtpChallenge`.
+**Request** `ForgotPasswordRequest` `{ "email": "individual@demo.test" }` or `{ "phone": "+91 98200 11111" }` (also accepted as `identifier`). A phone number gets its code by SMS (`channel: "sms"`). **Response** `OtpChallenge`.
 
-**Errors**: 422 `fields.email`.
+**Errors**: 422 on the key that was sent (`email`, `phone` or `identifier`); 503 when the needed channel (email or SMS) is not configured.
 
 **Server notes.** This endpoint **must not reveal whether the account exists.** Unknown emails get a well-formed challenge too (with a masked destination and an expiry), but no OTP is sent and verifying it fails with `INVALID_OTP`.
 
@@ -271,7 +282,7 @@ Auth required. **Response** `{ "ok": true }`. **Server notes.** Revoke the acces
 | `categoryId` | `string[]` | |
 | `assigneeId` | `string[]` | any-of |
 | `scope` | `mine` (default) \| `assigned` \| `org` | `mine` = created by **or** assigned to me; `assigned` = assigned to me; `org` = all visible (403 without `task.view_all`) |
-| `kind` | `individual` \| `organizational` | Optional, **replaces `scope` when present** (clients still send a legacy `scope` too so older servers keep working: `individual` → `mine`; `organizational` → `org` with `task.view_all`, otherwise `mine`, never `assigned`, because `assigned` hides the tasks a person created for others; clients then narrow the superset with the same rule). `individual` = created by me and assigned to nobody but me (a personal to-do). `organizational` = every other task I can see: tasks others assigned to me or I delegated, and the whole organisation for callers with `task.view_all`. Unknown value → 422 `fields.kind`. Individual accounts have no organisation and do not use it |
+| `kind` | `individual` \| `organizational` | Optional, **replaces `scope` when present** (clients still send a legacy `scope` too so older servers keep working: `individual` → `mine`; `organizational` → `org` with `task.view_all`, otherwise `mine`, never `assigned`, because `assigned` hides the tasks a person created for others; clients then narrow the superset with the same rule). `individual` = created by me and assigned to nobody but me (a personal to-do). `organizational` = every other task I can see: tasks others assigned to me or I delegated, and the whole organisation for callers with `task.view_all`. Unknown value → 422 `fields.kind`. **Individual accounts** (a one-person workspace) use the same two lists, but there the kind is *stored* on the task (`Task.kind`; a task made before migration 010 counts as `individual`): `individual` = tasks filed as individual, `organizational` = tasks filed as organizational. Both are still assigned to the owner only |
 | `dueFrom`, `dueTo` | ISO | inclusive, compared to `dueAt` |
 | `tag` | string | exact tag |
 | `sort` | `dueAt` (default; no-due last) \| `-dueAt` \| `priority` (high first) \| `-updatedAt` \| `createdAt` | |
@@ -303,6 +314,8 @@ Auth required. **Response** `{ "ok": true }`. **Server notes.** Revoke the acces
 
 **Permission**: none for self-assigned tasks. `task.assign` when any assignee isn't the caller, or when `numberOverride` is set.
 
+**`kind`** (`individual` | `organizational`, optional) is stored for **individual accounts** only (default `individual`; unknown value → 422 `fields.kind`). Business accounts ignore it: their kind is derived from the assignees. The `Task` response carries `kind` for individual accounts and omits it for business accounts.
+
 **Request** `CreateTaskRequest`
 ```json
 {
@@ -315,6 +328,7 @@ Auth required. **Response** `{ "ok": true }`. **Server notes.** Revoke the acces
   "dueAt": "2026-10-09T12:30:00.000Z",
   "reminderAt": "2026-10-09T08:30:00.000Z",
   "assigneeIds": ["u_emp2"],
+  "kind": "individual",
   "teamId": "team_core",
   "source": "voice",
   "followUp": { "note": "Confirm with finance that the report was received", "dueAt": "2026-10-08T04:30:00.000Z", "urgency": "medium", "aiGenerated": true },
@@ -387,7 +401,7 @@ Auth required. **Response** `{ "ok": true }`. **Server notes.** Revoke the acces
   "dueAt": "2026-10-09T12:30:00.000Z", "changeReason": "Candidate asked to reschedule", "assigneeIds": ["u_emp1", "u_emp3"],
   "categoryId": "cat_hr", "tags": ["hiring", "interview"], "status": "in_progress", "reminderAt": null }
 ```
-Fields that are `null` clear the value (`categoryId`, `dueAt`, `reminderAt`). Omitted fields are left unchanged.
+Fields that are `null` clear the value (`categoryId`, `dueAt`, `reminderAt`). Omitted fields are left unchanged. `kind` (`individual` | `organizational`) moves a task between the two lists for individual accounts; business accounts ignore it; unknown value → 422 `fields.kind`.
 
 **Response** `Task` (`version` + 1).
 
@@ -789,10 +803,11 @@ With `dryRun:false`, successful rows return `{ rowNumber, ok:true, taskId:"t_…
 
 ### Gemini provider (task understanding)
 
-`/ai/extract`, `/ai/polish-task` and `/ai/parse-expense` use **Google Gemini** when the backend has `AI_PROVIDER=gemini` and `GEMINI_API_KEY` set in `backend/.env` (model `GEMINI_MODEL`, default `gemini-3.6-flash`; timeout `GEMINI_TIMEOUT_MS`, default 12000). The key never leaves the server.
+`/ai/extract`, `/ai/polish-task`, `/ai/parse-expense` and `/ai/parse-celebration` use **Google Gemini** when the backend has `AI_PROVIDER=gemini` and `GEMINI_API_KEY` set in `backend/.env` (model `GEMINI_MODEL`, default `gemini-3.6-flash`; timeout `GEMINI_TIMEOUT_MS`, default 12000). The key never leaves the server.
 
 - **Call.** `POST https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent` with header `x-goog-api-key`, a `systemInstruction` with the rules, the user turn (reference time, IANA timezone, today's date in that zone, input language, default currency, the org's active categories `[{id,name,prefix}]`, the allowed expense categories, then the input text) and `generationConfig: { responseMimeType: "application/json", responseSchema, temperature: 0.2 }`. One retry on 429/5xx with backoff; no retry on other 4xx or on timeouts.
 - **Rules given to the model.** Imperative titles of at most 80 characters in the user's language; relative dates resolved in the user's timezone (day-only → 18:00 local, "morning" → 09:00); genuinely ambiguous dates ("next Tuesday") marked `ambiguous` with `alternatives`; never invent deadlines; split multiple tasks; ignore small talk; money already spent ("spent 450", "₹1,200", "paid 1.5k") becomes an **expense**, not a task, unless the sentence also has a separate action.
+- **Celebrations.** The extract prompt also asks for `celebrations` (a person's birthday / anniversary with a day goes there and never also becomes a task; shopping and party planning stay tasks); `/ai/parse-celebration` has its own prompt. The mapper keeps only `kind ∈ {birthday, anniversary}`, a non-empty `name` (verbatim) and a real month/day, drops a `year` that is not in the past, and removes a task whose `sourceText` equals a celebration's.
 - **Validation.** The JSON is validated with zod. Invalid candidates are dropped; `candidateId`s are generated server-side; confidences are clamped to 0..1; offset-less timestamps are read in the user's timezone; `categoryId` is kept only if it is one of the org's active categories; expense amounts must be > 0 and ≤ 10,000,000, `spentOn` is never later than tomorrow, and unknown expense categories become `other`.
 - **Fallback.** No key, `AI_PROVIDER` ≠ `gemini`, timeout, network/quota error, blocked prompt or invalid JSON → the built-in heuristic answers and the response says `"provider": "heuristic"`. The failure code (`GEMINI_TIMEOUT`, `GEMINI_QUOTA`, `GEMINI_HTTP_<status>`, `GEMINI_INVALID_JSON`, `GEMINI_SCHEMA`, …) is stored in `ai_intake_runs.error_code`, and `provider` / `model_version` record what actually answered. The client never sees a Gemini error; 503 `AI_UNAVAILABLE` only if the fallback itself fails.
 - **Privacy.** With a key configured, task/expense text is sent to Google. Logs carry only lengths, status codes and latency — never the key or the text.
@@ -800,7 +815,7 @@ With `dryRun:false`, successful rows return `{ rowNumber, ok:true, taskId:"t_…
 
 ### `POST /ai/extract` — expenses and provider (additions)
 
-`ExtractResponse` also carries `provider` and `expenses: ExpenseCandidate[]` (possibly empty). An expense sentence is not also returned as a task.
+`ExtractResponse` also carries `provider`, `expenses: ExpenseCandidate[]` and `celebrations: CelebrationCandidate[]` (both possibly empty; the shape is the `CelebrationCandidate` table under `POST /ai/parse-celebration`). An expense sentence is not also returned as a task, and neither is a birthday / anniversary sentence.
 ```json
 {
   "extractionId": "5b0d5a5e-3c55-4a5e-9b0a-3f1f9f1c2d11",
@@ -872,6 +887,39 @@ Rough-book entry from speech or text. Nothing is saved until the client posts `/
 **Errors**: 422 `fields.text` "Say or type the expense".
 
 **Server notes.** Amounts understood by both engines: `450`, `₹450`, `Rs. 450`, `INR 450`, `1.5k`, `2,500`, `₹1,20,000`, `2 lakh`, `450 rupees`; `$20` / `20 dollars` → USD. Otherwise the currency is the workspace default (`Organization.currency`, default INR). Dates: today unless "yesterday", a weekday ("on Monday" = the last one) or a date is said; never later than tomorrow. Several expenses in one sentence give several candidates; text without an amount gives none. To link the saved entry back to this run, send `extraction` with `POST /expenses`.
+
+### `POST /ai/parse-celebration`
+
+Birthdays and anniversaries of people the user knows, typed or spoken in any language ("remind me on 31 dec to give birthday wish to aditya", "आदित्य का वाढदिवस ३१ डिसेंबरला"). Nothing is saved here: the client shows the candidates and the user saves the confirmed ones through the celebrations CRUD.
+
+**Request** `ParseCelebrationRequest` (same envelope as parse-expense; `language` may be `auto`, `timezone` and `referenceTime` default to the user's)
+```json
+{ "text": "remind me on 31 dec to give birthday wish to aditya", "language": "en-IN", "timezone": "Asia/Kolkata",
+  "referenceTime": "2026-10-07T06:30:00.000Z", "source": "voice" }
+```
+**Response** `ParseCelebrationResponse`
+```json
+{ "extractionId": "a1c2…", "provider": "heuristic",
+  "celebrations": [ { "candidateId": "cel_0459e16c5f57", "sourceText": "remind me on 31 dec to give birthday wish to aditya",
+                      "kind": "birthday", "name": "Aditya", "month": 12, "day": 31,
+                      "confidence": { "kind": 0.96, "name": 0.9, "date": 0.95 } } ] }
+```
+**Errors**: 422 `fields.text` "Say or type the birthday or anniversary"; 401; 503 `AI_UNAVAILABLE` (only if the fallback fails).
+
+### `CelebrationCandidate` (in `POST /ai/extract` → `celebrations` and in `parse-celebration`)
+
+| Field | Type | Notes |
+|---|---|---|
+| `candidateId` | string | `cel_<12 hex>` |
+| `sourceText` | string | the sentence it came from |
+| `kind` | `birthday` \| `anniversary` | wedding and work anniversaries are both `anniversary` (Marathi "लग्नाचा वाढदिवस" is a wedding anniversary) |
+| `name` | string | the person only, in the script the user used, never translated; Latin names are capitalised ("aditya" → "Aditya"); "Mom and Dad" is one entry |
+| `month`, `day` | integer | 1–12 and 1–31 (a real calendar day, 29 Feb allowed); a yearly occasion, so no year is needed |
+| `year` | integer, optional | only a **past** year that was clearly said (birth year, wedding or joining year, "31-12-1990", "born in 1985"); a current or future year is never returned |
+| `note` | string, optional | `wedding anniversary` or `work anniversary` when the user said so in English |
+| `confidence` | `{ kind, name, date }`, optional | 0..1 each |
+
+**Rules (both engines).** Dates understood: `31 dec`, `31st of December`, `December 31`, `31/12` and `31-12` (day first; `12/31` is swapped), Indian-language month names and digits, and relative days (`today`, `tomorrow`, `next Monday`, `आज`, `उद्या`, resolved in the user's timezone and reduced to month and day). A sentence needs an occasion word, a person and a day; otherwise it is not a celebration and goes through the task flow as before. **Organising or buying for a birthday is a task, not a stored date**: "buy a cake for the party", "plan Priya's birthday party", "send a birthday gift to Aditya" stay tasks. Occasion words recognised by the built-in engine: English/Hinglish (birthday, b'day, janamdin, anniversary, salgirah…), Hindi, Marathi, Gujarati, Bengali, Tamil, Telugu, Kannada, Malayalam, Punjabi and Urdu; Gemini handles any language. Known limits of the built-in engine: Kannada "ನ" and Bengali "র" possessives are only stripped in the common cases; a bare Urdu "سالگرہ" is read as a birthday and a bare Hindi "सालगिरह" as an anniversary; a birthday party sentence is a task.
 
 ---
 
@@ -1378,6 +1426,23 @@ Dates live on the profile: `User.dateOfBirth` (YYYY-MM-DD, `users.date_of_birth`
 - Anniversaries only when `years` ≥ 1 (completed years on that date).
 - Both lists are sorted by `daysAway`, then name. `missing` counts active members without a date of birth / joining date.
 - **Daily job `celebrations`** (worker, 08:00 `DEFAULT_TIMEZONE`; or `npm run job -- celebrations`): today's birthdays and anniversaries become in-app notifications for members with `employee.manage` or `task.view_all` (not the person celebrated), e.g. "🎂 Today is Anita Desai's birthday" and "🎉 Karan Mehta completes 3 years at Acme Industries today", with link `/admin/celebrations`. Deduplicated per recipient, person and date through `notification_deliveries` (`template_code = 'celebration'`, channel PUSH).
+
+### My birthdays & anniversaries: `/me/celebrations`
+
+Dates of people **the user knows** (friends, family, clients), typed or captured by the AI voice assistant. Private to the caller; available to **every** account type (individual, employee, manager, administrator). Separate from the team list above, which is derived from employee profiles. Table `personal_celebrations` (migration 011). When the migration is not applied, `GET` answers `{ "items": [] }` and writes answer `503 FEATURE_UNAVAILABLE`.
+
+`CelebrationEntry`
+```json
+{ "id": "…", "kind": "birthday", "name": "Aditya", "month": 12, "day": 31, "date": "2026-12-31", "daysAway": 27,
+  "source": "ai", "createdAt": "2026-12-04T07:48:36.000Z", "year": 1994, "years": 33, "note": "Wedding" }
+```
+`kind` is `birthday` or `anniversary`. `date` is the next occurrence (today counts, `daysAway` 0) in the user's timezone; 29 February falls on 28 February in non-leap years. `year` is optional; `years` (the age or number of years reached on `date`) is present only when a `year` was given and is at least 1. `source` is `manual` or `ai`.
+
+- `GET /me/celebrations` → `{ "items": CelebrationEntry[] }`, sorted by `daysAway`, then name.
+- `POST /me/celebrations` `{ kind, name, month, day, year?, note?, source? }` → `201 CelebrationEntry`. `name` 1–200 characters in any script (kept verbatim); `month` 1–12; `day` must exist in that month (29 Feb allowed); `year` 1900–next year; `note` ≤ 300. Saving the same kind, name (case-insensitive), month and day again returns the existing entry with `200` (a voice retry or double tap never duplicates). At most 500 entries (409 `LIMIT_REACHED`). Errors are 422 `fields.kind|name|month|day|year|note`.
+- `PATCH /me/celebrations/:id` any of `kind, name, month, day, year (null clears), note (null clears)`; the day is re-checked against the resulting month and year. 404 for another user's entry.
+- `DELETE /me/celebrations/:id` → `{ "ok": true }`.
+- **Daily job `personal-celebrations`** (worker, 08:00; or `npm run job -- personal-celebrations`): an entry whose date is today in its owner's timezone becomes an in-app notification (link `/app/celebrations`) and a queued push for the owner, once per entry and date.
 
 ---
 

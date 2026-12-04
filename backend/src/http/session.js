@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import { hashSecret } from '../auth/service.js';
 import { loadContext } from '../domain/users.js';
 import { newId, randomToken, sha256 } from '../lib/ids.js';
+import { maskPhone } from '../lib/sms.js';
 import { fail } from './errors.js';
 
 export const maskEmail = (email) => {
@@ -14,7 +15,10 @@ export const EMAIL_NOT_CONFIGURED = 'Email delivery is not configured. Contact s
 export const EMAIL_SEND_FAILED = 'We couldn’t send the verification email. Please try again shortly.';
 const OTP_MINUTES = 10;
 
-export function sessionTools(app, { db, config, mailer }) {
+export const SMS_NOT_CONFIGURED = 'SMS delivery is not configured. Contact support.';
+export const SMS_SEND_FAILED = 'We couldn’t send the verification code. Please try again shortly.';
+
+export function sessionTools(app, { db, config, mailer, sms }) {
   async function issueSession(userId, orgId) {
     const ctx = await loadContext(db, userId, orgId);
     const accessToken = app.jwt.sign({ sub: userId, orgId: ctx.orgId }, { expiresIn: config.jwtAccessTtl });
@@ -35,8 +39,27 @@ export function sessionTools(app, { db, config, mailer }) {
     if (config.isProduction && !mailer?.configured) fail(503, 'SERVICE_UNAVAILABLE', EMAIL_NOT_CONFIGURED);
   }
 
-  async function createOtp(userId, destination, purpose) {
-    assertEmailDelivery();
+  /** Same fail-fast rule for codes that have to go out by SMS. */
+  function assertSmsDelivery() {
+    if (config.isProduction && !sms?.configured) fail(503, 'SERVICE_UNAVAILABLE', SMS_NOT_CONFIGURED);
+  }
+
+  /** A challenge's channel follows its destination: an address with "@" is email, anything else is a phone number. */
+  const channelOf = (destination) => (String(destination).includes('@') ? 'email' : 'sms');
+  const assertDelivery = (channel) => (channel === 'sms' ? assertSmsDelivery() : assertEmailDelivery());
+
+  /**
+   * Where to send a sign-up code when the person gave a phone number and maybe an email. SMS when a provider is set up (the
+   * phone is the one contact everybody has); otherwise the email if there is one; otherwise SMS, which in development just
+   * logs the code and in production answers 503.
+   */
+  function pickChannel({ hasEmail }) {
+    if (sms?.configured) return 'sms';
+    return hasEmail ? 'email' : 'sms';
+  }
+
+  async function createOtp(userId, destination, purpose, channel = channelOf(destination)) {
+    assertDelivery(channel);
     const id = newId();
     const code = String(crypto.randomInt(100000, 1000000));
     const expiresAt = new Date(Date.now() + OTP_MINUTES * 60_000);
@@ -44,21 +67,27 @@ export function sessionTools(app, { db, config, mailer }) {
       `INSERT INTO otp_challenges (id, user_id, destination, purpose, code_hash, expires_at) VALUES (UUID_TO_BIN(?), UUID_TO_BIN(?), ?, ?, ?, ?)`,
       [id, userId, destination, purpose, await hashSecret(code), expiresAt],
     );
-    if (mailer?.configured) {
+    const sender = channel === 'sms' ? sms : mailer;
+    if (sender?.configured) {
       try {
-        const [rows] = await db.query('SELECT display_name FROM users WHERE id = UUID_TO_BIN(?)', [userId]);
-        await mailer.send('otp', destination, { name: rows[0]?.display_name, code, purpose, minutes: OTP_MINUTES });
+        if (channel === 'sms') {
+          await sms.sendOtp(destination, { code, purpose, minutes: OTP_MINUTES });
+        } else {
+          const [rows] = await db.query('SELECT display_name FROM users WHERE id = UUID_TO_BIN(?)', [userId]);
+          await mailer.send('otp', destination, { name: rows[0]?.display_name, code, purpose, minutes: OTP_MINUTES });
+        }
       } catch (err) {
         // No usable challenge may be left behind when the code never reached the user.
         await db.query('DELETE FROM otp_challenges WHERE id = UUID_TO_BIN(?)', [id]).catch(() => {});
-        app.log.error({ err: { message: err?.message, code: err?.code, responseCode: err?.responseCode }, purpose }, 'OTP email could not be sent');
-        fail(503, 'SERVICE_UNAVAILABLE', EMAIL_SEND_FAILED);
+        app.log.error({ err: { message: err?.message, code: err?.code, responseCode: err?.responseCode }, purpose, channel }, 'OTP could not be sent');
+        fail(503, 'SERVICE_UNAVAILABLE', channel === 'sms' ? SMS_SEND_FAILED : EMAIL_SEND_FAILED);
       }
     }
-    // Without an email provider (development only) the code is logged and echoed as devCode.
-    if (config.exposeDevOtp) app.log.info({ destination: maskEmail(destination), purpose }, `DEV OTP ${code}`);
-    return { challengeId: id, channel: 'email', destinationMasked: maskEmail(destination), expiresAt: expiresAt.toISOString(), ...(config.exposeDevOtp ? { devCode: code } : {}) };
+    const masked = channel === 'sms' ? maskPhone(destination) : maskEmail(destination);
+    // Without a provider (development only) the code is logged and echoed as devCode.
+    if (config.exposeDevOtp) app.log.info({ destination: masked, purpose }, `DEV OTP ${code}`);
+    return { challengeId: id, channel, destinationMasked: masked, expiresAt: expiresAt.toISOString(), ...(config.exposeDevOtp ? { devCode: code } : {}) };
   }
 
-  return { issueSession, createOtp, assertEmailDelivery };
+  return { issueSession, createOtp, assertEmailDelivery, assertDelivery, pickChannel, channelOf };
 }

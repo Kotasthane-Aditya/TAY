@@ -23,7 +23,7 @@ async function prodApp(extraEnv = {}) {
   const db = {
     query: async (sql) => {
       if (sql === 'SELECT 1') return [[{ 1: 1 }]];
-      if (/information_schema\.columns/.test(sql)) return [[]]; // startup probe for expenses.entry_type: read-only, not a write
+      if (/information_schema\.(columns|tables)/.test(sql)) return [[]]; // startup probes (expenses.entry_type, personal_celebrations): read-only, not a write
       writes.push(sql);
       return [[]];
     },
@@ -55,13 +55,20 @@ test('production: no /docs, security headers, health reports email + storage', a
   await app.close();
 });
 
-test('production without SMTP: register answers 503 SERVICE_UNAVAILABLE without writing', async () => {
-  const { app, writes } = await prodApp();
-  const res = await app.inject({ method: 'POST', url: '/api/v1/auth/register', payload: { name: 'A', email: 'a@x.in', password: 'Abcdefg1' } });
+test('production without SMTP, with sign-up verification on: register answers 503 SERVICE_UNAVAILABLE without writing', async () => {
+  const { app, writes } = await prodApp({ REQUIRE_SIGNUP_VERIFICATION: 'true' });
+  const res = await app.inject({ method: 'POST', url: '/api/v1/auth/register', payload: { name: 'A', email: 'a@x.in', phone: '9876543210', password: 'Abcdefg1' } });
   assert.equal(res.statusCode, 503);
   assert.equal(res.json().error.code, 'SERVICE_UNAVAILABLE');
   assert.equal(res.json().error.message, 'Email delivery is not configured. Contact support.');
   assert.equal(writes.length, 0);
+  // Phone-only sign-up needs SMS (or the email migration); with neither available it also fails fast without writing.
+  const phoneOnly = await app.inject({ method: 'POST', url: '/api/v1/auth/register', payload: { name: 'A', phone: '9876543210', password: 'Abcdefg1' } });
+  assert.equal(phoneOnly.statusCode, 503);
+  assert.equal(writes.length, 0);
+  const smsForgot = await app.inject({ method: 'POST', url: '/api/v1/auth/password/forgot', payload: { phone: '9876543210' } });
+  assert.equal(smsForgot.statusCode, 503);
+  assert.equal(smsForgot.json().error.message, 'SMS delivery is not configured. Contact support.');
   const forgot = await app.inject({ method: 'POST', url: '/api/v1/auth/password/forgot', payload: { email: 'a@x.in' } });
   assert.equal(forgot.statusCode, 503);
   await app.close();
