@@ -51,17 +51,27 @@ import co.tay.app.core.designsystem.components.TayCheckboxRow
 import co.tay.app.core.designsystem.components.TayDropdown
 import co.tay.app.core.designsystem.components.TayTextField
 import co.tay.app.domain.model.Priority
+import co.tay.app.core.designsystem.components.InfoBanner
+import co.tay.app.core.designsystem.components.Tone
+import co.tay.app.feature.capture.rememberVoiceCapture
+import co.tay.app.feature.tasks.voice.TaskVoiceCard
+import co.tay.app.feature.tasks.voice.TaskVoiceEvent
+import co.tay.app.feature.tasks.voice.TaskVoiceViewModel
+import com.composables.icons.lucide.Sparkles
 import com.composables.icons.lucide.ChevronDown
 import com.composables.icons.lucide.Lucide
 import co.tay.app.core.i18n.tr
 
 @Composable
-fun AssignTaskScreen(onDone: () -> Unit, onBack: () -> Unit, vm: AssignTaskViewModel = hiltViewModel()) {
+fun AssignTaskScreen(onDone: () -> Unit, onBack: () -> Unit, vm: AssignTaskViewModel = hiltViewModel(), voiceVm: TaskVoiceViewModel = hiltViewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
     val people by vm.people.collectAsStateWithLifecycle()
     val teams by vm.teams.collectAsStateWithLifecycle()
     LaunchedEffect(vm) { vm.effects.collect { if (it is AssignTaskEffect.Done) onDone() } }
+    // AI voice / typing box (same as Accounts): "Fill form" puts the title, people, deadline and priority into the form below.
+    val voiceActions = rememberVoiceCapture(voiceVm.voice)
+    LaunchedEffect(voiceVm) { voiceVm.events.collect { if (it is TaskVoiceEvent.Fill) vm.applyFill(it.fill) } }
     val f = state.form
     val e = state.errors
     var pickerOpen by rememberSaveable { mutableStateOf(false) }
@@ -76,6 +86,15 @@ fun AssignTaskScreen(onDone: () -> Unit, onBack: () -> Unit, vm: AssignTaskViewM
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Text(tr("Create a task and assign it to one or more people or a whole team"), style = MaterialTheme.typography.bodyMedium, color = TayTheme.colors.muted)
+
+                TaskVoiceCard(
+                    voiceVm, voiceActions, onFill = { voiceVm.fill(matchPeople = true) },
+                    placeholder = tr("e.g. Assign Q3 report to Priya by Friday"),
+                    fieldDescription = tr("Describe the task to assign"), micDescription = tr("Dictate a task"),
+                    idleHint = tr("Type or dictate. The assistant fills in the title, people, deadline and priority for you to review."),
+                    offlineHint = tr("You're offline. Built-in rules will read it; review the form before assigning."),
+                    reviewHint = tr("Review the form below, then press Assign task."), assigneeHints = true,
+                )
 
                 TayCard {
                     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {

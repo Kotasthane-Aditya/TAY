@@ -68,6 +68,7 @@ import co.tay.app.core.designsystem.components.Option
 import co.tay.app.core.designsystem.components.PullRefreshBox
 import co.tay.app.core.designsystem.components.ScreenScaffold
 import co.tay.app.core.designsystem.components.SearchField
+import co.tay.app.core.designsystem.components.SegmentedControl
 import co.tay.app.core.designsystem.components.SectionTitle
 import co.tay.app.core.designsystem.components.Skeleton
 import co.tay.app.core.designsystem.components.StatTile
@@ -83,6 +84,8 @@ import co.tay.app.core.designsystem.components.TayPickerField
 import co.tay.app.core.designsystem.components.TayTextField
 import co.tay.app.core.designsystem.components.Tone
 import co.tay.app.core.voice.MicPermissionDialogs
+import co.tay.app.feature.capture.VoiceCaptureActions
+import co.tay.app.feature.capture.VoiceCaptureBox
 import co.tay.app.core.voice.SpeechConsentDialog
 import co.tay.app.core.voice.RecorderState
 import co.tay.app.core.voice.SpeechFailure
@@ -223,13 +226,22 @@ fun ExpensesContent(state: ExpensesUiState, quickAdd: @Composable () -> Unit, ac
                     contentPadding = PaddingValues(start = AppDimensions.gutter, end = AppDimensions.gutter, top = padding.calculateTopPadding() + 4.dp, bottom = padding.calculateBottomPadding() + 24.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    // Compact header: one scrollable row of views (4 for team viewers, 2 for everyone else).
+                    // Two sides, like the Tasks page: Individual (My expenses, My income) and, for people who may see the
+                    // team's accounts, Organizational (Team expenses, Team income). Switching side keeps expenses/income.
                     item {
-                        ChoiceChips(
-                            options = state.views.map { Option(it, it.label) },
-                            selected = setOf(state.view), onToggle = actions.setView, scrollable = true,
-                            modifier = Modifier.semantics { contentDescription = tr("Accounts view") },
-                        )
+                        val canTeam = state.views.any { it.team }
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            if (canTeam) SegmentedControl(
+                                options = AccountsGroup.entries.map { Option(it, it.label) }, selected = state.view.group,
+                                onSelect = { g -> actions.setView(AccountsView.switchedTo(state.view, g, canTeam)) },
+                                modifier = Modifier.semantics { contentDescription = tr("Accounts type") },
+                            )
+                            ChoiceChips(
+                                options = AccountsView.inGroup(state.view.group, canTeam).map { Option(it, it.label) },
+                                selected = setOf(state.view), onToggle = actions.setView,
+                                modifier = Modifier.semantics { contentDescription = tr("Accounts view") },
+                            )
+                        }
                     }
                     when {
                         state.incomeUnavailable -> {}
@@ -561,17 +573,8 @@ private fun AddIncomeCard(onAdd: () -> Unit) {
 
 // ---------------------------------------------------------------- quick add
 
-data class QuickVoiceActions(
-    val onMic: () -> Unit,
-    val setLanguage: (String) -> Unit,
-    val retry: () -> Unit,
-    val dictateOnDevice: () -> Unit,
-    val allowTranscription: () -> Unit,
-    val dismissNotices: () -> Unit,
-    val dismissIssue: () -> Unit,
-    /** The card left the screen (view switch): stop any recording. */
-    val leave: () -> Unit,
-)
+/** The Accounts quick-add uses the app-wide voice box actions. */
+typealias QuickVoiceActions = VoiceCaptureActions
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -588,78 +591,22 @@ private fun QuickAddCard(
 ) {
     val c = TayTheme.colors
     val busy = state.busy != QuickBusy.None
-    // Switching to an income or team view removes this card: never leave the microphone running behind it.
-    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { voice.leave() } }
     TayCard {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            TayTextField(
-                value = if (state.dictating && state.interim.isNotBlank()) "${state.text} ${state.interim}".trim() else state.text,
-                onValueChange = onText,
-                placeholder = tr("e.g. Spent 450 on a cab to the client office"),
-                maxLength = 500,
-                enabled = !busy && !state.listening && !state.transcribing,
-                imeAction = androidx.compose.ui.text.input.ImeAction.Done,
-                onImeAction = onParse,
-                trailing = if (state.micUsable) ({
-                    TayIconButton(
-                        if (state.listening) Lucide.Square else Lucide.Mic, if (state.listening) tr("Stop recording") else tr("Dictate an expense"), voice.onMic,
-                        enabled = state.micEnabled || state.isActive, tint = if (state.listening) c.danger else c.muted,
-                    )
-                }) else null,
-                modifier = Modifier.semantics { contentDescription = tr("Describe an expense") },
-            )
-            // Voice language: the same persisted choice as the Voice assistant and Settings, in one compact scrollable row.
-            ChoiceChips(
-                options = QuickVoice.languageOptions(state.language).map { Option(it, QuickVoice.chipLabel(it), enabled = !state.isActive && !state.transcribing) },
-                selected = setOf(state.language), onToggle = voice.setLanguage, scrollable = true,
-                modifier = Modifier.semantics { contentDescription = tr("Voice language") },
-            )
-            if (state.plan == VoiceMode.BlockedAutoOnDevice) {
-                InfoBanner(VoicePlanner.AUTO_BLOCKED_MESSAGE, tone = Tone.Warning, icon = Lucide.CircleAlert)
-                if (state.speechConfig?.enabled == true && state.online && state.speechConfig.consent.status != SpeechConsent.GRANTED) {
-                    TayButton(tr("Allow voice transcription"), voice.allowTranscription, size = ButtonSize.Sm, variant = ButtonVariant.Secondary, leadingIcon = Lucide.Mic)
+            // The same AI voice box as on every other screen (Assign tasks, ...); switching to an income or team view removes it
+            // and stops any recording.
+            VoiceCaptureBox(
+                state = state.voiceInput(), actions = voice, onText = onText,
+                placeholder = tr("e.g. Spent 450 on a cab"),
+                fieldDescription = tr("Describe an expense"), micDescription = tr("Dictate an expense"),
+                idleHint = tr("Type or dictate. The assistant fills in amount, category and date for you to confirm."),
+                offlineHint = tr("You're offline. Built-in rules will read it and it will sync later."),
+                busy = busy, onSubmit = onParse,
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TayButton(tr("Add"), onParse, Modifier.weight(1f), loading = state.busy == QuickBusy.Parsing, enabled = !busy && !state.isActive && !state.transcribing, leadingIcon = Lucide.Plus)
+                    TayButton(tr("Manual entry"), onManual, Modifier.weight(1f), variant = ButtonVariant.Secondary, enabled = !busy, leadingIcon = Lucide.PencilLine)
                 }
-            } else if (!state.micUsable) {
-                InfoBanner(tr("Voice dictation isn't available on this device. Type instead."), tone = Tone.Warning, icon = Lucide.CircleAlert)
-            }
-            if (state.isRecording || state.transcribing) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
-                    if (state.transcribing) {
-                        androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = c.brand)
-                        Text(tr("Transcribing…"), style = MaterialTheme.typography.bodyMedium, color = c.fg)
-                    } else {
-                        Box(Modifier.size(8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(c.danger))
-                        Text(tr("Recording ") + TranscribeLogic.clockWithLimit(state.elapsedMs, WavFormat.MAX_DURATION_MS), style = MaterialTheme.typography.labelLarge, color = c.danger)
-                    }
-                }
-            }
-            state.recordingNotice?.let { InfoBanner(it, tone = Tone.Warning, icon = Lucide.Info) }
-            state.transcribeNotice?.let { n ->
-                InfoBanner(n.message, tone = if (n.canRetry) Tone.Warning else Tone.Danger, icon = Lucide.CircleAlert)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (n.canRetry && state.hasAudio) TayButton(tr("Retry"), voice.retry, variant = ButtonVariant.Secondary, size = ButtonSize.Sm, enabled = !state.transcribing)
-                    if (n.offerDictation) TayButton(tr("Dictate on this device instead"), voice.dictateOnDevice, variant = ButtonVariant.Secondary, size = ButtonSize.Sm, leadingIcon = Lucide.Mic)
-                    TayButton(tr("Type instead"), voice.dismissNotices, variant = ButtonVariant.Ghost, size = ButtonSize.Sm)
-                }
-            }
-            if (!state.transcribing) state.detectedLanguage?.let { TayBadge(tr("Detected: {shortLabel}", "shortLabel" to VoiceLanguages.shortLabel(it)), tone = Tone.Info) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TayButton(tr("Add"), onParse, Modifier.weight(1f), loading = state.busy == QuickBusy.Parsing, enabled = !busy && !state.isActive && !state.transcribing, leadingIcon = Lucide.Plus)
-                TayButton(tr("Manual entry"), onManual, Modifier.weight(1f), variant = ButtonVariant.Secondary, enabled = !busy, leadingIcon = Lucide.PencilLine)
-            }
-            Text(
-                when {
-                    state.dictating -> state.interim.ifBlank { tr("Listening…") }
-                    state.isRecording -> tr("Recording. Tap the stop button when you're done.")
-                    !state.online -> tr("You're offline. Built-in rules will read it and it will sync later.")
-                    else -> tr("Type or dictate. The assistant fills in amount, category and date for you to confirm.") +
-                        (QuickVoice.hint(state)?.let { " $it" } ?: "")
-                },
-                style = MaterialTheme.typography.bodySmall, color = if (state.listening) c.fg else c.subtle,
-            )
-            state.speechIssue?.let { issue ->
-                InfoBanner(issue.message, tone = if (issue.fallbackToTyping) Tone.Danger else Tone.Warning, icon = Lucide.CircleAlert)
-                if (issue.fallbackToTyping) TayButton(tr("Type instead"), voice.dismissIssue, variant = ButtonVariant.Ghost, size = ButtonSize.Sm)
             }
             state.message?.let { m ->
                 InfoBanner(m, tone = Tone.Warning, action = if (state.parsed == null && state.text.isNotBlank()) ({ TayButton(tr("Enter manually"), onManual, size = ButtonSize.Sm, variant = ButtonVariant.Secondary) }) else null)

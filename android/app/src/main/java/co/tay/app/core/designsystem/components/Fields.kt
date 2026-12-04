@@ -159,7 +159,8 @@ fun TayTextField(
             onValueChange = { v -> onValueChange(if (maxLength != null) v.take(maxLength) else v) },
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             enabled = enabled, readOnly = readOnly, isError = error != null,
-            placeholder = placeholder?.let { { Text(it) } },
+            // A one-line field never grows a second line for its hint: a long placeholder is cut with "…" instead.
+            placeholder = placeholder?.let { { if (singleLine) Text(it, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) else Text(it) } },
             leadingIcon = leadingIcon?.let { { Icon(it, null, Modifier.size(18.dp)) } },
             trailingIcon = trailing,
             singleLine = singleLine, minLines = minLines, maxLines = maxLines,

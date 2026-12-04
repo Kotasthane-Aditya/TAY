@@ -23,6 +23,8 @@ import co.tay.app.data.remote.dto.SpeechConsent
 import co.tay.app.data.remote.dto.TranscribeResponse
 import co.tay.app.feature.capture.TranscribeLogic
 import co.tay.app.feature.capture.TranscribeNotice
+import co.tay.app.feature.capture.VoiceChips
+import co.tay.app.feature.capture.VoiceInputState
 import co.tay.app.feature.capture.VoiceLanguages
 import co.tay.app.feature.capture.VoiceMode
 import co.tay.app.feature.capture.VoicePlanner
@@ -101,6 +103,15 @@ data class QuickAddState(
     val parseLanguage: String get() = QuickVoice.parseLanguage(usedVoice, transcriptLanguage, language, profileLanguage)
 }
 
+/** The voice part of the quick-add state, in the shape the shared voice box (`VoiceCaptureBox`) renders. */
+fun QuickAddState.voiceInput() = VoiceInputState(
+    text = text, interim = interim, usedVoice = usedVoice, dictating = dictating, speechIssue = speechIssue, speechAvailable = speechAvailable,
+    online = online, language = language, profileLanguage = profileLanguage, recorder = recorder, level = level, elapsedMs = elapsedMs,
+    speechConfig = speechConfig, serverBypassed = serverBypassed, consentDialog = consentDialog, consentBusy = consentBusy,
+    consentError = consentError, transcribing = transcribing, hasAudio = hasAudio, transcribeNotice = transcribeNotice,
+    recordingNotice = recordingNotice, detectedLanguage = detectedLanguage, transcriptLanguage = transcriptLanguage,
+)
+
 sealed interface QuickAddEvent {
     /** Consent was just settled (or dictation became the plan): the screen asks for the mic permission, then calls `startCapture`. */
     data object StartCapture : QuickAddEvent
@@ -109,12 +120,9 @@ sealed interface QuickAddEvent {
 /** Pure rules of the quick-add voice control. */
 object QuickVoice {
     /** The compact selector: Auto / English / Hindi / Marathi, plus the saved language when it is something else (so it is never hidden). */
-    fun languageOptions(selected: String): List<String> {
-        val base = listOf(VoiceLanguages.AUTO, "en-IN", "hi-IN", "mr-IN")
-        return if (selected in base || VoiceLanguages.all.none { it.code == selected }) base else base + selected
-    }
+    fun languageOptions(selected: String): List<String> = VoiceChips.languageOptions(selected)
 
-    fun chipLabel(code: String): String = if (code == VoiceLanguages.AUTO) "Auto" else VoiceLanguages.shortLabel(code)
+    fun chipLabel(code: String): String = VoiceChips.chipLabel(code)
 
     /**
      * Language for the expense parser. Voice text: detected ?? chosen (unless auto) ?? profile ?? English (India), exactly

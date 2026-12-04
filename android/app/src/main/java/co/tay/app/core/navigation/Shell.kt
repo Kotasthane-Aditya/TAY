@@ -74,6 +74,7 @@ import com.composables.icons.lucide.Mic
 import com.composables.icons.lucide.RefreshCw
 import com.composables.icons.lucide.TriangleAlert
 import co.tay.app.core.i18n.tr
+import co.tay.app.core.utilities.BrandName
 
 private fun roleLabel(role: SystemRole) = when (role) {
     SystemRole.Individual -> tr("Individual"); SystemRole.Admin -> tr("Administrator"); SystemRole.Manager -> tr("Manager"); SystemRole.Employee -> tr("Employee")
@@ -108,7 +109,7 @@ fun NavSidebar(
         Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             BrandMark(org)
             Column(Modifier.weight(1f)) {
-                Text(org?.branding?.appName?.ifBlank { null } ?: "tay.co.in", style = MaterialTheme.typography.titleSmall, color = c.fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(BrandName.display(org?.branding?.appName), style = MaterialTheme.typography.titleSmall, color = c.fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(org?.name ?: tr("Personal workspace"), style = MaterialTheme.typography.bodySmall, color = c.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }

@@ -98,6 +98,7 @@ import com.composables.icons.lucide.Trash2
 import com.composables.icons.lucide.WifiOff
 import com.composables.icons.lucide.FlaskConical
 import co.tay.app.core.i18n.tr
+import co.tay.app.core.utilities.BrandName
 
 enum class SettingsTab {
     Profile, Preferences, Notifications, Categories, Integrations, Account, About, Developer;
@@ -237,7 +238,7 @@ private fun PreferencesTab(state: SettingsUiState, vm: SettingsViewModel) {
                 state.prefs.useOrgBranding, vm::setUseOrgBranding, tr("Use organisation branding"),
                 description = tr("Applies {name}'s colour across the app. Turn off to keep the tay colours.", "name" to org.name),
             )
-            BrandingPreview(org.branding.appName.ifBlank { org.name }, org.branding.primaryColor, state.prefs.useOrgBranding)
+            BrandingPreview(BrandName.clean(org.branding.appName.ifBlank { org.name }), org.branding.primaryColor, state.prefs.useOrgBranding)
         }
     }
 }

@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 export const PRODUCT_NAME = 'tay.co.in';
+/** Display name shown in the app header/sidebar (the domain stays in PRODUCT_NAME for emails and links). */
+export const BRAND_NAME = 'TAY';
 
 /** Placeholder secrets that must never reach production. */
 const DEFAULT_JWT_SECRETS = new Set(['development-only-secret-replace-me', 'replace-with-at-least-32-random-bytes', 'change-me', 'secret']);

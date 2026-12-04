@@ -46,6 +46,7 @@ import co.tay.app.core.designsystem.charts.TrendChart
 import co.tay.app.core.designsystem.components.ButtonSize
 import co.tay.app.core.designsystem.components.ButtonVariant
 import co.tay.app.core.designsystem.components.CardHeader
+import co.tay.app.core.designsystem.components.ConfirmDialog
 import co.tay.app.core.designsystem.components.DueLabel
 import co.tay.app.core.designsystem.components.ErrorState
 import co.tay.app.core.designsystem.components.FullScreenLoader
@@ -138,6 +139,15 @@ fun DashboardContent(state: DashboardUiState, user: User?, actions: DashboardAct
                 }
             }
         }
+    }
+    state.confirmingComplete?.let { t ->
+        ConfirmDialog(
+            title = tr("Mark task as complete?"),
+            message = tr("“{title}” will be moved to your completed tasks.", "title" to ((t.number?.let { "$it  " } ?: "") + t.title)),
+            confirmLabel = tr("Mark complete"),
+            onConfirm = actions::confirmComplete, onDismiss = actions::cancelComplete,
+            loading = state.busyTaskId == t.id,
+        )
     }
     state.rescheduling?.let { f ->
         RescheduleDialog(
@@ -320,7 +330,7 @@ private fun QuickList(tasks: List<Task>, state: DashboardUiState, actions: Dashb
         if (i > 0) TayDivider()
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Checkbox(
-                checked = state.busyTaskId == t.id, onCheckedChange = { actions.complete(t) }, enabled = state.busyTaskId == null,
+                checked = state.busyTaskId == t.id, onCheckedChange = { actions.askComplete(t) }, enabled = state.busyTaskId == null && state.confirmingComplete == null,
                 modifier = Modifier.semantics { contentDescription = tr("Mark “{title}” complete", "title" to t.title) }, colors = CheckboxDefaults.colors(checkedColor = c.success),
             )
             Column(Modifier.weight(1f).clickable { nav.openTask(t.id) }.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

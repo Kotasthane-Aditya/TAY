@@ -60,6 +60,10 @@ import co.tay.app.feature.tasks.components.UploadRows
 import co.tay.app.feature.tasks.components.UploadStatus
 import co.tay.app.feature.tasks.components.rememberAttachmentPickers
 import co.tay.app.feature.tasks.logic.TaskFormLogic
+import co.tay.app.feature.capture.rememberVoiceCapture
+import co.tay.app.feature.tasks.voice.TaskVoiceCard
+import co.tay.app.feature.tasks.voice.TaskVoiceEvent
+import co.tay.app.feature.tasks.voice.TaskVoiceViewModel
 import co.tay.app.feature.tasks.logic.TaskFormState
 import com.composables.icons.lucide.Camera
 import com.composables.icons.lucide.Lucide
@@ -84,7 +88,34 @@ fun TaskFormScreen(
     LaunchedEffect(vm) { vm.effects.collect { if (it is FormEffect.Saved) onSaved(it.taskId, it.created) } }
     val pickers = rememberAttachmentPickers(vm::newCameraTarget, vm::addFiles)
     val rows = remember(state.polish, lookups) { state.polish?.let { vm.polishRows(it, lookups) }.orEmpty() }
-    TaskFormContent(state, lookups, uploads, pickers, rows, vm, onBack, onVoice)
+    TaskFormContent(
+        state, lookups, uploads, pickers, rows, vm, onBack, onVoice,
+        voiceCard = if (state.editing) null else ({ NewTaskVoiceCard(vm, state.showAssign, state.resetTick) }),
+    )
+}
+
+/**
+ * The AI voice / typing card of New task (same card as Assign tasks and the Accounts quick-add): "Fill form" reads the sentence
+ * and fills the title, deadline, priority, category and follow-up below. For people who may pick assignees it also matches the
+ * names in the sentence; for everyone else the task stays their own. Nothing is saved until "Create task".
+ */
+@Composable
+private fun NewTaskVoiceCard(actions: TaskFormActions, canAssign: Boolean, resetTick: Int, voiceVm: TaskVoiceViewModel = hiltViewModel()) {
+    val voiceActions = rememberVoiceCapture(voiceVm.voice)
+    val assign by androidx.compose.runtime.rememberUpdatedState(canAssign)
+    LaunchedEffect(voiceVm) {
+        voiceVm.events.collect { e -> if (e is TaskVoiceEvent.Fill) actions.edit { f -> TaskFormLogic.applyFill(f, e.fill, assign) } }
+    }
+    // "Save & add another" starts a new task: the old sentence and its summary go too.
+    LaunchedEffect(resetTick) { if (resetTick > 0) voiceVm.clear() }
+    TaskVoiceCard(
+        voiceVm, voiceActions, onFill = { voiceVm.fill(matchPeople = assign) },
+        placeholder = tr("e.g. Send Q3 report to finance by Friday"),
+        fieldDescription = tr("Describe the task"), micDescription = tr("Dictate a task"),
+        idleHint = tr("Type or dictate. The assistant fills in the title, deadline, priority and category for you to review."),
+        offlineHint = tr("You're offline. Built-in rules will read it; review the form before creating the task."),
+        reviewHint = tr("Review the form below, then press Create task."), assigneeHints = canAssign, warnNoAssignee = false,
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
@@ -98,6 +129,8 @@ fun TaskFormContent(
     actions: TaskFormActions,
     onBack: () -> Unit,
     onVoice: () -> Unit,
+    /** The AI voice box shown above the form on New task (null while editing). */
+    voiceCard: (@Composable () -> Unit)? = null,
 ) {
     val c = TayTheme.colors
     val form = state.form
@@ -128,6 +161,7 @@ fun TaskFormContent(
                     Modifier.fillMaxSize().padding(padding).verticalScroll(scroll).imePadding().navigationBarsPadding().padding(horizontal = AppDimensions.gutter, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
+                    if (!editing) voiceCard?.invoke()
                     if (editing && task != null) Text(listOfNotNull(task.number, task.title).joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = c.muted, maxLines = 2)
                     if (state.conflict) {
                         InfoBanner(

@@ -10,6 +10,7 @@ import co.tay.app.domain.model.FollowUpStatus
 import co.tay.app.domain.model.Priority
 import co.tay.app.domain.model.Task
 import co.tay.app.domain.model.TaskSource
+import co.tay.app.feature.tasks.voice.TaskFill
 import kotlinx.serialization.json.JsonObject
 import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
@@ -36,6 +37,8 @@ data class TaskFormState(
     val teamId: String? = null,
     val numberOverride: String = "",
     val changeReason: String = "",
+    /** `Voice` when the form was filled from dictated words, so the task shows the microphone like voice-captured tasks. */
+    val source: TaskSource = TaskSource.Form,
 )
 
 enum class PolishField { Title, Description, CategoryId, Priority, Tags, DueAt, FollowUp }
@@ -50,6 +53,30 @@ object TaskFormLogic {
     private fun LocalDateTime?.min(): LocalDateTime? = this?.truncatedTo(ChronoUnit.MINUTES)
 
     fun emptyForm(userId: String?): TaskFormState = TaskFormState(assigneeIds = listOfNotNull(userId))
+
+    /**
+     * Puts what the voice box found into the form: only what was heard changes, everything else stays. People are only taken
+     * when [canAssign] (the person may pick assignees); otherwise the task stays their own.
+     */
+    fun applyFill(form: TaskFormState, fill: TaskFill, canAssign: Boolean): TaskFormState {
+        val followUp = fill.followUpDays != null && fill.due != null
+        val people = canAssign && fill.assigneeIds.isNotEmpty()
+        return form.copy(
+            title = fill.title?.take(TITLE_MAX) ?: form.title,
+            description = fill.description ?: form.description,
+            categoryId = fill.categoryId ?: form.categoryId,
+            priority = fill.priority ?: form.priority,
+            dueAt = fill.due ?: form.dueAt,
+            tags = if (fill.tags.isNotEmpty()) (form.tags + fill.tags).distinctBy { it.lowercase() }.take(MAX_TAGS) else form.tags,
+            followUpEnabled = if (followUp) true else form.followUpEnabled,
+            followUpDueAt = if (followUp) fill.due!!.minusDays(fill.followUpDays!!.toLong()) else form.followUpDueAt,
+            followUpNote = if (followUp) fill.followUpNote ?: form.followUpNote else form.followUpNote,
+            followUpUrgency = if (followUp) fill.priority ?: form.priority else form.followUpUrgency,
+            assigneeIds = if (people) fill.assigneeIds.toList() else form.assigneeIds,
+            teamId = if (people) fill.teamId else form.teamId,
+            source = if (fill.viaVoice) TaskSource.Voice else form.source,
+        )
+    }
 
     fun fromTask(t: Task): TaskFormState {
         val fu = t.followUp?.takeIf { it.status != FollowUpStatus.Done }
@@ -96,7 +123,7 @@ object TaskFormLogic {
             reminderAt = form.reminderAt?.let(Format::toIso),
             assigneeIds = form.assigneeIds.takeIf { showAssign && it.isNotEmpty() },
             teamId = form.teamId.takeIf { showAssign },
-            source = TaskSource.Form,
+            source = form.source,
             followUp = followUpInput(form),
             attachmentIds = newFiles.map { it.id }.ifEmpty { null },
         )

@@ -47,6 +47,7 @@ import co.tay.app.core.designsystem.components.TayIconButton
 import co.tay.app.core.designsystem.components.TaskCard
 import co.tay.app.domain.model.Priority
 import co.tay.app.domain.model.Task
+import co.tay.app.domain.model.TaskKind
 import co.tay.app.domain.model.TaskStatus
 import co.tay.app.domain.model.User
 import co.tay.app.feature.tasks.components.Lookups
@@ -136,13 +137,19 @@ private fun CalendarTaskItem(t: Task, lookups: Lookups, user: User?, state: Task
     val busy = t.id in state.busyIds
     val footer: (@Composable () -> Unit)? = if (t.status != TaskStatus.Completed) {
         {
-            Row(
-                Modifier.heightIn(min = 32.dp).clip(AppShapes.chip).clickable(enabled = !busy, role = Role.Button) { onReschedule(t) }.padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) { Text(if (busy) tr("Updating…") else tr("Reschedule"), style = MaterialTheme.typography.labelMedium, color = TayTheme.colors.muted) }
+            // On its own line (the day list shows only times), right-aligned like the "Move to…" pill on the list.
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                Row(
+                    Modifier.heightIn(min = 32.dp).clip(AppShapes.chip).clickable(enabled = !busy, role = Role.Button) { onReschedule(t) }.padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) { Text(if (busy) tr("Updating…") else tr("Reschedule"), style = MaterialTheme.typography.labelMedium, color = TayTheme.colors.muted) }
+            }
         }
     } else null
-    TaskCard(t, { onOpen(t.id) }, Modifier.fillMaxWidth(), category = lookups.category(t.categoryId), assignees = avatarPeople(t, lookups, user?.id, user?.name), compact = true, footer = footer)
+    TaskCard(t, { onOpen(t.id) }, Modifier.fillMaxWidth(), category = lookups.category(t.categoryId), assignees = avatarPeople(t, lookups, user?.id, user?.name), compact = true, footer = footer,
+        // The day is the heading above; task ids are for organisational tasks only (never a personal to-do).
+        showNumber = user?.id == null || !TaskKind.isIndividual(t, user.id), timeOnly = true,
+    )
 }
 
 @Composable

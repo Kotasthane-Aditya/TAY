@@ -234,12 +234,24 @@ class TasksViewModel @Inject constructor(
 
     override fun setSelecting(on: Boolean) { _state.update { it.copy(selecting = on, selected = emptySet()) } }
 
-    override fun toggleSelected(id: String) { _state.update { it.copy(selected = if (id in it.selected) it.selected - id else it.selected + id) } }
+    override fun toggleSelected(id: String) {
+        _state.update { s ->
+            val task = s.items.firstOrNull { it.id == id }
+            when {
+                id in s.selected -> s.copy(selected = s.selected - id)
+                // Completed tasks (nothing to do) and tasks the person may not change cannot be ticked.
+                task == null || !TaskPermissions.canSelectForCompletion(session.currentUser, task) -> s
+                else -> s.copy(selected = s.selected + id)
+            }
+        }
+    }
 
     override fun completeSelected() {
         val s = _state.value
-        val todo = s.items.filter { it.id in s.selected && it.status != TaskStatus.Completed }
-        if (todo.isEmpty()) { messenger.info(tr("Selected tasks are already complete")); return }
+        if (s.bulkBusy) return
+        val user = session.currentUser
+        val todo = s.items.filter { it.id in s.selected && TaskPermissions.canSelectForCompletion(user, it) }
+        if (todo.isEmpty()) { messenger.info(tr("Pick at least one task that is not completed yet")); return }
         viewModelScope.launch {
             _state.update { it.copy(bulkBusy = true) }
             actions.completeMany(todo)

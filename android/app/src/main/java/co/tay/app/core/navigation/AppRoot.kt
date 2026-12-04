@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -99,7 +100,8 @@ fun AppRoot(windowSize: WindowSizeClass, vm: AppViewModel = hiltViewModel()) {
     }
     LaunchedEffect(dest) { if (user != null) vm.refreshBadges() }
 
-    val snackbar = SnackbarHostState()
+    // Must survive recomposition: the collector below holds this instance, and the SnackbarHost shows the same one.
+    val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(Unit) {
         vm.messages.collect { m ->
             snackbar.currentSnackbarData?.dismiss()

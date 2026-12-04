@@ -6,6 +6,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import co.tay.app.feature.tasks.logic.TaskDateGroups
+import co.tay.app.core.designsystem.AppShapes
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -116,9 +123,6 @@ fun TasksContent(
     ScreenScaffold(
         title = tr("Tasks"),
         actions = {
-            if (list && state.items.isNotEmpty()) {
-                TayIconButton(if (state.selecting) Lucide.X else Lucide.CheckCheck, if (state.selecting) tr("Cancel selection") else tr("Select tasks"), { actions.setSelecting(!state.selecting) })
-            }
             TayIconButton(Lucide.Mic, tr("Capture a task by voice"), onVoice)
         },
         floatingActionButton = {
@@ -156,7 +160,10 @@ private fun SelectionBar(count: Int, busy: Boolean, onCancel: () -> Unit, onComp
     val c = TayTheme.colors
     Surface(color = c.brandSoftOpaque, tonalElevation = 2.dp) {
         Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(tr("{count} selected", "count" to count), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = c.brandStrong)
+            Text(
+                if (count == 0) tr("Select tasks to complete") else tr("{count} selected", "count" to count), Modifier.weight(1f),
+                style = MaterialTheme.typography.titleSmall, color = c.brandStrong,
+            )
             TayButton(tr("Clear"), onCancel, variant = ButtonVariant.Ghost, size = ButtonSize.Sm)
             TayButton(tr("Mark complete"), onComplete, variant = ButtonVariant.Success, size = ButtonSize.Sm, enabled = count > 0, loading = busy, leadingIcon = Lucide.CheckCheck)
         }
@@ -183,11 +190,19 @@ fun TasksHeader(state: TasksUiState, lookups: Lookups, user: User?, actions: Tas
             val n = state.filters.sheetCount
             TayButton(if (n > 0) tr("Filters ({n})", "n" to n) else tr("Filters"), onOpenFilters, Modifier.height(40.dp), variant = ButtonVariant.Secondary, size = ButtonSize.Sm, leadingIcon = Lucide.SlidersHorizontal)
         }
-        // How to look at the tasks.
-        ChoiceChips(
-            options = listOf(Option(TaskViewMode.List, tr("List")), Option(TaskViewMode.Board, tr("Board")), Option(TaskViewMode.Calendar, tr("Calendar"))),
-            selected = setOf(state.view), onToggle = actions::setView, scrollable = true,
-        )
+        // How to look at the tasks; the multi-select (double tick) button sits at the right end of the same row.
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ChoiceChips(
+                options = listOf(Option(TaskViewMode.List, tr("List")), Option(TaskViewMode.Board, tr("Board")), Option(TaskViewMode.Calendar, tr("Calendar"))),
+                selected = setOf(state.view), onToggle = actions::setView, modifier = Modifier.weight(1f), scrollable = true,
+            )
+            if (state.view == TaskViewMode.List && state.items.isNotEmpty()) {
+                TayIconButton(
+                    if (state.selecting) Lucide.X else Lucide.CheckCheck, if (state.selecting) tr("Cancel selection") else tr("Select tasks"),
+                    { actions.setSelecting(!state.selecting) }, tint = if (state.selecting) c.brand else c.muted,
+                )
+            }
+        }
         val active = state.filters.activeCount
         if (state.view == TaskViewMode.List || active > 0) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -198,6 +213,9 @@ fun TasksHeader(state: TasksUiState, lookups: Lookups, user: User?, actions: Tas
                 )
                 if (active > 0) TayButton(tr("Clear filters"), actions::clearFilters, variant = ButtonVariant.Ghost, size = ButtonSize.Sm)
             }
+        }
+        if (state.selecting && state.view == TaskViewMode.List) {
+            InfoBanner(tr("Tick the tasks you want to complete. Tasks that are already completed can't be selected."), tone = Tone.Info, icon = Lucide.CheckCheck)
         }
         if (state.loading && state.items.isNotEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth(), color = c.brand, trackColor = c.surface3)
     }
@@ -214,6 +232,11 @@ private fun TaskListPane(
     onNewTask: () -> Unit,
 ) {
     val gridState: LazyGridState = rememberLazyGridState()
+    // Chat-style: a day heading ("Today", "Tomorrow", ...) then that day's tasks, like the dates in WhatsApp.
+    // Only when sorted by due date; for the other sorts a day heading would repeat and mean nothing.
+    val entries = remember(state.items, state.filters.sort) {
+        if (state.filters.sort == TaskSort.DueDate) TaskDateGroups.group(state.items) else state.items.map { TaskDateGroups.Item(it) }
+    }
     ContentWidth {
         LazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = 320.dp), state = gridState, modifier = Modifier.fillMaxSize(),
@@ -233,8 +256,11 @@ private fun TaskListPane(
                     )
                 }
                 else -> {
-                    items(state.items, key = { it.id }) { t ->
-                        TaskListItem(t, state, lookups, user, actions, onOpenTask)
+                    items(entries, key = { it.key }, span = { e -> if (e is TaskDateGroups.Header) GridItemSpan(maxLineSpan) else GridItemSpan(1) }) { e ->
+                        when (e) {
+                            is TaskDateGroups.Header -> DayHeading(e)
+                            is TaskDateGroups.Item -> TaskListItem(e.task, state, lookups, user, actions, onOpenTask)
+                        }
                     }
                     if (state.hasMore) item(span = { GridItemSpan(maxLineSpan) }, key = "more") {
                         LaunchedEffect(state.items.size) { actions.loadMore() }
@@ -248,10 +274,12 @@ private fun TaskListPane(
 
 @Composable
 private fun TaskListItem(t: Task, state: TasksUiState, lookups: Lookups, user: User?, actions: TasksActions, onOpenTask: (String) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+    // In selection mode only tasks that can still be completed (and that this person may complete) can be ticked.
+    val pickable = !state.selecting || TaskPermissions.canSelectForCompletion(user, t)
+    Row(Modifier.fillMaxWidth().then(if (pickable) Modifier else Modifier.alpha(0.5f)), verticalAlignment = Alignment.Top) {
         if (state.selecting) {
             androidx.compose.material3.Checkbox(
-                checked = t.id in state.selected, onCheckedChange = { actions.toggleSelected(t.id) },
+                checked = t.id in state.selected, onCheckedChange = { actions.toggleSelected(t.id) }, enabled = pickable,
                 modifier = Modifier.padding(top = 8.dp),
                 colors = androidx.compose.material3.CheckboxDefaults.colors(checkedColor = TayTheme.colors.brand),
             )
@@ -260,7 +288,20 @@ private fun TaskListItem(t: Task, state: TasksUiState, lookups: Lookups, user: U
             task = t, lookups = lookups, canChangeStatus = !state.selecting && TaskPermissions.canChangeStatus(user, t), busy = t.id in state.busyIds,
             meId = user?.id, meName = user?.name,
             onOpen = { if (state.selecting) actions.toggleSelected(t.id) else onOpenTask(t.id) },
-            onMove = { actions.moveTo(t, it) }, modifier = Modifier.weight(1f),
+            onMove = { actions.moveTo(t, it) }, modifier = Modifier.weight(1f), timeOnly = state.filters.sort == TaskSort.DueDate,
+        )
+    }
+}
+
+/** The centred day chip between groups of tasks ("Today" is tinted so it stands out while scrolling). */
+@Composable
+private fun DayHeading(h: TaskDateGroups.Header) {
+    val c = TayTheme.colors
+    Box(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp), contentAlignment = Alignment.Center) {
+        Text(
+            h.label,
+            Modifier.clip(AppShapes.chip).background(if (h.isToday) c.brandSoftOpaque else c.surface3).padding(horizontal = 14.dp, vertical = 5.dp).semantics { heading() },
+            style = MaterialTheme.typography.labelMedium, color = if (h.isToday) c.brandStrong else c.muted,
         )
     }
 }

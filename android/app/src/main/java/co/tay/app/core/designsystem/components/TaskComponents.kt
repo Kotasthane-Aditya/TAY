@@ -8,6 +8,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -30,6 +31,7 @@ import co.tay.app.domain.model.TaskSource
 import co.tay.app.domain.model.TaskStatus
 import com.composables.icons.lucide.AlarmClock
 import com.composables.icons.lucide.CalendarClock
+import com.composables.icons.lucide.Clock
 import com.composables.icons.lucide.CloudOff
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Mic
@@ -57,16 +59,22 @@ fun CategoryChip(category: Category?, modifier: Modifier = Modifier) {
     if (category != null) TayBadge(category.name, modifier, dot = parseHexColor(category.color))
 }
 
+/** The deadline ("Today, 5:00 pm"). With [timeOnly] just the clock time ("5:00 pm"), for lists that already group by day. */
 @Composable
-fun DueLabel(dueAt: String?, status: TaskStatus, modifier: Modifier = Modifier) {
+fun DueLabel(dueAt: String?, status: TaskStatus, modifier: Modifier = Modifier, timeOnly: Boolean = false) {
     val c = TayTheme.colors
     if (dueAt == null) { Text(tr("No deadline"), modifier, style = MaterialTheme.typography.bodySmall, color = c.subtle); return }
     val color = when (Format.dueTone(dueAt, status)) { Format.DueTone.Danger -> c.danger; Format.DueTone.Warning -> c.warning; Format.DueTone.Muted -> c.muted }
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Icon(Lucide.CalendarClock, null, Modifier.size(14.dp), tint = color)
-        Text(Format.date(dueAt, withTime = true), style = MaterialTheme.typography.bodySmall, color = color)
+        Icon(if (timeOnly) Lucide.Clock else Lucide.CalendarClock, null, Modifier.size(14.dp), tint = color)
+        Text(if (timeOnly) Format.time(dueAt) else Format.date(dueAt, withTime = true), style = MaterialTheme.typography.bodySmall, color = color, maxLines = 1)
     }
 }
+
+/** Whether [TaskFlags] would draw anything for this task. */
+fun hasTaskFlags(task: Task): Boolean =
+    task.pendingSync || task.source == TaskSource.Voice || (task.followUp != null && task.followUp.status.name != "Done") ||
+        task.carryForwardCount > 0 || task.attachments.isNotEmpty() || (task.escalated == true && task.status != TaskStatus.Completed)
 
 @Composable
 fun TaskFlags(task: Task, modifier: Modifier = Modifier) {
@@ -97,9 +105,14 @@ fun TaskCard(
     assignees: List<AvatarPerson> = emptyList(),
     compact: Boolean = false,
     footer: (@Composable () -> Unit)? = null,
+    /** False hides the task id (e.g. "TSK-001"): ids are only meaningful for organisational tasks. */
+    showNumber: Boolean = true,
+    /** True drops the date and puts just the time left of the priority badge (the list shows the day as a heading above). */
+    timeOnly: Boolean = false,
 ) {
     val c = TayTheme.colors
     val showCategory = !compact && category != null
+    val number = task.number?.takeIf { showNumber }
     TayCard(modifier, onClick = onClick, contentPadding = 10.dp) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
@@ -109,25 +122,45 @@ fun TaskCard(
                     textDecoration = if (task.status == TaskStatus.Completed) TextDecoration.LineThrough else null,
                     maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
+                if (timeOnly && task.dueAt != null) DueLabel(task.dueAt, task.status, Modifier.padding(top = 2.dp), timeOnly = true)
                 PriorityBadge(task.priority)
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                DueLabel(task.dueAt, task.status, Modifier.weight(1f, fill = false))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TaskFlags(task)
-                    if (!compact && assignees.isNotEmpty()) AvatarStack(assignees, size = 22.dp)
-                }
-            }
-            if (task.number != null || showCategory || footer != null) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        task.number?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = c.subtle, maxLines = 1) }
-                        if (showCategory && category != null) {
-                            Box(Modifier.size(6.dp).clip(CircleShape).background(parseHexColor(category.color)))
-                            Text(category.name, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelSmall, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (timeOnly) {
+                // Day lists: [id · category · flags .......... avatars] then [status .......... Move to…], no empty line.
+                val showRow2 = number != null || showCategory || hasTaskFlags(task) || (!compact && assignees.isNotEmpty())
+                if (showRow2) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            number?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = c.subtle, maxLines = 1) }
+                            if (showCategory && category != null) {
+                                Box(Modifier.size(6.dp).clip(CircleShape).background(parseHexColor(category.color)))
+                                Text(category.name, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelSmall, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            TaskFlags(task)
                         }
+                        if (!compact && assignees.isNotEmpty()) AvatarStack(assignees, size = 22.dp)
                     }
-                    footer?.invoke()
+                }
+                footer?.invoke()
+            } else {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    DueLabel(task.dueAt, task.status, Modifier.weight(1f, fill = false))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TaskFlags(task)
+                        if (!compact && assignees.isNotEmpty()) AvatarStack(assignees, size = 22.dp)
+                    }
+                }
+                if (number != null || showCategory || footer != null) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            number?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = c.subtle, maxLines = 1) }
+                            if (showCategory && category != null) {
+                                Box(Modifier.size(6.dp).clip(CircleShape).background(parseHexColor(category.color)))
+                                Text(category.name, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelSmall, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        footer?.invoke()
+                    }
                 }
             }
         }

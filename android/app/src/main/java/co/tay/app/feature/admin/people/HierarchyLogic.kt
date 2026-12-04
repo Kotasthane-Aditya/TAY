@@ -72,6 +72,33 @@ object HierarchyTree {
 
     fun rows(items: List<Designation>): List<FlatPost> = withGuides(flatten(items))
 
+    /** How many posts sit directly under each post (only posts that have any appear in the map). [rows] is the full, unfolded list. */
+    fun childCounts(rows: List<FlatPost>): Map<String, Int> {
+        val parentAt = ArrayList<String>()
+        val out = LinkedHashMap<String, Int>()
+        for (r in rows) {
+            while (parentAt.size > r.depth) parentAt.removeAt(parentAt.size - 1)
+            if (r.depth > 0) parentAt.getOrNull(r.depth - 1)?.let { out[it] = (out[it] ?: 0) + 1 }
+            parentAt.add(r.id)
+        }
+        return out
+    }
+
+    /** The rows to show when the posts in [collapsed] are folded: everything below a folded post is hidden, the post itself stays. */
+    fun visible(rows: List<FlatPost>, collapsed: Set<String>): List<FlatPost> {
+        if (collapsed.isEmpty()) return rows
+        val out = ArrayList<FlatPost>(rows.size)
+        var hideBelow: Int? = null
+        for (r in rows) {
+            val h = hideBelow
+            if (h != null && r.depth > h) continue
+            hideBelow = null
+            out += r
+            if (r.hasChildren && r.id in collapsed) hideBelow = r.depth
+        }
+        return out
+    }
+
     /** Ids of every post below [id]. */
     fun descendantIds(items: List<Designation>, id: String): Set<String> {
         val out = LinkedHashSet<String>()

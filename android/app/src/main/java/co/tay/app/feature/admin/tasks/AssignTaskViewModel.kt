@@ -18,6 +18,7 @@ import co.tay.app.domain.model.Team
 import co.tay.app.domain.repository.DashboardRepository
 import co.tay.app.domain.repository.LookupRepository
 import co.tay.app.domain.repository.TaskRepository
+import co.tay.app.feature.tasks.voice.TaskFill
 import co.tay.app.core.common.Ids
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
@@ -50,6 +51,8 @@ data class AssignTaskForm(
     val mode: AssignMode = AssignMode.Shared,
     val assignees: Set<String> = emptySet(),
     val teamId: String? = null,
+    /** `Voice` when the form was filled from dictated words, so the task shows the microphone like voice-captured tasks. */
+    val source: TaskSource = TaskSource.Form,
 ) {
     fun tagList(): List<String> = tags.split(',').map { it.trim() }.filter { it.isNotEmpty() }
 }
@@ -101,7 +104,7 @@ object AssignTaskRules {
             dueAt = dueAt,
             reminderAt = iso(f.reminder),
             tags = f.tagList(),
-            source = TaskSource.Form,
+            source = f.source,
             followUp = followUp,
             assigneeIds = assignees,
         )
@@ -155,6 +158,11 @@ class AssignTaskViewModel @Inject constructor(
     fun edit(errorKey: String? = null, change: (AssignTaskForm) -> AssignTaskForm) =
         _state.update { s -> s.copy(form = change(s.form), errors = if (errorKey != null && s.errors.containsKey(errorKey)) s.errors - errorKey else s.errors) }
 
+    /** The voice box understood a sentence: put what it found into the form (the user reviews and presses Assign). */
+    fun applyFill(fill: TaskFill) = _state.update { s ->
+        s.copy(form = s.form.withFill(fill), errors = s.errors - setOf("title", "assigneeIds", "dueAt", "categoryId", "reminderAt", "followUp"))
+    }
+
     fun setAssignees(ids: Set<String>, teamId: String?) = edit("assigneeIds") { it.copy(assignees = ids, teamId = teamId) }
 
     fun effectiveTeamId(): String? = _state.value.form.let { AssigneeSelection.effectiveTeamId(it.teamId, lookup.teams.value, it.assignees) }
@@ -197,3 +205,19 @@ class AssignTaskViewModel @Inject constructor(
     /** Test seam. */
     internal fun useClock(now: () -> LocalDateTime, zone: ZoneId) { this.now = now; this.zone = zone }
 }
+
+/** Puts what the voice box found into the Assign form: only what was heard changes; everything else the user already entered stays. */
+internal fun AssignTaskForm.withFill(fill: TaskFill): AssignTaskForm = copy(
+        title = fill.title ?: title,
+        description = fill.description ?: description,
+        categoryId = fill.categoryId ?: categoryId,
+        priority = fill.priority ?: priority,
+        due = fill.due ?: due,
+        tags = if (fill.tags.isNotEmpty()) fill.tags.joinToString(", ") else tags,
+        followUp = if (fill.followUpDays != null) true else followUp,
+        followUpDays = fill.followUpDays?.toString() ?: followUpDays,
+        followUpNote = fill.followUpNote ?: followUpNote,
+        assignees = if (fill.assigneeIds.isNotEmpty()) fill.assigneeIds else assignees,
+        teamId = if (fill.assigneeIds.isNotEmpty()) fill.teamId else teamId,
+        source = if (fill.viaVoice) TaskSource.Voice else source,
+    )

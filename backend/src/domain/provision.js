@@ -1,6 +1,6 @@
 // Creates an organisation (business or personal workspace) with its default roles,
 // categories and notification rules. Used by onboarding and the seed script.
-import { PRODUCT_NAME } from '../config.js';
+import { BRAND_NAME } from '../config.js';
 import { todayIn } from '../lib/dates.js';
 import { newId } from '../lib/ids.js';
 import { DEFAULT_HIERARCHY, createHierarchy, createInvite } from './hierarchy.js';
@@ -87,7 +87,7 @@ export async function provisionOrganization(q, { ownerId, accountType, name, ind
      VALUES (UUID_TO_BIN(?), ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id, name, slugify(name), business ? 'BUSINESS' : 'INDIVIDUAL', industry ?? null, size ?? null, timezone || 'UTC',
-      JSON.stringify({ appName: business ? `${name} Tasks` : PRODUCT_NAME, primaryColor: '#4f46e5' }),
+      JSON.stringify({ appName: business ? `${name} Tasks` : BRAND_NAME, primaryColor: '#4f46e5' }),
       JSON.stringify([]),
       JSON.stringify({ enabled: true, period: 'daily', agingThreshold: 3 }),
     ],

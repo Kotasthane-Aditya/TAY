@@ -36,6 +36,24 @@ object Format {
         }
     }
 
+    /** Just the clock time of an instant, e.g. "5:00 pm" (the date is shown by the day header the task sits under). */
+    fun time(iso: String?): String = parse(iso)?.format(fmt("h:mm a")) ?: "—"
+
+    /**
+     * Chat-style day heading, like WhatsApp: "Today", "Tomorrow", "Yesterday", the weekday name within a week either way
+     * ("Friday") and the full date otherwise ("3 Mar 2026").
+     */
+    fun dayHeader(date: LocalDate, today: LocalDate = LocalDate.now(zone)): String {
+        val diff = ChronoUnit.DAYS.between(today, date)
+        return when {
+            diff == 0L -> tr("Today{time}", "time" to "")
+            diff == 1L -> tr("Tomorrow{time}", "time" to "")
+            diff == -1L -> tr("Yesterday{time}", "time" to "")
+            diff in 2..6 || diff in -6..-2 -> date.format(fmt("EEEE"))
+            else -> date.format(fmt("d MMM yyyy"))
+        }
+    }
+
     fun dateOnly(date: LocalDate): String = date.format(fmt("d MMM yyyy"))
     fun dayMonth(date: LocalDate): String = date.format(fmt("d MMM"))
 

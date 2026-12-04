@@ -18,6 +18,13 @@ object TaskPermissions {
     /** Owner, task.assign holder or assignee may move the status (PATCH `status`). */
     fun canChangeStatus(user: User?, task: Task): Boolean = user != null && (canManage(user, task) || user.id in task.assigneeIds)
 
+    /**
+     * Whether a task can be ticked in the Tasks list's "select to mark complete" mode: it must not be completed already (there is
+     * nothing to do for it) and the person must be allowed to change its status. Without this the "Mark complete" button was offered
+     * for tasks it could not do anything to, and pressing it appeared to do nothing.
+     */
+    fun canSelectForCompletion(user: User?, task: Task): Boolean = task.status != TaskStatus.Completed && canChangeStatus(user, task)
+
     /** Reassign / escalate: needs `task.assign` and an organisation task. */
     fun canAssign(user: User?, task: Task): Boolean = user != null && user.can(Perm.TASK_ASSIGN) && task.orgId != null
 

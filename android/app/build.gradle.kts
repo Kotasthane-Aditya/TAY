@@ -38,7 +38,7 @@ android {
             dimension = "env"
             applicationIdSuffix = ".dev"
             versionNameSuffix = "-dev"
-            resValue("string", "app_name", "tay (dev)")
+            resValue("string", "app_name", "TAY (dev)")
             buildConfigField("String", "API_BASE_URL", "\"${apiUrl("tay.devApiUrl", "http://10.0.2.2:3000/api/v1/")}\"")
             buildConfigField("String", "ENV_NAME", "\"dev\"")
         }
@@ -46,13 +46,13 @@ android {
             dimension = "env"
             applicationIdSuffix = ".staging"
             versionNameSuffix = "-staging"
-            resValue("string", "app_name", "tay (staging)")
+            resValue("string", "app_name", "TAY (staging)")
             buildConfigField("String", "API_BASE_URL", "\"${apiUrl("tay.stagingApiUrl", "https://staging-api.tay.co.in/api/v1/")}\"")
             buildConfigField("String", "ENV_NAME", "\"staging\"")
         }
         create("prod") {
             dimension = "env"
-            resValue("string", "app_name", "tay.co.in")
+            resValue("string", "app_name", "TAY")
             buildConfigField("String", "API_BASE_URL", "\"${apiUrl("tay.prodApiUrl", "https://api.tay.co.in/api/v1/")}\"")
             buildConfigField("String", "ENV_NAME", "\"prod\"")
         }

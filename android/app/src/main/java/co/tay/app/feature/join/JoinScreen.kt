@@ -84,6 +84,7 @@ import com.composables.icons.lucide.User as UserIcon
 import com.composables.icons.lucide.UserPlus
 import java.time.LocalDate
 import co.tay.app.core.i18n.tr
+import co.tay.app.core.utilities.BrandName
 
 /**
  * Public company join page. The whole screen (including the app bar) is themed with the organisation's brand colour; the
@@ -197,7 +198,7 @@ private fun OrgHeader(info: JoinInfoResponse) {
             }
         }
         Column(Modifier.weight(1f)) {
-            Text(info.organization.appName.ifBlank { "tay.co.in" }, style = MaterialTheme.typography.titleSmall, color = c.fg, maxLines = 1)
+            Text(BrandName.display(info.organization.appName), style = MaterialTheme.typography.titleSmall, color = c.fg, maxLines = 1)
             Text(info.organization.name, style = MaterialTheme.typography.bodySmall, color = c.subtle, maxLines = 1)
         }
     }

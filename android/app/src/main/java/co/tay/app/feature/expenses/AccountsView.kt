@@ -18,6 +18,9 @@ enum class AccountsView(val type: EntryType, val team: Boolean) {
 
     val label: String get() = when (this) { MyExpenses -> tr("My expenses"); MyIncome -> tr("My income"); TeamExpenses -> tr("Team expenses"); TeamIncome -> tr("Team income") }
 
+    /** Which side of the page this view belongs to. */
+    val group: AccountsGroup get() = if (team) AccountsGroup.Organizational else AccountsGroup.Individual
+
     companion object {
         /** Same rule as the team expense view always had: business accounts with `expense.view_all` (it covers team income too). */
         fun canSeeTeam(user: User?): Boolean = user != null && user.isBusiness && user.can(Perm.EXPENSE_VIEW_ALL)
@@ -27,7 +30,24 @@ enum class AccountsView(val type: EntryType, val team: Boolean) {
 
         /** [requested] if the user may use it, otherwise the default (My expenses). */
         fun resolve(requested: AccountsView?, canTeam: Boolean): AccountsView = requested?.takeIf { it in available(canTeam) } ?: MyExpenses
+
+        /** The views of one [group], in display order: expenses first, then income. */
+        fun inGroup(group: AccountsGroup, canTeam: Boolean): List<AccountsView> = available(canTeam).filter { it.group == group }
+
+        /** The view to show after switching to [group] from [current]: the same kind (expenses or income) on the other side. */
+        fun switchedTo(current: AccountsView, group: AccountsGroup, canTeam: Boolean): AccountsView =
+            inGroup(group, canTeam).firstOrNull { it.type == current.type } ?: inGroup(group, canTeam).firstOrNull() ?: current
     }
+}
+
+/**
+ * The two sides of the Accounts page: your own entries (My expenses, My income) and the organisation's
+ * (Team expenses, Team income). The Organizational side only exists for people who may see the team's accounts.
+ */
+enum class AccountsGroup {
+    Individual, Organizational;
+
+    val label: String get() = when (this) { Individual -> tr("Individual"); Organizational -> tr("Organizational") }
 }
 
 /** User-visible wording per entry type, in one place so the two kinds never drift apart. */
