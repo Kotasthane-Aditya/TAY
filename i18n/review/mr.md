@@ -42,3 +42,19 @@ Used the respectful standard software register ("तुम्ही"). Marked-ge
 
 ## Humour/idiom
 "Everything on your plate" -> "तुमच्या ताटातील सर्व काही" (idiom carried over literally), "Your rough book" -> "तुमची रफ वही", "Nothing slips" -> "काहीही सुटत नाही": please confirm they sound natural.
+
+## Update 2026-12-03 (final batch: 248 new strings)
+All strings now translated (0 missing, 0 invalid). Glossary extended (post/sub-post, access role, urgency, assistant, etc.). Please review:
+- `{count, plural, one {Person} other {People}}` is "व्यक्ती" in both branches (someone else wrote it; "लोक" is the alternative for the plural).
+- Long ICU plural strings with grammatical agreement (`{dob, plural, …} no date of birth …`, `{joined, plural, …}`): used genitive forms "कर्मचाऱ्याची / कर्मचाऱ्यांची", "जणाची / जणांची". Check natural flow.
+- Placeholder-dependent sentences (`Approved by {name} {relative}`, `Rejected by {name} {when}`, `requested {time}`): word order assumes the substituted value is a phrase such as "2 hours ago"; "requested {time}" = "{time} विनंती केली" may read oddly.
+- Fragments for date ranges and periods ("{from} – {to} साठी", "गेल्या 30 दिवसांत") use "साठी" for "for" and "मध्ये/त" for "in"; may be inconsistent with older strings (`No expenses {phrase}`).
+- `{years, plural, … at {org}}` -> "{org} मध्ये # वर्ष(े)": nested placeholder inside plural branch, verify rendering.
+- "Wants to join as" -> "यांना असे सामील व्हायचे आहे": best-effort; label depends on layout (person name precedes?).
+- "Top of the organisation" -> "संस्थेचे सर्वोच्च स्तर": check meaning in the hierarchy screen.
+- "Missing: {fields}" -> "गहाळ: …" (alternative "अनुपस्थित"/"आवश्यक"). "Rescheduled" -> "पुन्हा नियोजित".
+- "Accounts type" -> "खात्यांचा प्रकार" (see earlier note on "खाती").
+- Draft-notice strings ("working draft … not legally binding … counsel"): "वकिलांच्या पुनरावलोकनानंतर" – legal register unverified.
+- `{rule} (met)`/`(not met)` -> "(अट पूर्ण)"/"(अट अपूर्ण)" (screen-reader labels).
+- Abbreviations `{days}d` -> "दि.", `{hours}h` -> "ता." (width/convention).
+- "Spending" and "Expenses" both translate to "खर्च" (same as before).

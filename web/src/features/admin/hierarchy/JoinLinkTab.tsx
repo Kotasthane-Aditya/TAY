@@ -60,7 +60,12 @@ export function JoinLinkTab({ invite, roles, onInviteChange }: { invite: OrgInvi
 
   async function share() {
     try {
-      await navigator.share({ title: t('Join {org}', { org: org?.name ?? t('our workspace') }), text: t('Join {org} on {app}:', { org: org?.name ?? t('us'), app: org?.branding.appName || 'tay.co.in' }), url })
+      const app = org?.branding.appName || 'tay.co.in'
+      await navigator.share({
+        title: org?.name ? t('Join {org}', { org: org.name }) : t('Join our workspace'),
+        text: org?.name ? t('Join {org} on {app}:', { org: org.name, app }) : t('Join us on {app}:', { app }),
+        url,
+      })
     } catch (e) {
       if ((e as Error)?.name !== 'AbortError') toast({ kind: 'error', title: t('Sharing failed'), body: t('Copy the link instead.') })
     }

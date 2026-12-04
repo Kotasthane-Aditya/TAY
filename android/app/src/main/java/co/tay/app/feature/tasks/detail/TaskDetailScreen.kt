@@ -398,8 +398,15 @@ private fun FollowUpCard(task: Task, lookups: Lookups, state: TaskDetailUiState,
                     fu.history.reversed().forEach { h ->
                         Column {
                             val verb = when (h.status) { FollowUpStatus.Done -> tr("Done"); FollowUpStatus.Rescheduled -> tr("Rescheduled"); FollowUpStatus.Pending -> tr("Updated") }
+                            val changed = h.to != null && h.from != null && h.to != h.from
+                            val fromText = if (changed) Format.date(h.from, true) else ""
+                            val toText = if (changed) Format.date(h.to, true) else ""
                             Text(
-                                if (h.to != null && h.from != null && h.to != h.from) tr("{verb} {from} → {to}", "verb" to verb, "from" to Format.date(h.from, true), "to" to Format.date(h.to, true)) else verb,
+                                if (!changed) verb else when (h.status) {
+                                    FollowUpStatus.Done -> tr("Done {from} → {to}", "from" to fromText, "to" to toText)
+                                    FollowUpStatus.Rescheduled -> tr("Rescheduled {from} → {to}", "from" to fromText, "to" to toText)
+                                    FollowUpStatus.Pending -> tr("Updated {from} → {to}", "from" to fromText, "to" to toText)
+                                },
                                 style = MaterialTheme.typography.bodySmall, color = c.fg,
                             )
                             Text("${lookups.person(h.by)?.name ?: tr("Someone")} · ${Format.relative(h.at)}", style = MaterialTheme.typography.bodySmall, color = c.subtle)

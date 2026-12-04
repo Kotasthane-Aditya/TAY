@@ -27,6 +27,25 @@ export function fmtPattern(d: Date, pattern: string, intlOpts: Intl.DateTimeForm
   return isEnglish() ? format(d, pattern) : intl(intlOpts, d)
 }
 
+const EN_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+/**
+ * Report period keys come from the server in English ("Wk 23 Nov" / "23 Nov" / "Nov 2026"): show them with month names in the
+ * interface language. English is returned unchanged except in `tick` mode (axis ticks drop the "Wk " prefix). `compact` keeps
+ * English as is but drops the week prefix in other languages (translated prefixes are too long for an axis); `full` says "Week of …".
+ */
+export function fmtPeriod(period: string, mode: 'full' | 'tick' | 'compact' = 'full'): string {
+  const english = isEnglish()
+  if (english) return mode === 'tick' ? period.replace(/^Wk\s+/, '') : period
+  const day = /^(Wk\s+)?(\d{1,2}) ([A-Z][a-z]{2})$/.exec(period)
+  if (day && EN_MONTHS.includes(day[3])) {
+    const date = intl({ day: 'numeric', month: 'short' }, new Date(2024, EN_MONTHS.indexOf(day[3]), +day[2], 12))
+    return day[1] && mode === 'full' ? t('Week of {date}', { date }) : date
+  }
+  const month = /^([A-Z][a-z]{2}) (\d{4})$/.exec(period)
+  if (month && EN_MONTHS.includes(month[1])) return intl({ month: 'short', year: 'numeric' }, new Date(+month[2], EN_MONTHS.indexOf(month[1]), 1, 12))
+  return period
+}
+
 /**
  * Text for a PDF. jsPDF's built-in fonts only contain Latin letters, so for languages written in another script the PDF keeps
  * the English text (it would print as boxes otherwise). CSV / Excel exports are Unicode: use plain `t` there.

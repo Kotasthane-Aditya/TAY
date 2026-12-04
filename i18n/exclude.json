@@ -1,14 +1,33 @@
 {
   "_comment": "Out of scope: the AI voice assistant (recording, speech-to-text, language detection, prompts, voice settings/consent, the AI review of captured text). Never touched by the i18n tooling. Paths are relative to web/src or android/app/src/main/java/co/tay/app.",
   "web": [
-    "i18n/", "lib/voice/", "store/voiceStore.ts", "hooks/useSpeechRecognition.ts", "hooks/useAudioRecorder.ts",
-    "features/intake/VoiceCapturePage.tsx", "features/intake/ReviewExtractionPage.tsx", "components/intake/",
-    "features/settings/VoiceInputCard.tsx", "features/expenses/QuickAddExpense.tsx", "features/expenses/useQuickVoice.ts",
-    "components/expenses/ExpenseDraftCard.tsx", "components/expenses/expenseDraft.ts", "store/intakeStore.ts",
-    "api/mock/", "offline/", "types/", "config/env.ts"
+    "i18n/",
+    "lib/voice/",
+    "store/voiceStore.ts",
+    "hooks/useSpeechRecognition.ts",
+    "hooks/useAudioRecorder.ts",
+    "features/intake/VoiceCapturePage.tsx",
+    "features/intake/ReviewExtractionPage.tsx",
+    "components/intake/",
+    "features/settings/VoiceInputCard.tsx",
+    "features/expenses/QuickAddExpense.tsx",
+    "features/expenses/useQuickVoice.ts",
+    "components/expenses/ExpenseDraftCard.tsx",
+    "components/expenses/expenseDraft.ts",
+    "store/intakeStore.ts",
+    "api/mock/",
+    "offline/",
+    "types/",
+    "config/env.ts"
   ],
   "android": [
-    "core/i18n/", "core/voice/", "feature/capture/", "feature/expenses/QuickAdd", "feature/expenses/ExpenseDraft", "feature/expenses/LocalExpenseParser",
-    "feature/settings/VoiceInput"
+    "core/i18n/",
+    "core/voice/",
+    "feature/capture/",
+    "feature/expenses/QuickAdd",
+    "feature/expenses/ExpenseDraft",
+    "feature/expenses/LocalExpenseParser",
+    "feature/settings/VoiceInput",
+    "feature/tasks/voice/"
   ]
 }

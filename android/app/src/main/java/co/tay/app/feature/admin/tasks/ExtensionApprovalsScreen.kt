@@ -133,7 +133,7 @@ private fun RequestCard(e: ExtensionWithTask, requesterColor: String?, deciderNa
                 Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(if (e.currentDueAt != null) Format.date(e.currentDueAt, true) else tr("No deadline"), style = MaterialTheme.typography.bodyMedium, color = c.muted)
-                androidx.compose.material3.Icon(Lucide.ArrowRight, tr("to"), Modifier.padding(0.dp), tint = c.subtle)
+                androidx.compose.material3.Icon(Lucide.ArrowRight, null, Modifier.padding(0.dp), tint = c.subtle)
                 Text(Format.date(e.requestedDueAt, true), style = MaterialTheme.typography.titleSmall, color = c.fg)
                 if (days != null && days > 0) TayBadge(tr("{count, plural, one {+# day} other {+# days}}", "count" to days), tone = Tone.Warning)
             }

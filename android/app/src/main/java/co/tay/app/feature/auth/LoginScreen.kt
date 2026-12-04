@@ -154,7 +154,7 @@ fun LoginContent(
             }
             TextButton(onClick = { pasteOpen = true }) {
                 Icon(Lucide.Link, null, Modifier.size(16.dp), tint = c.brandStrong)
-                Text(tr("  Paste join link"), style = MaterialTheme.typography.labelLarge, color = c.brandStrong)
+                Text(tr("Paste join link"), Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelLarge, color = c.brandStrong)
             }
         }
     }

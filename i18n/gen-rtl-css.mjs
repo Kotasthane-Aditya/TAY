@@ -64,4 +64,5 @@ css += [...['arrow-right', 'arrow-left', 'chevron-right', 'chevron-left', 'chevr
 css += `/* charts keep their left-to-right geometry; form fields for emails/numbers stay left-to-right */\n:root[dir='rtl'] .recharts-wrapper{direction:ltr}\n:root[dir='rtl'] input[type='email'],:root[dir='rtl'] input[type='tel'],:root[dir='rtl'] input[type='url'],:root[dir='rtl'] input[type='number'],:root[dir='rtl'] input[type='password']{direction:ltr;text-align:right}\n`;
 for (const [bp, list] of [...rules.entries()].sort((a, b) => parseFloat(a[0] || '0') - parseFloat(b[0] || '0'))) css += bp ? `@media (min-width:${bp}){\n${list.join('\n')}\n}\n` : `${list.join('\n')}\n`;
 fs.writeFileSync(path.join(SRC, 'i18n/rtl.css'), css);
+if (process.env.SHOW_SKIPPED) console.log(skipped.join(" "));
 console.log(`rtl.css: ${[...rules.values()].reduce((n, l) => n + l.length, 0)} rules; skipped (unsupported variants): ${skipped.length}`);

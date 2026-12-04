@@ -114,11 +114,11 @@ function RequestCard({ ext, requesterColor, deciderName, onApprove, onReject }: 
         </div>
         <div className="flex flex-wrap items-center gap-2 rounded-lg bg-surface-2 px-3 py-2 text-sm">
           <span className="text-muted">{ext.currentDueAt ? fmtDate(ext.currentDueAt, true) : t('No deadline')}</span>
-          <ArrowRight className="h-4 w-4 text-subtle" aria-label={t('to')} />
+          <ArrowRight className="h-4 w-4 text-subtle" aria-label={t('Requested new due date')} />
           <span className="font-medium text-fg">{fmtDate(ext.requestedDueAt, true)}</span>
           {days !== undefined && days > 0 && <Badge tone="warning">{t('{count, plural, one {+# day} other {+# days}}', { count: days })}</Badge>}
         </div>
-        <blockquote className="flex gap-2 border-l-2 border-border-strong pl-3 text-sm text-muted italic">
+        <blockquote className="flex gap-2 border-s-2 border-border-strong ps-3 text-sm text-muted italic">
           <Quote className="mt-0.5 h-3.5 w-3.5 shrink-0 text-subtle" aria-hidden />
           {ext.reason}
         </blockquote>

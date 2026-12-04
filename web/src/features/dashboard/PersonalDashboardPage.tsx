@@ -238,7 +238,7 @@ function QuickCapture() {
 
 function Section({ title, subtitle, link, accent, children }: { title: ReactNode; subtitle?: string; link?: { to: string; label: string }; accent?: boolean; children: ReactNode }) {
   return (
-    <Card className={cn(accent && 'border-l-4 border-l-danger')}>
+    <Card className={cn(accent && 'border-s-4 border-s-danger')}>
       <CardHeader
         title={title}
         subtitle={subtitle}

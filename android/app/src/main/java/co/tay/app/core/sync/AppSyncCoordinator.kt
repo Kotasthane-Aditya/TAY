@@ -63,7 +63,7 @@ class AppSyncCoordinator @Inject constructor(
             combine(monitor.isOnline, session.state) { online, s -> online && s is SessionState.Authenticated }
                 .distinctUntilChanged()
                 .filter { it }
-                .collect { scheduler.schedulePeriodic(); processor.flush() }
+                .collect { scheduler.schedulePeriodic(); processor.flush(); scope.launch { languageSync.reconcile() } }
         }
         val lifecycleScope = ProcessLifecycleOwner.get().lifecycleScope
         lifecycleScope.launch {

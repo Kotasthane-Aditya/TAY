@@ -42,3 +42,14 @@ The Terms of Use and Privacy Policy sentences, for example "डेटा प्�
 - Placeholder-only grammar, such as "{name} को सूचित कर दिया गया है", assumes `{name}` is a person or object name. Postposition choice ("को", "में", "से") cannot adapt to the noun's gender.
 - "TM-063", "TM-xxx" tickets, permission identifiers (`task.assign`), API/OAuth terms and file names are left in English.
 - The Terms of Use brand name "Tablabs" and the company address are kept in Latin script. Only the city name "Ahmednagar" is rendered in Devanagari ("अहमदनगर").
+
+## Update 2026-12-03 (238 newly added strings)
+- `"{count, plural, one {Person} other {People}}"` and `"{count, plural, one {Post} other {Posts}}"` are left in English. The validator (`placeholders()` in `i18n/tools.mjs`) treats plain branch text such as `{Person}` as placeholders and rejects any translation. Needed: either a validator fix or a source change (e.g. `# person`). Hindi would be "व्यक्ति / लोग" and "पद / पद".
+- `"becomes"` / `"changed"` (translated "बदलकर" / "बदला गया") have no context. Check them where they are shown (looks like a before/after diff).
+- Sentences that embed a plural before fixed text (`{dob, plural, one {# कर्मचारी की} other {# कर्मचारियों की}} जन्म तिथि दर्ज नहीं है …`): grammar assumes the count is followed directly by the noun "कर्मचारी". Check that it reads naturally.
+- Short time units `{days}d` = "{days} दिन" and `{hours}h` = "{hours} घं." (same abbreviation as before).
+- "Dictate a task" = "बोलकर कार्य दर्ज करें" and "Fill form" = "फ़ॉर्म भरें". "Filled from what you said" = "आपके बोले अनुसार भरा गया".
+- "तात्कालिकता" is used for "urgency" and "प्राथमिकता" for "priority" ("उच्च तात्कालिकता" / "उच्च प्राथमिकता"). Check that these are distinguishable enough.
+- "Overdue = due in that period and still overdue or finished late" is rendered with "समय-सीमा पार = …"; the notation is a best-effort rendering of a chart legend.
+- The "working draft" legal disclaimers (Privacy Policy and Terms of Use) use "कार्यरत मसौदा" and "कानूनी सलाहकार" (counsel). Needs legal/native review.
+- Offline and sync banner phrases ("ऑफ़लाइन · सिंक हो रहा है…") assume a short status-bar width.

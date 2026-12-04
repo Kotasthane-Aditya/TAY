@@ -81,13 +81,35 @@ const sortedObject = (o) => Object.fromEntries(Object.keys(o).sort((a, b) => a.l
 
 // ---- placeholder / plural validation ----------------------------------------------------------------------------------
 export function placeholders(s) {
-  // {name} tokens and the variable + categories of an ICU plural, e.g. "{count, plural, one {# task} other {# tasks}}"
-  const vars = new Set(); const cats = new Set();
-  for (const m of s.matchAll(/\{\s*(\w+)\s*,\s*plural\s*,/g)) vars.add(m[1]);
-  for (const m of s.matchAll(/\b(zero|one|two|few|many|other|=\d+)\s*\{/g)) cats.add(m[1]);
-  const stripped = s.replace(/\{\s*\w+\s*,\s*plural\s*,/g, '{');
-  for (const m of stripped.matchAll(/\{(\w+)\}/g)) vars.add(m[1]);
-  return { vars: [...vars].sort(), cats: [...cats].sort(), hashes: (s.match(/#/g) || []).length };
+  // Structural parse (same rules as the apps): {name} placeholders, and plural blocks "{count, plural, one {…} other {…}}" whose
+  // branch BODIES may be plain words (a body like "{Person}" is text, not a placeholder).
+  const vars = new Set(); const cats = new Set(); let hashes = 0;
+  const closing = (str, open) => { let d = 0; for (let i = open; i < str.length; i++) { if (str[i] === '{') d++; else if (str[i] === '}' && --d === 0) return i; } return -1; };
+  const walk = (str) => {
+    for (let i = 0; i < str.length; i++) {
+      if (str[i] !== '{') { if (str[i] === '#') hashes++; continue; }
+      const head = /^\{\s*(\w+)\s*,\s*plural\s*,/.exec(str.slice(i));
+      const end = closing(str, i);
+      if (head && end > 0) {
+        vars.add(head[1]);
+        let p = i + head[0].length;
+        while (p < end) {
+          while (p < end && /\s/.test(str[p])) p++;
+          const sel = /^[=\w]+/.exec(str.slice(p, end)); if (!sel) break;
+          cats.add(sel[0].startsWith('=') ? sel[0] : sel[0]); p += sel[0].length;
+          while (p < end && /\s/.test(str[p])) p++;
+          if (str[p] !== '{') break;
+          const close = closing(str, p); if (close < 0 || close > end) break;
+          walk(str.slice(p + 1, close)); p = close + 1;
+        }
+        i = end; continue;
+      }
+      const m = /^\{(\w+)\}/.exec(str.slice(i));
+      if (m) { vars.add(m[1]); i += m[0].length - 1; }
+    }
+  };
+  walk(s);
+  return { vars: [...vars].sort(), cats: [...cats].sort(), hashes };
 }
 export function balancedBraces(s) { let d = 0; for (const ch of s) { if (ch === '{') d++; else if (ch === '}') { d--; if (d < 0) return false; } } return d === 0; }
 

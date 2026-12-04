@@ -149,7 +149,11 @@ export const fmtHoursShort = (h: number, tr: Translator = english) => (h >= 48 ?
 // ---------- Chart labels ----------
 
 /** Shortens a label to `max` characters with an ellipsis (full text stays available in the tooltip). */
-export const shortLabel = (s: string, max: number) => (s.length > max ? `${s.slice(0, Math.max(1, max - 1)).trimEnd()}…` : s)
+export const shortLabel = (s: string, max: number) => {
+  // Cut on grapheme boundaries: slicing UTF-16 units would split Indic letters from their vowel signs / conjuncts.
+  const parts = [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(s)].map((x) => x.segment)
+  return parts.length > max ? `${parts.slice(0, Math.max(1, max - 1)).join('').trimEnd()}…` : s
+}
 
 /** Report period keys look like "Wk 23 Nov" / "23 Nov" / "Nov 2026": drop the "Wk " prefix for axis ticks. */
 export const periodTick = (p: string) => p.replace(/^Wk\s+/, '')

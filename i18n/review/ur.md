@@ -37,3 +37,20 @@ All 2,586 strings are translated (machine-assisted, best effort). A native Urdu 
 
 ## Plurals
 - Urdu nouns for "task" and "role" are the same in singular and plural ("کام", "کردار"). The `one` and `other` branches are therefore identical for several strings. This is intentional.
+
+## Update (second pass: about 238 new strings)
+Terminology follows the glossary. New glossary entries: urgency "فوریت", access role "رسائی کا کردار", entry "اندراج", sync conflict "تنازع", "ضم کریں" for merge.
+- **`{count, plural, one {Person} other {People}}` and `{count, plural, one {Post} other {Posts}}`**: left in ENGLISH. The merge validator reads the words inside the branches as placeholders and rejects any translation. Urdu equivalents would be "شخص / افراد" and "عہدہ / عہدے". Either change the source to use `#`, or relax the validator.
+- **"{urgency} urgency"** became "{urgency} فوریت" (for example "اعلیٰ فوریت"). Check that the placeholder is filled with an Urdu word. "High priority / Medium priority / Low priority" are "اعلیٰ / درمیانی / کم ترجیح".
+- **"Top of the organisation"**: "تنظیم کی چوٹی" is literal; "تنظیم کی اعلیٰ ترین سطح" may sound more natural.
+- **"Wants to join as"**: "اس حیثیت سے شامل ہونا چاہتا ہے" uses the masculine form. The person's gender is unknown.
+- **Work-anniversary email** ("Congratulations on completing {years} years at {org}"): keeps the clumsy "صاحب/صاحبہ" greeting used in the birthday email. "{years}" is the same in singular and plural.
+- **Plural branches that are identical in Urdu** ("کام", "ترجیح", "سال", "بار", "منٹ پہلے", "فلٹر لاگو"): this is intentional.
+- **"{verb} {from} → {to}"** uses "←" for RTL. Check it renders correctly with a placeholder in front.
+- **"becomes" / "changed"** are diff words ("بدل کر" / "تبدیل ہوا"). They are best-effort, because the context (a list of suggested changes) is unclear.
+- **"Escalate tasks" / "Reassign tasks" / "Show escalated tasks"**: long phrases ("بالا افسر کو بھیجے گئے کام دکھائیں") that may not fit in a toggle label.
+- **"Flag a task as aging ... carried forward 1 time"**: written as "1 بار" (no plural form is needed).
+- **Dictation**: "بول کر لکھوائیں" is used, as in the earlier strings.
+- **Draft privacy policy and terms of use notices** ("working draft ... not yet legally binding"): "قانونی مشیر" for counsel and "پابند کن" for binding. Needs legal and native review.
+- **"Level {n} · reports to {parent}"**: "سطح {n}". Check how this appears in the hierarchy view.
+- **"(Read with built-in rules.)"**: "بلٹ اِن قواعد" is best-effort wording for the offline rule-based parser.

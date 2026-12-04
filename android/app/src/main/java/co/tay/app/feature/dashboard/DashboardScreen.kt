@@ -130,7 +130,7 @@ fun DashboardContent(state: DashboardUiState, user: User?, actions: DashboardAct
                             ErrorState(content.error, onRetry = if (state.online) actions::retry else null)
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                                 if (!state.online) Icon(Lucide.CloudOff, null, Modifier.size(16.dp), tint = c.muted)
-                                Text(tr("  Your saved tasks are still available — "), style = MaterialTheme.typography.bodySmall, color = c.muted)
+                                Text(tr("Your saved tasks are still available."), Modifier.padding(start = 6.dp), style = MaterialTheme.typography.bodySmall, color = c.muted)
                             }
                             TayButton(tr("Open your task list"), nav.openTasks, Modifier.fillMaxWidth(), variant = ButtonVariant.Secondary)
                         }

@@ -251,17 +251,17 @@ private fun VoiceInputCard(state: SettingsUiState, vm: SettingsViewModel) {
     val status = VoiceSettingsLogic.status(v)
     var showDisclosure by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) { vm.loadSpeechConfig() }
-    SettingsCard("Voice input", "Which language tay listens for, and whether recordings may be transcribed on the server.") {
+    SettingsCard(tr("Voice input"), "Which language tay listens for, and whether recordings may be transcribed on the server.") {
         TayDropdown(
             VoiceLanguages.all.map { Option(it.code, it.label, hint = if (it.serverCapable) null else VoiceLanguages.ON_DEVICE_ONLY_HINT) },
-            state.voiceLanguage, vm::setVoiceLanguage, label = "Voice language",
-            hint = "Auto-detect and the first four languages use server transcription. “On this device only” languages use your phone's own speech recognition. Saved on this device.",
+            state.voiceLanguage, vm::setVoiceLanguage, label = tr("Voice language"),
+            hint = tr("Auto-detect and the first four languages use server transcription. “On this device only” languages use your phone's own speech recognition. Saved on this device."),
         )
         TayDivider()
         Row(horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.weight(1f)) {
-                Text("Speech transcription", style = MaterialTheme.typography.labelLarge, color = c.fg)
-                Text("Recordings are sent to Google's Gemini service to be transcribed. The app does not store them.", style = MaterialTheme.typography.bodySmall, color = c.subtle)
+                Text(tr("Speech transcription"), style = MaterialTheme.typography.labelLarge, color = c.fg)
+                Text(tr("Recordings are sent to Google's Gemini service to be transcribed. The app does not store them."), style = MaterialTheme.typography.bodySmall, color = c.subtle)
             }
             if (v.loading && v.config == null) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = c.brand)
             else TayBadge(
@@ -271,16 +271,16 @@ private fun VoiceInputCard(state: SettingsUiState, vm: SettingsViewModel) {
         }
         when {
             v.config != null && !v.config.enabled ->
-                InfoBanner("Server transcription isn't available right now. Voice input uses your phone's speech recognition.", icon = Lucide.Info)
+                InfoBanner(tr("Server transcription isn't available right now. Voice input uses your phone's speech recognition."), icon = Lucide.Info)
             v.loadFailed && v.config == null ->
-                InfoBanner("Couldn't load your transcription setting. Connect to the internet and try again.", tone = Tone.Warning, icon = Lucide.Info)
+                InfoBanner(tr("Couldn't load your transcription setting. Connect to the internet and try again."), tone = Tone.Warning, icon = Lucide.Info)
         }
         v.error?.let { InfoBanner(it, tone = Tone.Danger) }
         v.config?.takeIf { it.enabled }?.let { cfg ->
             if (cfg.consent.granted) cfg.consent.grantedAt?.let { Text(Format.date(it).let { d -> if (d == tr("Today") || d == tr("Yesterday")) "Allowed ${d.lowercase()}" else "Allowed on $d" }, style = MaterialTheme.typography.bodySmall, color = c.subtle) }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (VoiceSettingsLogic.canAllow(v)) TayButton("Allow", { vm.setSpeechConsent(true) }, loading = v.busy, leadingIcon = Lucide.Check)
-                if (VoiceSettingsLogic.canWithdraw(v)) TayButton("Withdraw", { vm.setSpeechConsent(false) }, variant = ButtonVariant.Outline, loading = v.busy)
+                if (VoiceSettingsLogic.canAllow(v)) TayButton(tr("Allow"), { vm.setSpeechConsent(true) }, loading = v.busy, leadingIcon = Lucide.Check)
+                if (VoiceSettingsLogic.canWithdraw(v)) TayButton(tr("Withdraw"), { vm.setSpeechConsent(false) }, variant = ButtonVariant.Outline, loading = v.busy)
                 TayButton(if (showDisclosure) "Hide details" else "What is sent?", { showDisclosure = !showDisclosure }, variant = ButtonVariant.Ghost)
             }
             if (showDisclosure) DisclosureBody(cfg.consent.disclosure)

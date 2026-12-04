@@ -30,3 +30,12 @@ test('placeholder and plural validation', () => {
   assert.match(validateEntry(plural, '{count} कार्य')[0], /differ|plural/);
   assert.match(validateEntry('Hi {a}', 'हाय {a')[0], /unbalanced/);
 });
+
+test('plural branches that are plain words are text, not placeholders', () => {
+  const key = '{count, plural, one {Person} other {People}}';
+  assert.deepEqual(placeholders(key).vars, ['count']);
+  assert.deepEqual(validateEntry(key, '{count, plural, one {વ્યક્તિ} other {લોકો}}'), []);
+  assert.match(validateEntry(key, '{total, plural, one {વ્યક્તિ} other {લોકો}}')[0], /placeholders differ/);
+  assert.deepEqual(placeholders('{count, plural, one {# of {total}} other {# of {total}}} done').vars, ['count', 'total']);
+  assert.deepEqual(validateEntry('{n, plural, one {a {x}} other {b {x}}}', '{n, plural, one {अ {x}} other {ब {x}}}'), []);
+});

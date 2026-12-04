@@ -60,7 +60,7 @@ object CelebrationRules {
             dob > 0 && joined > 0 -> tr("{dob, plural, one {# employee has} other {# employees have}} no date of birth and {joined, plural, one {# has} other {# have}} no joining date — add them so nobody is missed.", "dob" to dob, "joined" to joined)
             dob > 0 -> tr("{dob, plural, one {# employee has} other {# employees have}} no date of birth — add them so nobody is missed.", "dob" to dob)
             joined > 0 -> tr("{joined, plural, one {# has} other {# have}} no joining date — add them so nobody is missed.", "joined" to joined)
-            else -> tr(" — add them so nobody is missed.")
+            else -> ""
         }
     }
 

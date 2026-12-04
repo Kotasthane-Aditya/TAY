@@ -9,7 +9,7 @@ import { ErrorState, PageHeader, Skeleton, StatCard } from '@/components/ui/prim
 import { ChartCard, ChartLegend, SimpleBarChart, StatusDonut, TrendChart } from '@/components/charts'
 import { OfflineBadge } from '@/components/tasks/taskActions'
 import { useAsync } from '@/hooks/useAsync'
-import { fmtPattern, PRIORITY_LABEL } from '@/lib/format'
+import { fmtPattern, fmtPeriod, PRIORITY_LABEL } from '@/lib/format'
 import { categoryBreakdown, computeTurnaround, fmtHoursShort, onTimeText, onTimeTone } from '@/lib/stats'
 import { useLookupStore } from '@/store/lookupStore'
 import { fetchTasks, useTaskStore } from '@/store/taskStore'
@@ -156,12 +156,12 @@ export default function InsightsPage() {
               subtitle={t('Average hours from creation to completion, by week (last 30 days; weeks start on Monday)')}
               summary={
                 derived.turnaround.series.some((p) => p.avgHours !== null)
-                  ? t('Average turnaround {hoursShort}. {details}.', { hoursShort: fmtHoursShort(derived.turnaround.avgHours, t), details: derived.turnaround.series.map((p) => (p.avgHours === null ? t('{period}: nothing completed', { period: p.period }) : t('{period}: {hours, plural, one {# hour} other {# hours}}', { period: p.period, hours: p.avgHours }))).join(', ') })
+                  ? t('Average turnaround {hoursShort}. {details}.', { hoursShort: fmtHoursShort(derived.turnaround.avgHours, t), details: derived.turnaround.series.map((p) => (p.avgHours === null ? t('{period}: nothing completed', { period: fmtPeriod(p.period) }) : t('{period}: {hours, plural, one {# hour} other {# hours}}', { period: fmtPeriod(p.period), hours: p.avgHours }))).join(', ') })
                   : t('You have not completed any task in the last 30 days.')
               }
               height={220}
             >
-              {derived.turnaround.series.some((p) => p.avgHours !== null) ? <SimpleBarChart data={derived.turnaround.series} xKey="period" series={[{ key: 'avgHours', label: t('Avg hours'), color: 'var(--brand)' }]} yFormatter={(v) => t('{count}h', { count: v })} /> : <NoData>{t('No completed tasks in the last 30 days.')}</NoData>}
+              {derived.turnaround.series.some((p) => p.avgHours !== null) ? <SimpleBarChart data={derived.turnaround.series.map((p) => ({ ...p, period: fmtPeriod(p.period, 'compact') }))} xKey="period" series={[{ key: 'avgHours', label: t('Avg hours'), color: 'var(--brand)' }]} yFormatter={(v) => t('{count}h', { count: v })} /> : <NoData>{t('No completed tasks in the last 30 days.')}</NoData>}
             </ChartCard>
           </div>
         )

@@ -221,14 +221,14 @@ fun SyncStatusBar(banner: SyncBanner, onOpen: () -> Unit, modifier: Modifier = M
     if (!banner.visible) return
     val c = TayTheme.colors
     val (bg, fg, text, icon) = when {
-        !banner.online -> Quad(c.warningSoft, c.warning, tr("Offline") + if (banner.pending > 0) tr(" · {pending} queued", "pending" to banner.pending) else "", Lucide.CloudOff)
-        banner.conflicts > 0 -> Quad(c.dangerSoft, c.danger, "${banner.conflicts} conflict${if (banner.conflicts > 1) "s" else ""} need review", Lucide.TriangleAlert)
+        !banner.online -> Quad(c.warningSoft, c.warning, if (banner.pending > 0) tr("Offline · {pending} queued", "pending" to banner.pending) else tr("Offline"), Lucide.CloudOff)
+        banner.conflicts > 0 -> Quad(c.dangerSoft, c.danger, tr("{count, plural, one {# conflict needs review} other {# conflicts need review}}", "count" to banner.conflicts), Lucide.TriangleAlert)
         banner.flushing -> Quad(c.infoSoft, c.info, tr("Syncing…"), Lucide.RefreshCw)
         else -> Quad(c.infoSoft, c.info, tr("{pending} waiting to sync", "pending" to banner.pending), Lucide.RefreshCw)
     }
     Row(
         modifier.fillMaxWidth().background(bg).clickable(role = Role.Button, onClick = onOpen).heightIn(min = 32.dp).padding(horizontal = 16.dp, vertical = 6.dp)
-            .semantics { contentDescription = "$text. Open sync center." },
+            .semantics { contentDescription = tr("{text}. Open sync center.", "text" to text) },
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Icon(icon, null, Modifier.size(14.dp), tint = fg)

@@ -50,3 +50,20 @@ AI, API, OTP, SMS, UPI, PDF, CSV, Excel, Gemini, Google Calendar, Outlook Calend
 
 ## Rejected during merge
 One entry was rejected: "Your saved tasks are still available —". The English key had been replaced by a `{link}` variant in `en.json` mid-run; the new key was translated, so nothing is missing.
+
+## Update 2026-12-03: 77 newly added strings (now 2,751/2,751 translated)
+Terminology follows the glossary above. Please check:
+- **Plural-only noun labels left in English.** `{count, plural, one {Person} other {People}}` and `{count, plural, one {Post} other {Posts}}` are intentionally unchanged. The merge validator treats the bare words `Person`/`People`/`Post`/`Posts` inside the branches as placeholders and rejects any translated text (the same entries are unchanged in other languages). Preferred Malayalam is `{count, plural, one {വ്യക്തി} other {ആളുകൾ}}` and `{count, plural, one {തസ്തിക} other {തസ്തികകൾ}}`; the tool or the code should be adjusted to allow these, otherwise users see English.
+- "Dictate a task" / "Type or dictate": "പറഞ്ഞു നൽകുക" ("say it to enter"). There is no short established app term; "ശബ്ദത്തിലൂടെ നൽകുക" is an alternative.
+- "Built-in rules" = "ഇൻബിൽറ്റ് നിയമങ്ങൾ" (offline rule-based parsing): a transliterated loanword; check that it is understood.
+- "Top of the organisation" and "Who reports to whom" (hierarchy tab): "സ്ഥാപനത്തിൻ്റെ ഏറ്റവും മുകളിൽ", "ആർ ആർക്ക് റിപ്പോർട്ട് ചെയ്യുന്നു". The tone is somewhat literal.
+- "Organizational" (no context; probably a type or scope label) = "സ്ഥാപനപരം". "Accounts type" = "കണക്കുകളുടെ തരം". Both are guesses.
+- "Wants to join as" = "ഇങ്ങനെ ചേരാൻ ആഗ്രഹിക്കുന്നു" (shows the post a joiner requested); check that it reads naturally as a label.
+- Plural branches with identical `one`/`other` forms (hours overdue, minutes before): Malayalam does not pluralise after numerals.
+- Hours/minutes: "# മണിക്കൂർ കാലാവധി കഴിഞ്ഞു" and "# മിനിറ്റ് മുമ്പ്" were written as chip or label text; check fit.
+- Example sentences ("Assign Q3 report to Priya by Friday", "Spent 450 on a cab") were localised into natural Malayalam; "Q3" and "5pm" were kept as "Q3" and "വൈകിട്ട് 5".
+- "Your expenses are not affected… pull to refresh": "താഴേക്ക് വലിച്ച് റിഫ്രെഷ് ചെയ്യുക" (pull-to-refresh gesture wording) is best-effort.
+- "A post is a job title…": "തസ്തിക" is explained as "ജോലിപ്പേര്"; confirm that this explanation is clear to non-office users.
+- Suffix "-ന്" after placeholders ("{parent}-ന്", "{name}-നുള്ള") follows the earlier convention.
+
+Merge rejections this round: the two plural labels above (placeholder-validator limitation; kept unchanged in English). No other rejections.

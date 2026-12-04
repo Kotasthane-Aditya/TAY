@@ -47,3 +47,16 @@ All 2,666 catalog strings are translated (best-effort, by a non-native translato
 - Voice-language list strings use Tamil names for languages in running text (ஆங்கிலம், இந்தி, மராத்தி …) but keep the native-script names `English`, `हिन्दी`, `मराठी` where the source shows them as examples of auto-detect.
 - Permission identifiers (`employee.manage`, `task.view_all`, …), example e-mails and `PREFIX-1234`-style formats were left in English.
 - Example sentences (for example "Spent 450 on a cab", "Send Q3 budget report to finance") were localised as sample dictation, with amounts and the `Q3` label kept.
+
+## Update 2026-12-03: 146 newly added strings (catalog now 2,751/2,751)
+- **Validator limitation (not translated):** `{count, plural, one {Person} other {People}}` and `{count, plural, one {Post} other {Posts}}` are left identical to English. `tools.mjs` reads the bare branch words (no `#`) as placeholders, so any Tamil text is rejected. Intended Tamil: `{count, plural, one {நபர்} other {நபர்கள்}}` and `{count, plural, one {பதவி} other {பதவிகள்}}`. Fix the validator or add `#` to the English keys, then re-translate.
+- `Organizational` (short label) = நிறுவனம் சார்ந்தது; no context, may be a filter/tag name. Existing `Organizational tasks` = நிறுவனப் பணிகள்.
+- `Top of the organisation` = நிறுவனத்தின் உச்சநிலை; `Who reports to whom` = யார் யாருக்குப் பதிலளிக்கிறார்கள். Best effort for hierarchy-screen wording.
+- `Wants to join as` = இவ்வாறு சேர விரும்புகிறார் (3rd-person singular, gender-neutral; may need a plural-safe form).
+- `Moved to In progress` / `Moved to Pending` use the quoted status words “செயலில்” / “நிலுவையில்”, which read slightly stiff.
+- Spending/Income period phrases (`this month`, `last 30 days`, `{from} – {to}`) are separate full strings, so word order is natural; the ones without a trailing noun (for example "இந்த மாதம் வருமானம்") are terse headings.
+- `{text}. Open sync center.` uses the bare imperative `திற` (button style); sentences addressed to the user use `-வும்`.
+- `Your expenses are not affected ... pull to refresh` = இழுத்துப் புதுப்பிக்கவும்; confirm this matches the Android gesture wording.
+- `Urgent reminders by text message...` extended with "அதைச் சுயவிவரத்தில் சேர்க்கவும்" for "Add one under Profile".
+- `Level {n} · reports to {parent}` = நிலை {n} · {parent}-க்குப் பதிலளிக்கும் (same "reports to" caveat as above).
+- Draft-notice strings for Terms and Privacy follow the existing wording; still need legal review.

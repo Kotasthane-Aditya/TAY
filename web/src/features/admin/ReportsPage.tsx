@@ -9,8 +9,8 @@ import { Badge, Button, Card, CardHeader, EmptyState, ErrorState, Input, PageHea
 import { Modal } from '@/components/ui/Modal'
 import { PriorityBadge, StatusBadge } from '@/components/tasks/TaskBits'
 import { useAsync } from '@/hooks/useAsync'
-import { cn, fmtDate, PRIORITY_LABEL, pdfT, STATUS_LABEL } from '@/lib/format'
-import { fmtNum, onTimeText, periodTick, reportCategoryRows, shortLabel, turnaroundPoints, UNCATEGORISED_COLOR, UNCATEGORISED_ID } from '@/lib/stats'
+import { cn, fmtDate, fmtPeriod, PRIORITY_LABEL, pdfT, STATUS_LABEL } from '@/lib/format'
+import { fmtNum, onTimeText, reportCategoryRows, shortLabel, turnaroundPoints, UNCATEGORISED_COLOR, UNCATEGORISED_ID } from '@/lib/stats'
 import { useAuthStore, usePermission } from '@/store/authStore'
 import { useLookupStore } from '@/store/lookupStore'
 import { toast } from '@/store/uiStore'
@@ -242,15 +242,15 @@ function TurnaroundChart({ data, groupBy }: { data: ReportResponse; groupBy?: Re
   const pts = points.filter((p) => p.avgHours !== null) as { period: string; avgHours: number }[]
   const best = [...pts].sort((a, b) => a.avgHours - b.avgHours)[0]
   const worst = [...pts].sort((a, b) => b.avgHours - a.avgHours)[0]
-  const summary = pts.length ? t('Average turnaround per period. Fastest: {fastest} ({fastestHours}). Slowest: {slowest} ({slowestHours}).', { fastest: best.period, fastestHours: fmtHours(best.avgHours), slowest: worst.period, slowestHours: fmtHours(worst.avgHours) }) : t('No completed tasks in this range.')
+  const summary = pts.length ? t('Average turnaround per period. Fastest: {fastest} ({fastestHours}). Slowest: {slowest} ({slowestHours}).', { fastest: fmtPeriod(best.period), fastestHours: fmtHours(best.avgHours), slowest: fmtPeriod(worst.period), slowestHours: fmtHours(worst.avgHours) }) : t('No completed tasks in this range.')
   return (
     <ChartCard title={t('Turnaround time')} subtitle={groupBy === 'week' ? t('Average hours from creation to completion. Weeks are labelled by the date they start.') : t('Average hours from creation to completion.')} summary={summary}>
       <ResponsiveContainer width="100%" height={240}>
         <LineChart data={points} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
           <CartesianGrid vertical={false} stroke={gridStroke} />
-          <XAxis dataKey="period" tick={axisTick} tickLine={false} axisLine={{ stroke: gridStroke }} minTickGap={8} tickFormatter={periodTick} />
+          <XAxis dataKey="period" tick={axisTick} tickLine={false} axisLine={{ stroke: gridStroke }} minTickGap={8} tickFormatter={(p: string) => fmtPeriod(p, 'tick')} />
           <YAxis tick={axisTick} tickLine={false} axisLine={false} unit="h" allowDecimals={false} />
-          <Tooltip contentStyle={tooltipStyle} labelStyle={tooltipLabelStyle} itemStyle={tooltipItemStyle} formatter={(v) => [fmtHours(Number(v)), t('Avg turnaround')]} />
+          <Tooltip contentStyle={tooltipStyle} labelStyle={tooltipLabelStyle} itemStyle={tooltipItemStyle} labelFormatter={(l) => fmtPeriod(String(l))} formatter={(v) => [fmtHours(Number(v)), t('Avg turnaround')]} />
           <Line type="linear" dataKey="avgHours" name={t('Avg turnaround')} stroke="var(--brand)" strokeWidth={2} dot={{ r: 3, fill: 'var(--brand)' }} activeDot={{ r: 5 }} connectNulls />
         </LineChart>
       </ResponsiveContainer>
@@ -267,9 +267,9 @@ function TrendChart({ data, groupBy }: { data: ReportResponse; groupBy?: ReportQ
       <ResponsiveContainer width="100%" height={240}>
         <BarChart data={data.overdueTrend} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
           <CartesianGrid vertical={false} stroke={gridStroke} />
-          <XAxis dataKey="period" tick={axisTick} tickLine={false} axisLine={{ stroke: gridStroke }} minTickGap={8} tickFormatter={periodTick} />
+          <XAxis dataKey="period" tick={axisTick} tickLine={false} axisLine={{ stroke: gridStroke }} minTickGap={8} tickFormatter={(p: string) => fmtPeriod(p, 'tick')} />
           <YAxis allowDecimals={false} tick={axisTick} tickLine={false} axisLine={false} tickFormatter={fmtNum} />
-          <Tooltip contentStyle={tooltipStyle} labelStyle={tooltipLabelStyle} itemStyle={tooltipItemStyle} cursor={cursorFill} formatter={(v) => (typeof v === 'number' ? fmtNum(v) : String(v))} />
+          <Tooltip contentStyle={tooltipStyle} labelStyle={tooltipLabelStyle} itemStyle={tooltipItemStyle} cursor={cursorFill} labelFormatter={(l) => fmtPeriod(String(l))} formatter={(v) => (typeof v === 'number' ? fmtNum(v) : String(v))} />
           <Bar dataKey="created" name={t('Created')} fill="var(--info)" radius={[3, 3, 0, 0]} />
           <Bar dataKey="completed" name={t('Completed')} fill="var(--success)" radius={[3, 3, 0, 0]} />
           <Bar dataKey="overdue" name={t('Overdue')} fill="var(--danger)" radius={[3, 3, 0, 0]} />
@@ -666,7 +666,7 @@ async function buildWorkbook(data: ReportResponse, filters: string, orgName?: st
     {
       name: t('Trend'),
       rows: periods.map((p, i) => ({
-        [t('Period')]: p,
+        [t('Period')]: fmtPeriod(p),
         [t('Created')]: data.overdueTrend[i].created,
         [t('Completed')]: data.overdueTrend[i].completed,
         [t('Overdue')]: data.overdueTrend[i].overdue,

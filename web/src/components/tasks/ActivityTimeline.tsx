@@ -53,7 +53,7 @@ export function ActivityTimeline({ entries, empty, showMeta = true }: { entries:
   const person = useLookupStore((s) => s.person)
   if (!entries.length) return <p className="py-8 text-center text-sm text-subtle">{empty ?? t('No activity yet.')}</p>
   return (
-    <ol className="relative space-y-4 before:absolute before:top-2 before:bottom-2 before:left-4 before:w-px before:bg-border">
+    <ol className="relative space-y-4 before:absolute before:top-2 before:bottom-2 before:start-4 before:w-px before:bg-border">
       {entries.map((a) => {
         const { icon: Icon, tone } = ICONS[a.type] ?? { icon: CircleDot, tone: 'bg-surface-2 text-muted' }
         const actor = person(a.actorId)?.name ?? (a.actorId === 'system' || !a.actorId ? t('System') : t('Someone'))

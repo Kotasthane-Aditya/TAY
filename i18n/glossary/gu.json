@@ -87,5 +87,19 @@
   "confirm": "પુષ્ટિ કરો",
   "error": "ભૂલ",
   "loading": "લોડ થઈ રહ્યું છે…",
-  "device": "ઉપકરણ"
+  "device": "ઉપકરણ",
+  "post (job title)": "પદ",
+  "sub-post": "ઉપ-પદ",
+  "access role": "ઍક્સેસ ભૂમિકા",
+  "conflict": "સંઘર્ષ",
+  "assignee": "જવાબદાર વ્યક્તિ",
+  "spending": "ખર્ચ",
+  "urgency": "તાકીદ",
+  "sync center": "સિંક કેન્દ્ર",
+  "admin portal": "એડમિન પોર્ટલ",
+  "needs review": "સમીક્ષા જરૂરી",
+  "collapse all / expand all": "બધું સંકોચો / બધું વિસ્તારો",
+  "dictate": "બોલીને લખાવો",
+  "verification code": "વેરિફિકેશન કોડ",
+  "draft": "મુસદ્દો"
 }

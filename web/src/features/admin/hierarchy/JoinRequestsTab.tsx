@@ -239,7 +239,7 @@ function ApproveModal({
                 ? t('Mapped from the “{name}” post.', { name: post.name })
                 : accessRoleId === invite?.defaultAccessRoleId
                   ? t('The join link’s default role.')
-                  : role?.description
+                  : role?.description ? t(role.description) : undefined
             }
           />
           {adminRole && <p className="mt-1.5 text-xs text-warning">{t('This role includes admin permissions (managing people, roles or the organisation).')}</p>}

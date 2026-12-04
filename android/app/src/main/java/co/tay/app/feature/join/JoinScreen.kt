@@ -330,7 +330,7 @@ private fun JoinForm(state: JoinUiState, user: User?, info: JoinInfoResponse, vm
         if (!signedIn) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                 Icon(Lucide.Building, null, Modifier.size(16.dp), tint = c.subtle)
-                Text(tr("  Already a member of {org}?", "org" to org), style = MaterialTheme.typography.bodyMedium, color = c.muted)
+                Text(tr("Already a member of {org}?", "org" to org), Modifier.padding(start = 6.dp), style = MaterialTheme.typography.bodyMedium, color = c.muted)
                 TextButton(onClick = onSignIn) { Text(tr("Sign in"), style = MaterialTheme.typography.labelLarge, color = c.brandStrong) }
             }
         }

@@ -73,7 +73,7 @@ export const PasswordInput = forwardRef<HTMLInputElement, PasswordInputProps>(fu
           <button
             type="button"
             onClick={() => setShow((s) => !s)}
-            className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-r-lg text-subtle hover:text-fg"
+            className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-e-lg text-subtle hover:text-fg"
             aria-label={show ? t('Hide password') : t('Show password')}
             aria-pressed={show}
           >
@@ -125,8 +125,8 @@ export function PasswordStrength({ password }: { password: string }) {
             <li key={r.id} className={cn('flex items-center gap-1.5 text-xs', ok ? 'text-success' : 'text-subtle')}>
               {ok ? <Check className="h-3.5 w-3.5" aria-hidden /> : <X className="h-3.5 w-3.5" aria-hidden />}
               <span>
-                {t(r.label)}
-                <span className="sr-only">{ok ? t(' (met)') : t(' (not met)')}</span>
+                <span aria-hidden>{t(r.label)}</span>
+                <span className="sr-only">{ok ? t('{rule} (met)', { rule: t(r.label) }) : t('{rule} (not met)', { rule: t(r.label) })}</span>
               </span>
             </li>
           )

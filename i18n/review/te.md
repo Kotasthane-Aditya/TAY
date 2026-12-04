@@ -45,3 +45,16 @@ Privacy policy and terms paragraphs (data fiduciary, DPDP Act, limitation of lia
 
 ## Note on one rejected entry
 `"Today · "` was rejected by the merge (not an English source string any more, because en.json changed while I worked); the current catalog does not need it.
+
+## Update 2026-12-03 (146 new strings; catalog now 2,751/2,751, 0 missing, 0 invalid)
+* `{count, plural, one {Person} other {People}}` and `{count, plural, one {Post} other {Posts}}` are left in English (as in the other languages): the merge validator treats the branch words as placeholders and rejects any translation. Telugu equivalents would be వ్యక్తి/వ్యక్తులు and పదవి/పదవులు. If the UI really renders these, the validator or key needs fixing.
+* Time-range fragments for Accounts (`No expenses {from} – {to}`, `Spending {from} – {to}`, `Income from {from} to {to}`, `{from} to {to}` = "{from} నుండి {to} వరకు"): word order assumes the placeholders are dates; check in the UI. "Nothing received …" = "ఏదీ అందలేదు".
+* "Moved to In progress" = "జరుగుతోందికి తరలించబడింది": the status word plus "కి" reads awkwardly; native check wanted. ("Moved to Pending" = "పెండింగ్‌కు తరలించబడింది".)
+* "Move to" = "ఇక్కడికి తరలించండి" (stand-alone label, context unknown). "Merge into another post…" = "మరో పదవిలో విలీనం చేయండి…".
+* "Organizational" = "సంస్థాగత"; "Top of the organisation" = "సంస్థలో అగ్రస్థానం"; "Wants to join as" = "ఈ పదవిలో చేరాలనుకుంటున్నారు" (label before a post name; gender-neutral).
+* "Needs review" = "సమీక్ష అవసరం"; "{rule} (met)/(not met)" = "నెరవేరింది/నెరవేరలేదు" (rule context unknown, maybe password rules).
+* "{count} employees have no date of birth/joining date" uses "వాటిని జోడించండి" (neutral "them") for plural; "ఎవరినీ విస్మరించకుండా" = "so nobody is missed".
+* "Level {n} · reports to {parent}" = "{parent}కు రిపోర్ట్ చేస్తారు": case ending glued to placeholder, may look wrong after some names.
+* Legal draft disclaimers ("working draft ... counsel") translated in plain formal Telugu; not lawyer-reviewed.
+* "Dictate a task" = "పనిని చెప్పండి" (say/dictate); a dedicated word for dictation is rare in Telugu apps.
+* "Approved by {name} {when}" = "{name} {when} ఆమోదించారు" assumes {when} is a relative time phrase like "yesterday"/"2 days ago" in Telugu word order.

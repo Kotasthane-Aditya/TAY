@@ -11,6 +11,9 @@ import { toast } from '@/store/uiStore'
 import { errorFields, errorMessage } from './shared'
 import { useT, tx } from '@/i18n'
 
+// The built-in roles come from the server in English: listed here so they are extracted and translated (`t(description)` is a no-op for custom text).
+export const SYSTEM_ROLE_DESCRIPTIONS = [tx('Full organisation access'), tx('Assigns work and approves extensions'), tx('Works on assigned tasks')]
+
 const GROUPS: { title: string; perms: { key: Permission; label: string; description: string }[] }[] = [
   {
     title: tx('Tasks'),
@@ -225,7 +228,7 @@ export default function RolesPage() {
                       options={BASE_ROLES.map((b) => ({ ...b, label: t(b.label) }))}
                       hint={t('Decides the default home screen and who can be picked as a manager.')}
                     />
-                    <Textarea label={t('Description')} value={draft.description} disabled={locked} onChange={(e) => setDraft({ ...draft, description: e.target.value })} wrapperClassName="sm:col-span-2" className="min-h-16" />
+                    <Textarea label={t('Description')} value={role?.system && draft.description === (role.description ?? '') ? t(draft.description) : draft.description} disabled={locked} onChange={(e) => setDraft({ ...draft, description: e.target.value })} wrapperClassName="sm:col-span-2" className="min-h-16" />
                   </div>
 
                   <div className="flex flex-col gap-4">

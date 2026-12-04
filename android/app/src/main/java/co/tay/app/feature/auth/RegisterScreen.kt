@@ -168,7 +168,7 @@ private fun RegisterContent(state: RegisterUiState, vm: RegisterViewModel, onBac
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
             TextButton(onClick = { pasteOpen = true }) {
                 Icon(Lucide.Link, null, Modifier.size(16.dp), tint = c.brandStrong)
-                Text(tr("  Joining a company? Paste join link"), style = MaterialTheme.typography.labelLarge, color = c.brandStrong)
+                Text(tr("Joining a company? Paste join link"), Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelLarge, color = c.brandStrong)
             }
         }
     }

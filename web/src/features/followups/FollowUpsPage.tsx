@@ -114,7 +114,7 @@ function FollowUpList({ items, onReschedule, online, overdue }: { items: FollowU
     <Card>
       <ul className="divide-y divide-border">
         {items.map((f) => (
-          <li key={f.id} className={cn('flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center', overdue && 'border-l-4 border-l-danger')}>
+          <li key={f.id} className={cn('flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center', overdue && 'border-s-4 border-s-danger')}>
             <div className="min-w-0 flex-1">
               <p className={cn('text-sm font-medium text-fg', f.status === 'done' && 'text-muted line-through')}>{f.note}</p>
               <p className="mt-0.5 truncate text-xs text-muted">

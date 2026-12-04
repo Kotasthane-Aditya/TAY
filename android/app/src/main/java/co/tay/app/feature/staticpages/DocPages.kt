@@ -175,7 +175,7 @@ fun contactItems(scope: LazyListScope, onOpenDoc: (DocKey) -> Unit, onUri: (Stri
                 }
                 TextButton(onClick = { onOpenDoc(DocKey.Support) }, Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
                     Icon(Lucide.LifeBuoy, null, Modifier.size(16.dp), tint = TayTheme.colors.brandStrong)
-                    Text(tr("  Browse the support FAQ first"), style = MaterialTheme.typography.labelLarge, color = TayTheme.colors.brandStrong)
+                    Text(tr("Browse the support FAQ first"), Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelLarge, color = TayTheme.colors.brandStrong)
                 }
             }
         }

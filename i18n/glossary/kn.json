@@ -90,5 +90,20 @@
   "retry": "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ",
   "loading": "ಲೋಡ್ ಆಗುತ್ತಿದೆ…",
   "error": "ದೋಷ",
-  "required": "ಅಗತ್ಯವಿದೆ"
+  "required": "ಅಗತ್ಯವಿದೆ",
+  "post (job title)": "ಹುದ್ದೆ",
+  "sub-post": "ಉಪ-ಹುದ್ದೆ",
+  "access role": "ಪ್ರವೇಶ ಪಾತ್ರ",
+  "assistant": "ಸಹಾಯಕ",
+  "merge": "ವಿಲೀನಗೊಳಿಸಿ",
+  "withdraw": "ಹಿಂಪಡೆಯಿರಿ",
+  "expand": "ವಿಸ್ತರಿಸಿ",
+  "collapse": "ಕುಗ್ಗಿಸಿ",
+  "person / people": "ವ್ಯಕ್ತಿ / ಜನರು",
+  "entry": "ನಮೂದು",
+  "built-in rules": "ಅಂತರ್ನಿರ್ಮಿತ ನಿಯಮಗಳು",
+  "sync center": "ಸಿಂಕ್ ಕೇಂದ್ರ",
+  "dictate": "ಧ್ವನಿಯಲ್ಲಿ ಹೇಳಿ",
+  "needs review": "ಪರಿಶೀಲನೆ ಅಗತ್ಯ",
+  "organizational": "ಸಾಂಸ್ಥಿಕ"
 }

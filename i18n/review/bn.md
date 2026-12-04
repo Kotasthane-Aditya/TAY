@@ -40,3 +40,16 @@ All 2,586 strings were translated by a non-native model pass using the glossary 
 
 ## Small fixes applied
 - "Due date (latest)" and "Due date (soonest)" were re-submitted with clearer wording ("সবচেয়ে দূরেরটি আগে" / "সবচেয়ে কাছেরটি আগে").
+
+## Second pass (146 strings added after the first pass; 2026-12-03)
+- **Validator limitation:** `{count, plural, one {Person} other {People}}` and `{count, plural, one {Post} other {Posts}}` have no `#`, so `tools.mjs` treats the branch words as placeholders and rejects any translation. They were left in English (same as the other languages). Intended Bengali: `{count, plural, one {ব্যক্তি} other {ব্যক্তি}}` and `{count, plural, one {পদ} other {পদ}}`. Fix the validator (or add `#`) to translate them.
+- **Whole-sentence rewrites of earlier fragments** ("We sent a 6-digit code to {destinationMasked}…", "If an account exists for that address, we sent…", "Not included in totals: {list}") are now complete sentences, so the concatenation concerns noted above no longer apply to them.
+- **"Approved/Rejected by {name} {when}"**: written as "{name} {when} অনুমোদন/প্রত্যাখ্যান করেছেন". Fine if {when} is like "2 days ago" or a date; check the real value reads naturally.
+- **"Member since {date} · Joined {name} on {joined}"**: assumes {name} is the organisation; reads "{joined} তারিখে {name}-এ যোগ দিয়েছেন".
+- **"Wants to join as"** = "এই পদে যোগ দিতে চান" assumes a post/designation follows. **"Move to"** = "এখানে সরান" (label before a picker). **"Organizational"** = "প্রাতিষ্ঠানিক" and **"Accounts type"** = "হিসাবের ধরন" were translated without UI context.
+- **"Dictate a task"** = "বলে কাজ লিখুন" (no short native verb for dictate). **"Collapse all / Expand all"** = "সব গুটিয়ে নিন / সব প্রসারিত করুন".
+- **"{text}. Open sync center."** uses "সিঙ্ক কেন্দ্র" for "sync center"; check against how the screen is named elsewhere (the screen is called "অফলাইন ও সিঙ্ক").
+- **Example placeholders** (e.g. "Assign Q3 report to Priya by Friday") keep "Q3 report" in Latin and use Bengali for the rest; role names Director/Manager in the post explanation are left in English as examples.
+- **"Your expenses are not affected… pull to refresh"** = "নিচে টেনে রিফ্রেশ করুন" (pull-down gesture); confirm wording.
+- **Legal draft notices** ("working draft … not yet legally binding") use "আইনজীবীর পর্যালোচনা" for "review by counsel"; needs legal-Bengali review.
+- Bengali digits are used inside running text ("৩০ দিন", "৬ সংখ্যার কোড", "১০ মিনিট"), consistent with the first pass.

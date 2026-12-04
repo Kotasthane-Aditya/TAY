@@ -85,5 +85,19 @@
   "workload": "কাজের চাপ",
   "privacy policy": "গোপনীয়তা নীতি",
   "terms": "শর্তাবলি",
-  "support": "সহায়তা"
+  "support": "সহায়তা",
+  "post / designation": "পদ",
+  "sub-post": "অধস্তন পদ",
+  "urgency": "জরুরিতা",
+  "spending": "খরচ",
+  "built-in rules (offline parsing)": "অ্যাপের নিজস্ব নিয়ম",
+  "conflict (sync)": "দ্বন্দ্ব",
+  "Offline & sync": "অফলাইন ও সিঙ্ক",
+  "sync center": "সিঙ্ক কেন্দ্র",
+  "assignee": "দায়িত্বপ্রাপ্ত",
+  "dictate": "বলুন",
+  "needs review": "পর্যালোচনা দরকার",
+  "Accounts type": "হিসাবের ধরন",
+  "contents (table of)": "বিষয়সূচি",
+  "Organizational": "প্রাতিষ্ঠানিক"
 }

@@ -45,3 +45,16 @@ All 2,666 strings are translated and `node i18n/tools.mjs check` reports 0 missi
 
 ## Mixed-script strings
 - The strings "Auto detects English, हिन्दी and मराठी…" and "Auto-detect works for English, हिन्दी and मराठी…" keep the Devanagari language names as in the source so each language shows in its own script.
+
+## Update 2026-12-03: batch of 146 new strings
+- **Two plural strings not merged**: `{count, plural, one {Person} other {People}}` and `{count, plural, one {Post} other {Posts}}` are rejected by `tools.mjs merge`. The validator reads the English branch words `{Person}`, `{Post}` as placeholders (the branches contain no `#`), so no non-English translation can pass. Intended Gujarati: "{count, plural, one {વ્યક્તિ} other {લોકો}}" and "{count, plural, one {પદ} other {પદો}}". The tool or the English keys need a fix (for example `# person`), then these can be merged.
+- **Urgency** (High/Medium/Low urgency) is rendered "તાકીદ", separate from Priority "પ્રાથમિકતા". Check that users see these as distinct, or whether the English is meant to be the same concept.
+- **"Dictate a task"** is "બોલીને કાર્ય લખાવો"; "Fill form" is "ફોર્મ ભરો". Both are best-effort for short buttons.
+- **"{rule} (met) / (not met)"** (password rules) is "(પૂર્ણ થયું) / (પૂર્ણ થયું નથી)". Check the wording against the rule text it follows.
+- **"Organizational"** is "સંસ્થાકીય" and **"Top of the organisation"** is "સંસ્થામાં સૌથી ઉપર"; the context (hierarchy level) was inferred.
+- **"Who reports to whom"** and **"Level {n} · reports to {parent}"** use "રિપોર્ટ કરે છે", matching the existing sub-post strings.
+- **"Wants to join as"** is "આ તરીકે જોડાવા માંગે છે". It sits before a post name, so the order may need a visual check.
+- **Time and sentence fragments**: "{count, plural, one {# minute before}...}" is "# મિનિટ પહેલા"; "# hour overdue" is "# કલાક મુદત વીતી ગઈ". "Pull to refresh" is "રિફ્રેશ કરવા નીચે ખેંચો".
+- **Example phrases** (e.g. "Assign Q3 report to Priya by Friday") are translated in Gujarati word order with "Q3" kept; native users may phrase voice commands differently.
+- **Privacy Policy / Terms draft notices** use "મુસદ્દો" (draft) and "કાનૂની સલાહકાર" (counsel); non-lawyer translation.
+- **"Average hours..." / "Overdue = ..." chart notes** are literal; "Overdue =" reuses the long form "મુદત વીતી ગયેલ".
