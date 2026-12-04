@@ -298,7 +298,7 @@ test('AiIntakeService records provider, model and fallback error code on the run
   assert.equal(ok.provider, 'gemini');
   assert.equal(ok.expenses.length, 2);
   // [id, org, user, input_type, text, result, confidence, provider, model, prompt, status, error]
-  assert.deepEqual(inserts[0].slice(3, 4).concat(inserts[0].slice(7)), ['AUDIO', 'gemini', 'gemini-test', 'gemini-extract-v3', 'COMPLETED', null]);
+  assert.deepEqual(inserts[0].slice(3, 4).concat(inserts[0].slice(7)), ['AUDIO', 'gemini', 'gemini-test', 'gemini-extract-v4', 'COMPLETED', null]);
 
   const bad = new AiIntakeService({ db, cipher, provider: new GeminiAiProvider({ apiKey: KEY, fetch: fakeFetch(respond(200, envelope('garbage'))) }) });
   const fb = await bad.extract(auth, req);

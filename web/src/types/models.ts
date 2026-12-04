@@ -299,6 +299,9 @@ export type IncomeCategory = (typeof INCOME_CATEGORIES)[number]
 
 /** An Accounts entry is either money spent or money received. */
 export type EntryType = 'expense' | 'income'
+
+/** Whose money it is: the person's own (`personal`) or the organization's (`organizational`). Older servers omit it: the account type decides. */
+export type Ownership = 'personal' | 'organizational'
 export type EntryCategory = ExpenseCategory | IncomeCategory
 
 /**
@@ -308,6 +311,8 @@ export type EntryCategory = ExpenseCategory | IncomeCategory
 export interface Expense {
   id: string
   type?: EntryType
+  /** Missing on older servers: treat as the account-type default (business -> organizational, individual -> personal). */
+  ownership?: Ownership
   orgId?: string
   userId: string
   userName?: string

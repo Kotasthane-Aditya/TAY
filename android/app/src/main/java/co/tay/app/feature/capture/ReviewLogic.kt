@@ -5,6 +5,7 @@ import co.tay.app.data.remote.dto.CreateTaskRequest
 import co.tay.app.data.remote.dto.ExtractionLink
 import co.tay.app.data.remote.dto.FollowUpInput
 import co.tay.app.data.remote.dto.TaskCandidate
+import co.tay.app.domain.model.EntryType
 import co.tay.app.domain.model.Priority
 import co.tay.app.domain.model.TaskKind
 import co.tay.app.domain.model.TaskSource
@@ -50,6 +51,8 @@ data class CandidateDraft(
     val original: TaskCandidate,
     /** Set once this candidate was created (a retry after a partial failure never saves it twice). */
     val savedTaskId: String? = null,
+    /** True when the user turned another kind of item into this task: it is not the assistant's suggestion any more. */
+    val converted: Boolean = false,
 ) {
     fun edited(field: EditableField) = field in corrections
 }
@@ -189,7 +192,7 @@ object ReviewLogic {
         expenses.forEachIndexed { i, x ->
             if (!x.include) return@forEachIndexed
             val first = x.issues.entries.firstOrNull() ?: return@forEachIndexed
-            out += ReviewIssue("${x.candidateId}-x", IssueKind.Expense, "Expense ${i + 1}: ${first.value.replaceFirstChar { it.lowercase() }}", x.candidateId, -1)
+            out += ReviewIssue("${x.candidateId}-x", IssueKind.Expense, "${if (x.type == EntryType.Income) "Income" else "Expense"} ${i + 1}: ${first.value.replaceFirstChar { it.lowercase() }}", x.candidateId, -1)
         }
         celebrations.forEachIndexed { i, d ->
             if (!d.include || d.candidateId in savedCelebrationIds) return@forEachIndexed
@@ -234,20 +237,24 @@ object ReviewLogic {
         followUp = if (d.followUpEnabled && d.followUpDueAt != null)
             FollowUpInput(d.followUpNote.trim().ifEmpty { "Follow up" }, d.followUpDueAt, d.followUpUrgency, aiGenerated = EditableField.FollowUp !in d.corrections)
         else null,
-        extraction = ExtractionLink(extractionId, d.candidateId, d.corrections.map { it.wire }),
+        // A task made from another kind of item was never suggested as a task: no link to the extraction.
+        extraction = if (d.converted) null else ExtractionLink(extractionId, d.candidateId, d.corrections.map { it.wire }),
     )
 
-    /** One feedback event per candidate (included or not). Expense corrections are limited to names the endpoint accepts. */
+    /**
+     * One feedback event per candidate (included or not). Expense corrections are limited to names the endpoint accepts. An item the
+     * user turned into another kind was not what the assistant suggested, so it is reported as not accepted.
+     */
     fun feedback(extractionId: String, candidates: List<CandidateDraft>, expenses: List<ExpenseDraft>, celebrations: List<CelebrationDraft> = emptyList()): List<AiFeedbackRequest> =
-        candidates.map { AiFeedbackRequest(extractionId, it.candidateId, it.corrections.map { f -> f.wire }, it.include) } +
-            expenses.map { AiFeedbackRequest(extractionId, it.candidateId, ExpenseRules.feedbackCorrections(it.corrections), it.include) } +
+        candidates.map { AiFeedbackRequest(extractionId, it.candidateId, it.corrections.map { f -> f.wire }, it.include && !it.converted) } +
+            expenses.map { AiFeedbackRequest(extractionId, it.candidateId, ExpenseRules.feedbackCorrections(it.corrections), it.include && !it.converted) } +
             // The corrections list only knows task and expense fields, so a date reports just whether it was kept.
-            celebrations.map { AiFeedbackRequest(extractionId, it.candidateId, emptyList(), it.include) }
+            celebrations.map { AiFeedbackRequest(extractionId, it.candidateId, emptyList(), it.include && !it.converted) }
 
     /** Number of reviewed edits, for the "unsaved changes" guard. */
     fun editCount(candidates: List<CandidateDraft>, expenses: List<ExpenseDraft>, celebrations: List<CelebrationDraft> = emptyList(), celebrationOriginals: List<CelebrationDraft> = emptyList()): Int =
-        candidates.count { it.corrections.isNotEmpty() || !it.include } + expenses.count { it.corrections.isNotEmpty() || !it.include } +
-            celebrations.count { d -> !d.include || celebrationOriginals.firstOrNull { it.candidateId == d.candidateId }?.let { it != d.copy(include = true) } == true }
+        candidates.count { it.corrections.isNotEmpty() || !it.include || it.converted } + expenses.count { it.corrections.isNotEmpty() || !it.include || it.converted } +
+            celebrations.count { d -> !d.include || d.converted || celebrationOriginals.firstOrNull { it.candidateId == d.candidateId }?.let { it != d.copy(include = true) } == true }
 
     // ---------------------------------------------------------------- transcript highlights (web TranscriptPanel)
 
@@ -298,7 +305,7 @@ object ReviewLogic {
 
     /** What "Read aloud" says: a short, listenable summary of the tasks and expenses found. */
     fun readout(candidates: List<CandidateDraft>, expenses: List<ExpenseDraft>, celebrations: List<CelebrationDraft> = emptyList(), formatDue: (String) -> String): String {
-        val parts = mutableListOf("I found ${reviewSummary(candidates.size, expenses.size, celebrations.size)}.")
+        val parts = mutableListOf("I found ${detailedSummary(candidates.size, expenses.kinds(), celebrations.size)}.")
         candidates.forEachIndexed { i, c ->
             val bits = mutableListOf("Task ${i + 1}: ${c.title.ifBlank { "untitled" }}.")
             c.dueAt?.let { bits += "Due ${formatDue(it)}." }
@@ -308,7 +315,7 @@ object ReviewLogic {
             parts += bits.joinToString(" ")
         }
         expenses.forEachIndexed { i, x ->
-            parts += "Expense ${i + 1}: ${x.description.ifBlank { "untitled" }}, ${x.amount} ${x.currency}."
+            parts += "${if (x.type == EntryType.Income) "Income" else "Expense"} ${i + 1}: ${x.description.ifBlank { "untitled" }}, ${x.amount} ${x.currency}, ${x.ownership.wire}."
         }
         celebrations.forEachIndexed { i, d ->
             val day = d.month?.let { m -> d.day.toIntOrNull()?.let { MyCelebrationRules.dayMonth(m, it) } }

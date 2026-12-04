@@ -6,6 +6,7 @@ import { ApiError } from '@/api/http'
 import { aiApi, taskApi, uploadApi } from '@/api/services'
 import { AssigneePicker } from '@/components/tasks/AssigneePicker'
 import { PRIORITY_OPTIONS } from '@/components/intake/CandidateCard'
+import { SmartCaptureBox, type SmartFill } from '@/components/intake/SmartCaptureBox'
 import { fmtPolishDue, fmtPriority, PolishSuggestion, type PolishField, type PolishRow } from '@/components/intake/PolishSuggestion'
 import { TagInput } from '@/components/tasks/TagInput'
 import { Button, Card, ErrorState, Input, PageHeader, PageLoader, Segmented, Select, Switch, Textarea } from '@/components/ui/primitives'
@@ -164,6 +165,8 @@ export default function TaskFormPage() {
   const titleRef = useRef<HTMLInputElement>(null)
   const [polish, setPolish] = useState<PolishState>()
   const [polishing, setPolishing] = useState(false)
+  /** Fields the smart-capture box just filled: outlined until the person edits them. */
+  const [filled, setFilled] = useState<string[]>([])
 
   useEffect(() => {
     void useLookupStore.getState().load()
@@ -180,7 +183,24 @@ export default function TaskFormPage() {
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => {
     setForm((f) => ({ ...f, [key]: value }))
     if (errors[key]) setErrors(({ [key]: _omit, ...rest }) => rest)
+    setFilled((xs) => (xs.includes(key) ? xs.filter((x) => x !== key) : xs))
   }
+
+  /** One task from the smart-capture box fills the form (nothing is saved); the person reviews it and presses Save. */
+  const applyFill = ({ fill }: SmartFill) => {
+    setForm((f) => ({
+      ...f,
+      title: fill.title ?? f.title,
+      description: fill.description ?? f.description,
+      dueAt: fill.dueAt ? toLocalInput(fill.dueAt) : f.dueAt,
+      categoryId: fill.categoryId ?? f.categoryId,
+      priority: fill.priority ?? f.priority,
+      tags: fill.tags ? Array.from(new Set([...f.tags, ...fill.tags])) : f.tags,
+    }))
+    setErrors({})
+    setFilled(['title', 'description', 'dueAt', 'categoryId', 'priority', 'tags'].filter((k) => (k === 'dueAt' ? fill.dueAt : fill[k as keyof typeof fill])))
+  }
+  const aiRing = (key: keyof FormState) => (filled.includes(key) ? 'border-brand ring-2 ring-brand-soft' : undefined)
 
   const category = categories.find((c) => c.id === form.categoryId)
   const numberPreview = category ? `${category.prefix}-${String(category.nextSequence).padStart(4, '0')}` : ''
@@ -436,10 +456,12 @@ export default function TaskFormPage() {
         </div>
       )}
 
+      {!editing && <SmartCaptureBox onFill={applyFill} />}
+
       <form onSubmit={(e) => void submit(e)} noValidate>
         <Card className="flex flex-col gap-5 p-4 sm:p-6">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
-            <Input ref={titleRef} label={t('Title')} required value={form.title} error={errors.title} onChange={(e) => set('title', e.target.value)} placeholder={t('e.g. Send Q3 budget report to finance')} maxLength={200} wrapperClassName="flex-1" />
+            <Input ref={titleRef} label={t('Title')} required value={form.title} error={errors.title} onChange={(e) => set('title', e.target.value)} placeholder={t('e.g. Send Q3 budget report to finance')} maxLength={200} wrapperClassName="flex-1" className={aiRing('title')} />
             <Button
               type="button"
               variant="secondary"
@@ -463,7 +485,7 @@ export default function TaskFormPage() {
               onUndo={polish.applied.length ? undoPolish : undefined}
             />
           )}
-          <Textarea label={t('Description')} value={form.description} error={errors.description} onChange={(e) => set('description', e.target.value)} rows={3} placeholder={t('Add context, links or acceptance criteria')} />
+          <Textarea label={t('Description')} value={form.description} error={errors.description} onChange={(e) => set('description', e.target.value)} rows={3} placeholder={t('Add context, links or acceptance criteria')} className={aiRing('description')} />
 
           {showKind && (
             <div className="flex flex-col gap-1.5">
@@ -475,7 +497,7 @@ export default function TaskFormPage() {
           )}
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <Select label={t('Category')} value={form.categoryId} error={errors.categoryId} onChange={(e) => set('categoryId', e.target.value)} options={categoryOptions} placeholder={t('None')} />
+            <Select label={t('Category')} value={form.categoryId} error={errors.categoryId} onChange={(e) => set('categoryId', e.target.value)} options={categoryOptions} placeholder={t('None')} className={aiRing('categoryId')} />
             <div className="flex flex-col gap-1.5">
               <span className="text-sm font-medium text-fg">{t('Priority')}</span>
               <div>
@@ -497,7 +519,7 @@ export default function TaskFormPage() {
           )}
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <Input label={t('Due date & time')} type="datetime-local" value={form.dueAt} error={errors.dueAt} onChange={(e) => set('dueAt', e.target.value)} />
+            <Input label={t('Due date & time')} type="datetime-local" value={form.dueAt} error={errors.dueAt} onChange={(e) => set('dueAt', e.target.value)} className={aiRing('dueAt')} />
             <Input
               label={t('Reminder')}
               type="datetime-local"

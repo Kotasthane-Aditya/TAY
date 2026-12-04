@@ -107,6 +107,7 @@ interface ExpenseApi {
         @Query("scope") scope: String? = null,
         @Query("userId") userId: List<String>? = null,
         @Query("q") q: String? = null,
+        @Query("ownership") ownership: String? = null,
     ): List<Expense>
 
     @GET("expenses/summary")
@@ -117,6 +118,7 @@ interface ExpenseApi {
         @Query("scope") scope: String? = null,
         @Query("userId") userId: List<String>? = null,
         @Query("q") q: String? = null,
+        @Query("ownership") ownership: String? = null,
     ): ExpenseSummaryResponse
 
     @POST("expenses") suspend fun create(@Body body: CreateExpenseRequest): Expense
@@ -133,6 +135,7 @@ interface ExpenseApi {
         @Query("scope") scope: String? = null,
         @Query("userId") userId: List<String>? = null,
         @Query("q") q: String? = null,
+        @Query("ownership") ownership: String? = null,
     ): List<Expense>
 
     @GET("income/summary")
@@ -143,6 +146,7 @@ interface ExpenseApi {
         @Query("scope") scope: String? = null,
         @Query("userId") userId: List<String>? = null,
         @Query("q") q: String? = null,
+        @Query("ownership") ownership: String? = null,
     ): ExpenseSummaryResponse
 
     @POST("income") suspend fun createIncome(@Body body: CreateExpenseRequest): Expense

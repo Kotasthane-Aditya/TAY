@@ -4,6 +4,8 @@ import co.tay.app.core.common.ApiError
 import co.tay.app.core.common.AppResult
 import co.tay.app.core.common.ApplicationScope
 import co.tay.app.core.common.asSuccess
+import co.tay.app.data.remote.api.HierarchyApi
+import co.tay.app.domain.model.Designation
 import co.tay.app.core.common.ErrorKind
 import co.tay.app.core.common.getOrNull
 import co.tay.app.core.i18n.I18n
@@ -106,10 +108,13 @@ class AuthRepositoryImpl @Inject constructor(
         safeApiCall { api.createSupportTicket(SupportTicketRequest(name.trim(), email.trim(), subject.trim(), message.trim())) }
 }
 
+private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
+
 @Serializable private data class LookupCache(
     val categories: List<Category> = emptyList(),
     val people: List<DirectoryEntry> = emptyList(),
     val teams: List<Team> = emptyList(),
+    val designations: List<Designation> = emptyList(),
 )
 
 /** Reference data for pickers (web `lookupStore`). Loads when a session starts, caches in Room for offline forms. */
@@ -117,6 +122,7 @@ class AuthRepositoryImpl @Inject constructor(
 class LookupRepositoryImpl @Inject constructor(
     private val authApi: AuthApi,
     private val orgApi: OrgApi,
+    private val hierarchyApi: HierarchyApi,
     private val session: SessionManager,
     private val kv: LocalKv,
     @ApplicationScope scope: CoroutineScope,
@@ -124,6 +130,8 @@ class LookupRepositoryImpl @Inject constructor(
     private val _categories = MutableStateFlow<List<Category>>(emptyList())
     private val _people = MutableStateFlow<List<DirectoryEntry>>(emptyList())
     private val _teams = MutableStateFlow<List<Team>>(emptyList())
+    private val _designations = MutableStateFlow<List<Designation>>(emptyList())
+    override val designations: StateFlow<List<Designation>> = _designations.asStateFlow()
     override val categories: StateFlow<List<Category>> = _categories.asStateFlow()
     override val people: StateFlow<List<DirectoryEntry>> = _people.asStateFlow()
     override val teams: StateFlow<List<Team>> = _teams.asStateFlow()
@@ -134,7 +142,7 @@ class LookupRepositoryImpl @Inject constructor(
             session.state.collect { s ->
                 when (s) {
                     is SessionState.Authenticated -> load()
-                    is SessionState.Anonymous -> { loaded = false; _categories.value = emptyList(); _people.value = emptyList(); _teams.value = emptyList() }
+                    is SessionState.Anonymous -> { loaded = false; _categories.value = emptyList(); _people.value = emptyList(); _teams.value = emptyList(); _designations.value = emptyList() }
                     SessionState.Booting -> Unit
                 }
             }
@@ -148,15 +156,16 @@ class LookupRepositoryImpl @Inject constructor(
             val c = async { safeApiCall { orgApi.categories() } }
             val p = async { safeApiCall { authApi.directory() } }
             val t = async { if (user.orgId != null) safeApiCall { orgApi.teams() } else emptyList<Team>().asSuccess() }
-            Triple(c.await(), p.await(), t.await())
+            val d = async { if (user.orgId != null) safeApiCall { hierarchyApi.designations() } else emptyList<Designation>().asSuccess() }
+            Quad(c.await(), p.await(), t.await(), d.await())
         }
-        val (c, p, t) = result
+        val (c, p, t, d) = result
         if (c is AppResult.Success && p is AppResult.Success) {
-            _categories.value = c.value; _people.value = p.value; _teams.value = t.getOrNull().orEmpty(); loaded = true
-            kv.putJson("lookups", LookupCache(c.value, p.value, t.getOrNull().orEmpty()))
+            _categories.value = c.value; _people.value = p.value; _teams.value = t.getOrNull().orEmpty(); _designations.value = d.getOrNull().orEmpty(); loaded = true
+            kv.putJson("lookups", LookupCache(c.value, p.value, t.getOrNull().orEmpty(), d.getOrNull().orEmpty()))
         } else {
             kv.getJson<LookupCache>("lookups")?.let {
-                _categories.value = it.categories; _people.value = it.people; _teams.value = it.teams; loaded = true
+                _categories.value = it.categories; _people.value = it.people; _teams.value = it.teams; _designations.value = it.designations; loaded = true
             }
         }
     }

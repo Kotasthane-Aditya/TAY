@@ -47,11 +47,12 @@ class ExpenseRepositoryImpl @Inject constructor(
     private val _revision = MutableStateFlow(0)
     override val revision: StateFlow<Int> = _revision.asStateFlow()
 
-    private fun call(q: ExpenseQuery) = ExpenseArgs(q.from, q.to, q.category.map { it.wire }.ifEmpty { null }, q.scope, q.userId.ifEmpty { null }, q.q)
-    private data class ExpenseArgs(val from: String?, val to: String?, val category: List<String>?, val scope: String?, val userId: List<String>?, val q: String?)
+    private fun call(q: ExpenseQuery) = ExpenseArgs(q.from, q.to, q.category.map { it.wire }.ifEmpty { null }, q.scope, q.userId.ifEmpty { null }, q.q, q.ownership?.wire)
+    private data class ExpenseArgs(val from: String?, val to: String?, val category: List<String>?, val scope: String?, val userId: List<String>?, val q: String?, val ownership: String? = null)
 
-    private suspend fun fetch(type: EntryType, a: ExpenseArgs, scope: String?, userId: List<String>?): List<Expense> =
-        (if (type == EntryType.Income) api.listIncome(a.from, a.to, a.category, scope, userId, a.q) else api.list(a.from, a.to, a.category, scope, userId, a.q))
+    /** [ownership] is only sent for "mine": the team scope shows organizational entries only and the server ignores it there. */
+    private suspend fun fetch(type: EntryType, a: ExpenseArgs, scope: String?, userId: List<String>?, ownership: String? = null): List<Expense> =
+        (if (type == EntryType.Income) api.listIncome(a.from, a.to, a.category, scope, userId, a.q, ownership) else api.list(a.from, a.to, a.category, scope, userId, a.q, ownership))
             .filter { it.type == type } // defensive: a prefix only ever returns its own type
 
     /** 'mine' falls back to the cache when offline and always shows unsynced entries; 'team' is online-only. */
@@ -60,14 +61,15 @@ class ExpenseRepositoryImpl @Inject constructor(
         val type = query.type
         if (query.scope == "team") return safeApiCall { ExpenseList(fetch(type, a, a.scope, a.userId), false) }.guardIncome(type, notFoundMeansUnavailable = true)
         val userId = session.currentUser?.id
-        val pending = filterExpensesLocally(cached(type).filter { it.pendingSync && it.userId == userId }, query)
-        return when (val r = safeApiCall { fetch(type, a, "mine", null) }.guardIncome(type, notFoundMeansUnavailable = true)) {
+        val accountType = session.currentUser?.accountType
+        val pending = filterExpensesLocally(cached(type).filter { it.pendingSync && it.userId == userId }, query, accountType)
+        return when (val r = safeApiCall { fetch(type, a, "mine", null, a.ownership) }.guardIncome(type, notFoundMeansUnavailable = true)) {
             is AppResult.Success -> {
                 dao.upsertAll(r.value.map { it.toEntity(json) })
                 ExpenseList(pending + r.value, false).asSuccess()
             }
             is AppResult.Failure -> if (!r.error.retryable) r else {
-                ExpenseList(filterExpensesLocally(cached(type).filter { it.userId == userId }, query), true).asSuccess()
+                ExpenseList(filterExpensesLocally(cached(type).filter { it.userId == userId }, query, accountType), true).asSuccess()
             }
         }
     }
@@ -78,8 +80,8 @@ class ExpenseRepositoryImpl @Inject constructor(
     override suspend fun summary(query: ExpenseQuery): AppResult<ExpenseSummaryResponse> {
         val a = call(query)
         return safeApiCall {
-            if (query.type == EntryType.Income) api.summaryIncome(a.from, a.to, a.category, a.scope, a.userId, a.q)
-            else api.summary(a.from, a.to, a.category, a.scope, a.userId, a.q)
+            if (query.type == EntryType.Income) api.summaryIncome(a.from, a.to, a.category, a.scope, a.userId, a.q, a.ownership.takeIf { a.scope != "team" })
+            else api.summary(a.from, a.to, a.category, a.scope, a.userId, a.q, a.ownership.takeIf { a.scope != "team" })
         }.guardIncome(query.type, notFoundMeansUnavailable = true)
     }
 
@@ -95,7 +97,7 @@ class ExpenseRepositoryImpl @Inject constructor(
         outbox.enqueue(createOp(type, body), "${if (type == EntryType.Income) "Income" else "Expense"}: ${body.description}")
         val user = session.currentUser
         val local = Expense(
-            id = Ids.localId(body.clientId), type = type, userId = user?.id.orEmpty(), userName = user?.name, amount = body.amount,
+            id = Ids.localId(body.clientId), type = type, ownership = body.ownership, userId = user?.id.orEmpty(), userName = user?.name, amount = body.amount,
             currency = body.currency ?: "INR", category = body.category, description = body.description, spentOn = body.spentOn,
             paymentMethod = body.paymentMethod, merchant = body.merchant, source = body.source, taskId = body.taskId,
             createdAt = clock.now().toString(), pendingSync = true,
@@ -135,8 +137,10 @@ private fun <T> AppResult<T>.guardIncome(type: EntryType, notFoundMeansUnavailab
 }
 
 /** Same filters as the server, for the offline cache and the pending overlay. */
-internal fun filterExpensesLocally(list: List<Expense>, q: ExpenseQuery): List<Expense> {
+internal fun filterExpensesLocally(list: List<Expense>, q: ExpenseQuery, accountType: co.tay.app.domain.model.AccountType? = null): List<Expense> {
     var out = list.filter { it.type == q.type }
+    // An entry without an ownership (old server, old cache row) counts as the account type's default, like the server does.
+    q.ownership?.let { o -> out = out.filter { it.ownershipFor(accountType) == o } }
     q.from?.let { f -> out = out.filter { it.spentOn >= f } }
     q.to?.let { t -> out = out.filter { it.spentOn <= t } }
     if (q.category.isNotEmpty()) out = out.filter { it.category in q.category }

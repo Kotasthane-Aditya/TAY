@@ -63,12 +63,15 @@ import co.tay.app.core.designsystem.components.TayIconButton
 import co.tay.app.core.designsystem.components.Tone
 import co.tay.app.core.designsystem.isExpandedWidth
 import co.tay.app.core.utilities.Format
+import co.tay.app.domain.model.EntryType
+import co.tay.app.domain.model.Ownership
 import co.tay.app.feature.celebrations.CelebrationCardMode
 import co.tay.app.feature.celebrations.CelebrationDraft
 import co.tay.app.feature.celebrations.CelebrationDraftCard
 import co.tay.app.feature.expenses.DraftCardMode
 import co.tay.app.feature.expenses.ExpenseDraftCard
 import co.tay.app.feature.expenses.ExpenseRules
+import com.composables.icons.lucide.Banknote
 import com.composables.icons.lucide.Cake
 import com.composables.icons.lucide.ChevronDown
 import com.composables.icons.lucide.ChevronUp
@@ -93,6 +96,17 @@ fun ReviewScreen(nav: ReviewNav, vm: ReviewViewModel = hiltViewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
     var confirmLeave by rememberSaveable { mutableStateOf(false) }
+    // Everything went to one place (and nothing waits to sync): go straight there. Several places: the done screen offers a button for each.
+    val destination = state.autoDestination
+    androidx.compose.runtime.LaunchedEffect(destination) {
+        val d = destination ?: return@LaunchedEffect
+        vm.destinationHandled()
+        when (d) {
+            Destination.Tasks -> nav.toTasks()
+            Destination.Accounts -> nav.toExpenses()
+            Destination.Dates -> nav.toCelebrations()
+        }
+    }
     // Unsaved-changes guard (docs/03 §7): leaving with edits asks first.
     BackHandler(enabled = state.status == ReviewStatus.Review && state.editCount > 0) { confirmLeave = true }
     ReviewContent(
@@ -101,15 +115,16 @@ fun ReviewScreen(nav: ReviewNav, vm: ReviewViewModel = hiltViewModel()) {
         onBack = { if (state.status == ReviewStatus.Review && state.editCount > 0) confirmLeave = true else nav.back() },
         actions = ReviewActions(
             editCandidate = vm::editCandidate, reset = vm::resetField, pickAlternative = vm::pickAlternative, setDeadline = vm::setDeadline,
-            chipDeadline = vm::chipDeadline, editExpense = vm::editExpense, editCelebration = vm::editCelebration, acceptAll = vm::acceptAll, save = vm::save,
+            chipDeadline = vm::chipDeadline, editExpense = vm::editExpense, editCelebration = vm::editCelebration, changeKind = vm::changeKind, acceptAll = vm::acceptAll, save = vm::save,
             editTranscript = { vm.editTranscript(); nav.toCapture() }, askDiscard = { confirmDiscard = true }, readAloud = vm::toggleReadAloud,
         ),
     )
     if (confirmDiscard) {
         val onlyExpenses = state.candidates.isEmpty() && state.celebrations.isEmpty() && state.expenses.isNotEmpty()
         val onlyDates = state.candidates.isEmpty() && state.expenses.isEmpty() && state.celebrations.isNotEmpty()
+        val onlyTasks = state.expenses.isEmpty() && state.celebrations.isEmpty()
         ConfirmDialog(
-            title = if (onlyExpenses) "Discard these expenses?" else if (onlyDates) "Discard these dates?" else "Discard these tasks?",
+            title = if (onlyExpenses) "Discard these entries?" else if (onlyDates) "Discard these dates?" else if (onlyTasks) "Discard these tasks?" else "Discard these items?",
             message = "Everything extracted and the transcript will be thrown away. Nothing has been saved yet.",
             confirmLabel = "Discard", destructive = true,
             onConfirm = { confirmDiscard = false; vm.discard(); nav.toCapture() }, onDismiss = { confirmDiscard = false },
@@ -133,6 +148,8 @@ data class ReviewActions(
     val chipDeadline: (String, String?) -> Unit,
     val editExpense: (String, co.tay.app.feature.expenses.ExpenseField?, (co.tay.app.feature.expenses.ExpenseDraft) -> co.tay.app.feature.expenses.ExpenseDraft) -> Unit,
     val editCelebration: (String, (CelebrationDraft) -> CelebrationDraft) -> Unit,
+    /** Files an item as another kind (task, expense, income, birthday, anniversary). */
+    val changeKind: (String, ItemKind) -> Unit,
     val acceptAll: () -> Unit,
     val save: () -> Unit,
     val editTranscript: () -> Unit,
@@ -157,7 +174,7 @@ fun ReviewContent(state: ReviewUiState, nav: ReviewNav, onBack: () -> Unit, acti
     val c = TayTheme.colors
     var jump by remember { mutableStateOf<String?>(null) }
     ScreenScaffold(
-        title = "Review extracted tasks", onBack = onBack,
+        title = "Review what we found", onBack = onBack,
         actions = {
             if (state.status == ReviewStatus.Review || state.status == ReviewStatus.Saving) {
                 TayIconButton(if (state.speaking) Lucide.VolumeOff else Lucide.Volume2, if (state.speaking) "Stop reading aloud" else "Read aloud", actions.readAloud)
@@ -245,29 +262,35 @@ private fun ReviewBody(state: ReviewUiState, actions: ReviewActions, padding: Pa
                         is ReviewRow.Task -> {
                             val cd = row.c
                             if (cd.savedTaskId != null) SavedRow(cd.title.trim().ifBlank { "Task ${row.index + 1}" })
-                            else CandidateCard(
+                            else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                              KindBar(ItemKind.Task, { actions.changeKind(cd.candidateId, it) }, enabled = !state.saving)
+                              CandidateCard(
                                 draft = cd, index = row.index, total = state.candidates.size, active = activeId == cd.candidateId,
                                 categories = state.categories, people = state.people, canAssign = state.canAssign, showKind = state.showKind,
                                 serverErrors = state.taskErrors[cd.candidateId].orEmpty(), sourceQuote = cd.candidateId !in sourceMatched, disabled = state.saving,
                                 onEdit = { f, ch -> actions.editCandidate(cd.candidateId, f, ch) }, onReset = { actions.reset(cd.candidateId, it) },
                                 onPickAlternative = { actions.pickAlternative(cd.candidateId, it) }, onSetDeadline = { actions.setDeadline(cd.candidateId, it) },
                                 onChipDeadline = { actions.chipDeadline(cd.candidateId, it) },
-                            )
+                              )
+                            }
                         }
                         ReviewRow.ExpensesTitle -> Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Lucide.Wallet, null, Modifier.size(20.dp), tint = c.brand)
-                                Text("Expenses detected", style = MaterialTheme.typography.titleMedium, color = c.fg, modifier = Modifier.semantics { heading() })
+                                Text("Expenses and income detected", style = MaterialTheme.typography.titleMedium, color = c.fg, modifier = Modifier.semantics { heading() })
                             }
-                            Text("Saved to your Accounts (expenses)", style = MaterialTheme.typography.bodySmall, color = c.subtle)
+                            Text("Saved to your Accounts, as personal or organizational", style = MaterialTheme.typography.bodySmall, color = c.subtle)
                         }
                         is ReviewRow.Expense -> {
                             val x = row.x
-                            if (state.savedExpenses.any { it.candidateId == x.candidateId }) SavedRow(x.description.ifBlank { "Expense ${row.index + 1}" })
-                            else ExpenseDraftCard(
-                                x, row.index, state.expenses.size, onEdit = { f, ch -> actions.editExpense(x.candidateId, f, ch) }, mode = DraftCardMode.Include,
-                                serverErrors = state.expenseErrors[x.candidateId].orEmpty(), disabled = state.saving, showErrors = state.showErrors,
-                            )
+                            if (state.savedExpenses.any { it.candidateId == x.candidateId }) SavedRow(x.description.ifBlank { "${if (x.type == EntryType.Income) "Income" else "Expense"} ${row.index + 1}" })
+                            else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                KindBar(ReviewKinds.kindOf(x), { actions.changeKind(x.candidateId, it) }, enabled = !state.saving)
+                                ExpenseDraftCard(
+                                    x, row.index, state.expenses.size, onEdit = { f, ch -> actions.editExpense(x.candidateId, f, ch) }, mode = DraftCardMode.Include,
+                                    serverErrors = state.expenseErrors[x.candidateId].orEmpty(), disabled = state.saving, showErrors = state.showErrors, showOwnership = true,
+                                )
+                            }
                         }
                         ReviewRow.CelebrationsTitle -> Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -279,10 +302,13 @@ private fun ReviewBody(state: ReviewUiState, actions: ReviewActions, padding: Pa
                         is ReviewRow.Celebration -> {
                             val d = row.d
                             if (state.savedCelebrations.any { it.candidateId == d.candidateId }) SavedRow(d.name.trim().ifBlank { "Date ${row.index + 1}" })
-                            else CelebrationDraftCard(
-                                d, row.index, state.celebrations.size, onChange = { ch -> actions.editCelebration(d.candidateId, ch) }, mode = CelebrationCardMode.Include,
-                                serverErrors = state.celebrationErrors[d.candidateId].orEmpty(), disabled = state.saving, showErrors = state.showErrors,
-                            )
+                            else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                KindBar(ReviewKinds.kindOf(d), { actions.changeKind(d.candidateId, it) }, enabled = !state.saving)
+                                CelebrationDraftCard(
+                                    d, row.index, state.celebrations.size, onChange = { ch -> actions.editCelebration(d.candidateId, ch) }, mode = CelebrationCardMode.Include,
+                                    serverErrors = state.celebrationErrors[d.candidateId].orEmpty(), disabled = state.saving, showErrors = state.showErrors,
+                                )
+                            }
                         }
                     }
                 }
@@ -310,7 +336,7 @@ private fun Header(state: ReviewUiState, payload: ReviewPayload, actions: Review
     val e = payload.extraction
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
-            "We found ${reviewSummary(state.candidates.size, state.expenses.size, state.celebrations.size)} in ${if (payload.source == CaptureSource.Voice) "what you said" else "your text"}. Check the details, then save. Nothing is saved until you confirm.",
+            "We found ${detailedSummary(state.candidates.size, state.expenses.kinds(), state.celebrations.size)} in ${if (payload.source == CaptureSource.Voice) "what you said" else "your text"}. Check each one (you can change what it is), then save. Nothing is saved until you confirm.",
             style = MaterialTheme.typography.bodyMedium, color = c.muted,
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
@@ -346,7 +372,7 @@ private fun ReviewFooter(state: ReviewUiState, actions: ReviewActions, onJump: (
     val k = state.celebrations.size
     val selection = listOfNotNull(
         if (n > 0) "${state.selectedTasks} of $n task${if (n == 1) "" else "s"}" else null,
-        if (m > 0) "${state.selectedExpenses} of $m expense${if (m == 1) "" else "s"}" else null,
+        if (m > 0) "${state.selectedExpenses} of $m money entr${if (m == 1) "y" else "ies"}" else null,
         if (k > 0) "${state.selectedCelebrations} of $k date${if (k == 1) "" else "s"}" else null,
     ).joinToString(" · ") + " selected"
     Column(
@@ -372,7 +398,7 @@ private fun ReviewFooter(state: ReviewUiState, actions: ReviewActions, onJump: (
         }
         if (state.selectedTasks + state.selectedExpenses + state.selectedCelebrations == 0) Text("Select at least one item to save.", style = MaterialTheme.typography.bodySmall, color = c.subtle)
         TayButton(
-            if (state.saving) "Saving…" else "Save ${reviewSummary(state.selectedTasks, state.selectedExpenses, state.selectedCelebrations)}", actions.save, Modifier.fillMaxWidth(),
+            if (state.saving) "Saving…" else "Save ${state.selectedSummary}", actions.save, Modifier.fillMaxWidth(),
             size = ButtonSize.Lg, loading = state.saving, enabled = !state.blocked && !state.saving,
         )
     }
@@ -385,61 +411,79 @@ private fun DoneState(state: ReviewUiState, nav: ReviewNav, modifier: Modifier) 
     val tasks = state.savedTasks
     val exps = state.savedExpenses
     val dates = state.savedCelebrations
+    val destinations = state.destinations
+    val onlyOne = destinations.size == 1
     ContentWidth(maxWidth = AppDimensions.FormMaxWidth) {
         Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(AppDimensions.gutter), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             TayCard {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Icon(if (queued) Lucide.CloudOff else Lucide.CircleCheck, null, Modifier.size(40.dp), tint = if (queued) c.warning else c.success)
                     Text(
-                        "${reviewSummary(tasks.size, exps.size, dates.size)} ${if (queued) "saved on this device" else "saved"}",
+                        "${state.savedSummary} ${if (queued) "saved on this device" else "saved"}",
                         style = MaterialTheme.typography.titleLarge, color = c.fg, textAlign = TextAlign.Center,
                         modifier = Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite },
                     )
                     if (queued) Text("${state.queuedSaves} will be sent to the server when you're back online.", style = MaterialTheme.typography.bodyMedium, color = c.muted, textAlign = TextAlign.Center)
                 }
             }
-            if (tasks.isNotEmpty()) TayCard(contentPadding = 0.dp) {
-                Column {
-                    tasks.forEachIndexed { i, t ->
-                        if (i > 0) TayDivider()
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(t.title.ifBlank { "Task ${i + 1}" }, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = c.fg, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            if (t.queued) TayButton("Waiting to sync", nav.toSync, variant = ButtonVariant.Ghost, size = ButtonSize.Sm)
-                            else TayButton("Open", { nav.toTask(t.id) }, variant = ButtonVariant.Ghost, size = ButtonSize.Sm)
-                        }
+            if (tasks.isNotEmpty()) DoneGroup(Destination.Tasks) {
+                tasks.forEachIndexed { i, t ->
+                    if (i > 0) TayDivider()
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(t.title.ifBlank { "Task ${i + 1}" }, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = c.fg, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (t.queued) TayButton("Waiting to sync", nav.toSync, variant = ButtonVariant.Ghost, size = ButtonSize.Sm)
+                        else TayButton("Open", { nav.toTask(t.id) }, variant = ButtonVariant.Ghost, size = ButtonSize.Sm)
                     }
                 }
             }
-            if (exps.isNotEmpty()) TayCard(contentPadding = 0.dp) {
-                Column {
-                    exps.forEachIndexed { i, x ->
-                        if (i > 0) TayDivider()
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Lucide.Wallet, null, Modifier.size(16.dp), tint = c.subtle)
-                            Text(x.description, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = c.fg, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text(ExpenseRules.money(x.amount, x.currency), style = MaterialTheme.typography.labelLarge, color = c.fg)
+            if (exps.isNotEmpty()) DoneGroup(Destination.Accounts) {
+                exps.forEachIndexed { i, x ->
+                    if (i > 0) TayDivider()
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(if (x.type == EntryType.Income) Lucide.Banknote else Lucide.Wallet, null, Modifier.size(16.dp), tint = c.subtle)
+                        Column(Modifier.weight(1f)) {
+                            Text(x.description, style = MaterialTheme.typography.bodyMedium, color = c.fg, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                "${if (x.type == EntryType.Income) "Income" else "Expense"} · ${if (x.ownership == Ownership.Organizational) "Organizational" else "Personal"}",
+                                style = MaterialTheme.typography.labelMedium, color = c.subtle,
+                            )
                         }
-                        if (x.queued) Text("Waiting to sync", Modifier.padding(start = 40.dp, bottom = 8.dp), style = MaterialTheme.typography.labelMedium, color = c.warning)
+                        Text((if (x.type == EntryType.Income) "+" else "") + ExpenseRules.money(x.amount, x.currency), style = MaterialTheme.typography.labelLarge, color = c.fg)
+                    }
+                    if (x.queued) Text("Waiting to sync", Modifier.padding(start = 40.dp, bottom = 8.dp), style = MaterialTheme.typography.labelMedium, color = c.warning)
+                }
+            }
+            if (dates.isNotEmpty()) DoneGroup(Destination.Dates) {
+                dates.forEachIndexed { i, d ->
+                    if (i > 0) TayDivider()
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Lucide.Cake, null, Modifier.size(16.dp), tint = c.subtle)
+                        Text(d.name.ifBlank { "Date ${i + 1}" }, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = c.fg, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
-            if (dates.isNotEmpty()) TayCard(contentPadding = 0.dp) {
-                Column {
-                    dates.forEachIndexed { i, d ->
-                        if (i > 0) TayDivider()
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Lucide.Cake, null, Modifier.size(16.dp), tint = c.subtle)
-                            Text(d.name.ifBlank { "Date ${i + 1}" }, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = c.fg, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                }
-            }
+            // One button per place the items went to; the first of them is the main action.
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 TayButton("Capture more", nav.toCapture, variant = ButtonVariant.Secondary, leadingIcon = Lucide.Mic)
-                if (dates.isNotEmpty()) TayButton("Go to my dates", nav.toCelebrations, variant = if (tasks.isNotEmpty() || exps.isNotEmpty()) ButtonVariant.Secondary else ButtonVariant.Primary, leadingIcon = Lucide.Cake)
-                if (exps.isNotEmpty()) TayButton("Go to Accounts", nav.toExpenses, variant = if (tasks.isNotEmpty()) ButtonVariant.Secondary else ButtonVariant.Primary, leadingIcon = Lucide.Wallet)
-                if (tasks.isNotEmpty()) TayButton("Go to tasks", nav.toTasks, leadingIcon = Lucide.ListChecks)
+                destinations.forEachIndexed { i, d ->
+                    val variant = if (i == 0 || onlyOne) ButtonVariant.Primary else ButtonVariant.Secondary
+                    when (d) {
+                        Destination.Dates -> TayButton("Go to Birthdays & anniversaries", nav.toCelebrations, variant = variant, leadingIcon = Lucide.Cake)
+                        Destination.Accounts -> TayButton("Go to Accounts", nav.toExpenses, variant = variant, leadingIcon = Lucide.Wallet)
+                        Destination.Tasks -> TayButton("Go to Tasks", nav.toTasks, variant = variant, leadingIcon = Lucide.ListChecks)
+                    }
+                }
             }
         }
+    }
+}
+
+/** A saved group on the done screen, headed by where it went ("Saved to Accounts"). */
+@Composable
+private fun DoneGroup(destination: Destination, content: @Composable () -> Unit) {
+    val c = TayTheme.colors
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Saved to ${destination.label}", style = MaterialTheme.typography.labelLarge, color = c.muted, modifier = Modifier.semantics { heading() })
+        TayCard(contentPadding = 0.dp) { Column { content() } }
     }
 }

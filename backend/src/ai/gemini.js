@@ -11,12 +11,13 @@
 // Logging: only operation, model, HTTP status, latency and input length. Never the key or the text.
 import crypto from 'node:crypto';
 import { z } from 'zod';
-import { EXPENSE_CATEGORIES, HeuristicAiProvider, resolveDeadline, shortTitle } from './heuristic.js';
+import { EXPENSE_CATEGORIES, HeuristicAiProvider, INCOME_CATEGORIES, resolveDeadline, shortTitle } from './heuristic.js';
+import { defaultOwnership } from './money.js';
 import { fromWall, isValidTimezone, localYmd, toWall, wallAddDays, wallYmd } from '../lib/timezone.js';
 import { pastYear, validMD } from './celebration.js';
 
 export const GEMINI_DEFAULT_MODEL = 'gemini-3.6-flash';
-export const GEMINI_PROMPT_VERSIONS = { extract: 'gemini-extract-v3', polishTask: 'gemini-polish-v2', parseExpense: 'gemini-expense-v2', parseCelebration: 'gemini-celebration-v1' };
+export const GEMINI_PROMPT_VERSIONS = { extract: 'gemini-extract-v4', polishTask: 'gemini-polish-v2', parseExpense: 'gemini-expense-v3', parseCelebration: 'gemini-celebration-v1' };
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
 const MAX_INPUT = 20000;
 
@@ -65,6 +66,8 @@ const CELEBRATION_ITEM_SCHEMA = {
   },
   required: ['sourceText', 'kind', 'kindConfidence', 'name', 'nameConfidence', 'month', 'day', 'dateConfidence'],
 };
+/** Expense categories and income categories in one list ("other" is in both); the mapper checks the one that fits `type`. */
+const ALL_MONEY_CATEGORIES = [...new Set([...EXPENSE_CATEGORIES, ...INCOME_CATEGORIES])];
 const EXPENSE_ITEM_SCHEMA = {
   type: 'OBJECT',
   properties: {
@@ -72,7 +75,9 @@ const EXPENSE_ITEM_SCHEMA = {
     amount: S.num,
     amountConfidence: S.num,
     currency: S.nstr,
-    category: { type: 'STRING', enum: EXPENSE_CATEGORIES },
+    type: { type: 'STRING', enum: ['expense', 'income'] },
+    ownership: { type: 'STRING', enum: ['personal', 'organizational'] },
+    category: { type: 'STRING', enum: ALL_MONEY_CATEGORIES },
     categoryConfidence: S.num,
     description: S.str,
     descriptionConfidence: S.num,
@@ -81,7 +86,7 @@ const EXPENSE_ITEM_SCHEMA = {
     merchant: S.nstr,
     paymentMethod: S.nstr,
   },
-  required: ['sourceText', 'amount', 'category', 'description'],
+  required: ['sourceText', 'type', 'ownership', 'amount', 'category', 'description'],
 };
 const TASK_ITEM_SCHEMA = {
   type: 'OBJECT',
@@ -169,6 +174,8 @@ const zExpense = z.object({
   amount: zNum,
   amountConfidence: zConf,
   currency: zOptStr,
+  type: zOptStr,
+  ownership: zOptStr,
   category: zOptStr,
   categoryConfidence: zConf,
   description: zOptStr,
@@ -311,14 +318,18 @@ function mapTask(raw, { tz, categories, ref, language }) {
   return candidate;
 }
 
-function mapExpense(raw, { tz, today, currency }) {
+function mapExpense(raw, { tz, today, currency, accountType }) {
   const r = zExpense.safeParse(raw);
   if (!r.success) return null;
   const e = r.data;
   const amount = Math.round(e.amount * 100) / 100;
   if (!(amount > 0) || amount > 10_000_000) return null;
   const cur = (e.currency ?? '').toUpperCase();
-  const category = EXPENSE_CATEGORIES.includes((e.category ?? '').toLowerCase()) ? e.category.toLowerCase() : 'other';
+  const type = String(e.type ?? '').toLowerCase() === 'income' ? 'income' : 'expense';
+  const ownershipRaw = String(e.ownership ?? '').toLowerCase();
+  const ownership = ownershipRaw === 'personal' || ownershipRaw === 'organizational' ? ownershipRaw : defaultOwnership(accountType);
+  const allowed = type === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
+  const category = allowed.includes((e.category ?? '').toLowerCase()) ? e.category.toLowerCase() : 'other';
   let spentOn = coerceYmd(e.spentOn, tz);
   let spentOnConfidence = e.spentOnConfidence;
   const tomorrow = wallYmd(wallAddDays(new Date(`${today}T00:00:00Z`), 1));
@@ -331,6 +342,8 @@ function mapExpense(raw, { tz, today, currency }) {
   const out = {
     candidateId: uid('exp'),
     sourceText: (e.sourceText ?? description).slice(0, 2000),
+    type,
+    ownership,
     amount: { value: amount, confidence: e.amountConfidence },
     currency: /^[A-Z]{3}$/.test(cur) ? cur : currency,
     category: { value: category, confidence: category === (e.category ?? '').toLowerCase() ? e.categoryConfidence : 0.4 },
@@ -406,8 +419,13 @@ const EXTRACT_RULES = `Task: read the user's dictated or typed text and extract 
 - priority: high for urgent/asap/critical/important or deadlines within ~30 hours, low for "no rush"/"whenever", otherwise medium.
 - tags: up to 5 short lowercase keywords (e.g. report, client, invoice, meeting, follow-up).
 - followUp.required is true when the user is waiting on someone (approval, reply, pending item) or says to follow up / check with someone. Then give a short note, dueAt (10:00 local, 1–2 days out, never after the deadline), urgency and the exact cue phrase.
-- Expenses: money the user already spent or paid ("spent 450 on a taxi", "paid ₹1,200 for lunch", "1.5k for petrol", "expense of 2,500") goes to expenses, NOT tasks — unless the sentence also contains a separate action (e.g. "paid 450 for the cab, submit the bill to accounts by Friday" → one expense and one task).
-  amount is a number (1.5k = 1500, 2,500 = 2500, 1 lakh = 100000), currency is ISO 4217 (₹/Rs/rupees = INR, $/dollars = USD; default to the provided default currency), category is one of the allowed expense categories, description is a short noun phrase ("Taxi to client office"), spentOn is YYYY-MM-DD in the user's timezone (today unless a day is mentioned), merchant and paymentMethod (UPI, Cash, Card…) only when mentioned.
+- Money entries go to expenses[] (the list holds both kinds; every entry has type "expense" or "income" and ownership "personal" or "organizational"). Money the user already moved is NOT a task:
+  * type "expense": money spent or paid ("spent 450 on a taxi", "paid ₹1,200 for lunch", "1.5k for petrol", "expense of 2,500").
+  * type "income": money received ("received 20000 from the client", "salary of 50,000 credited", "got paid 1200 for the freelance job", "sold my old phone for 9k", "मुझे 5000 मिले", "पगार जमा झाला", "கிளையன்ட் 2000 கொடுத்தார்").
+  * ownership "organizational": the money belongs to the user's company or team (office, client, vendor, staff, GST, invoice, company); "personal": the user's own (home, family, groceries, own salary, hobbies, "personal"). The word "personal" or "company/office" said by the user always wins. When nothing says which, use the account type given in the context.
+  * Still to do or only expected is a TASK, never money: "I will pay 5000 to the vendor by Friday", "pay the electricity bill tomorrow", "collect the 20000 from Sharma next week", "payment pending from the client".
+  * One utterance can hold several different things: "paid 450 for the cab, received 20000 from Sharma client, wish Priya on her birthday 14 Feb and submit the GST report by Friday" → one expense, one income, one celebration, one task. Do not merge them, do not drop any.
+  amount is a number (1.5k = 1500, 2,500 = 2500, 1 lakh = 100000), currency is ISO 4217 (₹/Rs/rupees = INR, $/dollars = USD; default to the provided default currency), category is one of the allowed categories for its type (income: salary, business, freelance, investment, refund, gift, other), description is a short noun phrase ("Taxi to client office"), spentOn is YYYY-MM-DD in the user's timezone (today unless a day is mentioned), merchant and paymentMethod (UPI, Cash, Card…) only when mentioned.
 - Celebrations: ${CELEBRATION_BRIEF}`;
 
 const CELEBRATION_RULES = `Task: the user is saving birthdays and anniversaries of people they know, by typing or speaking, in ANY language ("remind me on 31 dec to give birthday wish to aditya", "आदित्य का वाढदिवस ३१ डिसेंबरला", "Priya's wedding anniversary is 14 Feb").
@@ -426,13 +444,15 @@ const POLISH_RULES = `Task: the user typed a rough task into a form. Rewrite it 
 - priority high/medium/low; tags up to 5 lowercase keywords; categoryId only from the provided list.
 - followUp only when the text says the user is waiting on someone or must follow up (note, dueAt, urgency).`;
 
-const EXPENSE_RULES = `Task: the user is logging expenses in a rough book ("I had an expense of 450 for a taxi", "paid ₹1,200 for team lunch yesterday via UPI").
-- Return one entry per distinct expense with an amount. No amount → no entry.
+const EXPENSE_RULES = `Task: the user is logging money in a rough book: expenses ("I had an expense of 450 for a taxi", "paid ₹1,200 for team lunch yesterday via UPI") and income ("received 20000 from the client", "salary credited 50,000", "मुझे 5000 मिले").
+- Return one entry per distinct amount of money that already moved. No amount → no entry.
+- type: "expense" for money spent or paid, "income" for money received. ownership: "organizational" when it is the user's company, office, team, client, vendor or staff money, "personal" when it is the user's own; if nothing says which, use the account type from the context. The words "personal" / "company" / "office" said by the user win.
+- Anything still to do or only expected ("I will pay 5000 by Friday", "pay the bill tomorrow") is not money that moved: leave it out.
 - amount is a number (1.5k = 1500, 2,500 = 2500, 1 lakh = 100000), currency ISO 4217 (₹/Rs/rupees = INR, $/dollars = USD; otherwise the default currency).
-- category is one of the allowed expense categories; description a short noun phrase in the user's language ("Taxi to client office");
+- category is one of the allowed categories for its type (expense categories or income categories); description a short noun phrase in the user's language ("Taxi to client office");
   spentOn YYYY-MM-DD in the user's timezone (today unless a day is mentioned, never in the future); merchant and paymentMethod only when mentioned.`;
 
-function context({ referenceTime, timezone, language, categories, currency, today }) {
+function context({ referenceTime, timezone, language, categories, currency, today, accountType }) {
   return [
     `Reference time (UTC): ${referenceTime}`,
     `User timezone (IANA): ${timezone}`,
@@ -441,6 +461,8 @@ function context({ referenceTime, timezone, language, categories, currency, toda
     `Default currency: ${currency}`,
     `Task categories (use categoryId exactly as given): ${JSON.stringify((categories ?? []).map((c) => ({ id: c.id, name: c.name, prefix: c.prefix })))}`,
     `Allowed expense categories: ${EXPENSE_CATEGORIES.join(', ')}`,
+    `Allowed income categories: ${INCOME_CATEGORIES.join(', ')}`,
+    `Account type: ${accountType === 'business' ? 'business (money is organizational unless clearly personal)' : 'individual (money is personal unless clearly the organization\'s)'}`,
   ].join('\n');
 }
 
@@ -557,7 +579,7 @@ export class GeminiAiProvider {
     const referenceTime = input.referenceTime && !Number.isNaN(Date.parse(input.referenceTime)) ? new Date(input.referenceTime).toISOString() : new Date().toISOString();
     const today = wallYmd(toWall(new Date(referenceTime), timezone));
     const currency = /^[A-Z]{3}$/.test(input.currency ?? '') ? input.currency : 'INR';
-    return { timezone, referenceTime, today, currency, language: input.language || 'en-IN', categories: input.categories ?? [] };
+    return { timezone, referenceTime, today, currency, accountType: input.accountType, language: input.language || 'en-IN', categories: input.categories ?? [] };
   }
 
   async extract(input, { log = this.logger } = {}) {
@@ -577,7 +599,7 @@ export class GeminiAiProvider {
       if (!parsed.success) throw new GeminiError('GEMINI_SCHEMA', 'Gemini output did not match the schema');
       let candidates = parsed.data.tasks.map((t) => mapTask(t, { tz: c.timezone, categories: c.categories, ref: new Date(c.referenceTime), language: c.language })).filter(Boolean);
       if (input.multi === false) candidates = candidates.slice(0, 1);
-      const expenses = (parsed.data.expenses ?? []).map((e) => mapExpense(e, { tz: c.timezone, today: c.today, currency: c.currency })).filter(Boolean);
+      const expenses = (parsed.data.expenses ?? []).map((e) => mapExpense(e, { tz: c.timezone, today: c.today, currency: c.currency, accountType: c.accountType })).filter(Boolean);
       const refYear = Number(c.today.slice(0, 4));
       const celebrations = (parsed.data.celebrations ?? []).map((e) => mapCelebration(e, { refYear })).filter(Boolean);
       // Safety net: a sentence that became a celebration is not also a task.
@@ -643,7 +665,7 @@ export class GeminiAiProvider {
       );
       const parsed = zParseExpense.safeParse(json);
       if (!parsed.success) throw new GeminiError('GEMINI_SCHEMA', 'Gemini output did not match the schema');
-      const expenses = parsed.data.expenses.map((e) => mapExpense(e, { tz: c.timezone, today: c.today, currency: c.currency })).filter(Boolean);
+      const expenses = parsed.data.expenses.map((e) => mapExpense(e, { tz: c.timezone, today: c.today, currency: c.currency, accountType: c.accountType })).filter(Boolean);
       return { provider: 'gemini', modelVersion: this.model, promptVersion: GEMINI_PROMPT_VERSIONS.parseExpense, expenses };
     }, log);
   }

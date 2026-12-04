@@ -5,7 +5,7 @@ import { t } from '@/i18n'
 import type * as C from '@/api/contracts'
 import { ApiError } from '@/api/http'
 import { entryApi } from '@/api/services'
-import { entryType, filterEntriesLocally, INCOME_UNAVAILABLE_MESSAGE, isIncomeUnavailable } from '@/lib/accounts'
+import { defaultOwnership, entryType, filterEntriesLocally, INCOME_UNAVAILABLE_MESSAGE, isIncomeUnavailable, organizationalOnly } from '@/lib/accounts'
 import { uid } from '@/lib/id'
 import { connectivity } from '@/offline/connectivity'
 import { localDb } from '@/offline/db'
@@ -40,8 +40,10 @@ syncEngine.subscribe(() => {
 })
 
 export type ExpenseInput = Omit<C.CreateExpenseRequest, 'clientId'> & {
-  /** Defaults to 'expense' (the AI quick-add / voice review only ever produce expenses). */
+  /** Defaults to 'expense'. */
   type?: EntryType
+  /** Idempotency key. Defaults to a fresh one; the intake review passes a stable one per candidate so a retry can never save twice. */
+  clientId?: string
 }
 
 function defaultCurrency() {
@@ -50,7 +52,7 @@ function defaultCurrency() {
 
 /** Same filters as the server, for the offline cache and pending overlay (expenses only; see filterEntriesLocally). */
 export function filterExpensesLocally(list: Expense[], q: C.ExpenseQuery): Expense[] {
-  return filterEntriesLocally(list, q, 'expense')
+  return filterEntriesLocally(list, q, 'expense', useAuthStore.getState().user?.accountType)
 }
 
 export interface EntriesResult {
@@ -66,17 +68,19 @@ export interface EntriesResult {
  */
 export async function fetchEntries(type: EntryType, q: C.ExpenseQuery): Promise<EntriesResult> {
   const userId = useAuthStore.getState().user?.id
+  const accountType = useAuthStore.getState().user?.accountType
   const api = entryApi(type)
   const unavailableResult = (): EntriesResult => ({ items: [], fromCache: false, unavailable: true })
   if (q.scope === 'team') {
     try {
-      return { items: await api.list(q), fromCache: false }
+      // The team only ever sees the organization's money, even if a server were to send a colleague's personal entry.
+      return { items: organizationalOnly(await api.list(q)), fromCache: false }
     } catch (e) {
       if (type === 'income' && isIncomeUnavailable(e)) return unavailableResult()
       throw e
     }
   }
-  const pending = filterEntriesLocally(await localDb.expenses.filter((e) => !!e.pendingSync && e.userId === userId).toArray(), q, type)
+  const pending = filterEntriesLocally(await localDb.expenses.filter((e) => !!e.pendingSync && e.userId === userId).toArray(), q, type, accountType)
   try {
     const items = await api.list({ ...q, scope: 'mine' })
     await localDb.expenses.bulkPut(items)
@@ -85,7 +89,7 @@ export async function fetchEntries(type: EntryType, q: C.ExpenseQuery): Promise<
     if (type === 'income' && isIncomeUnavailable(e)) return unavailableResult()
     if (!(e instanceof ApiError) || !e.retryable) throw e
     const all = await localDb.expenses.filter((x) => x.userId === userId).toArray()
-    return { items: filterEntriesLocally(all, q, type), fromCache: true }
+    return { items: filterEntriesLocally(all, q, type, accountType), fromCache: true }
   }
 }
 
@@ -94,8 +98,8 @@ export const fetchExpenses = (q: C.ExpenseQuery) => fetchEntries('expense', q)
 export const expenseCommands = {
   /** Online: POST /expenses or /income. Offline / transient failure: queue it and show it immediately as pendingSync. */
   async create(input: ExpenseInput): Promise<{ data: Expense; queued: boolean }> {
-    const { type = 'expense', ...fields } = input
-    const body: C.CreateExpenseRequest = { ...fields, currency: fields.currency ?? defaultCurrency(), clientId: uid(type === 'income' ? 'i' : 'e') }
+    const { type = 'expense', clientId, ...fields } = input
+    const body: C.CreateExpenseRequest = { ...fields, currency: fields.currency ?? defaultCurrency(), clientId: clientId ?? uid(type === 'income' ? 'i' : 'e') }
     if (connectivity.isOnline()) {
       try {
         const data = await entryApi(type).create(body)
@@ -114,6 +118,7 @@ export const expenseCommands = {
     const data: Expense = {
       id: `local_${body.clientId}`,
       type,
+      ownership: body.ownership ?? defaultOwnership(user.accountType),
       orgId: user.orgId,
       userId: user.id,
       userName: user.name,

@@ -36,7 +36,7 @@ test('the headline example: "remind me on 31 dec to give birthday wish to aditya
   assert.equal(c.note, undefined);
   assert.deepEqual(Object.keys(c.confidence), ['kind', 'name', 'date']);
   for (const v of Object.values(c.confidence)) assert.ok(v > 0 && v <= 1);
-  assert.equal(r.promptVersion, 'extract-v4');
+  assert.equal(r.promptVersion, 'extract-v5');
 });
 
 test('English: command, statement and possessive forms', async () => {
@@ -255,7 +255,7 @@ test('Gemini extract: celebrations are mapped, bad ones dropped, and the same se
   const fetch = fakeFetch(respond(200, envelope(payload)));
   const res = await gem(fetch).extract({ ...base, text: 'remind me on 31 dec to give birthday wish to aditya. submit the invoice', multi: true, categories: [], currency: 'INR' });
   assert.equal(res.provider, 'gemini');
-  assert.equal(res.promptVersion, 'gemini-extract-v3');
+  assert.equal(res.promptVersion, 'gemini-extract-v4');
   assert.deepEqual(res.celebrations.map((c) => [c.kind, c.name, c.month, c.day, c.year, c.note]), [
     ['birthday', 'आदित्य', 12, 31, 1990, undefined],
     ['anniversary', 'Priya', 12, 5, undefined, 'wedding anniversary'],

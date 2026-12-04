@@ -258,10 +258,12 @@ Auth required. **Response** `{ "ok": true }`. **Server notes.** Revoke the acces
 **Response** `DirectoryEntry[]` (`services.ts`). It lists all users in the caller's org, active and inactive; individuals get only themselves.
 ```json
 [
-  { "id": "u_mgr",  "name": "Rahul Verma", "email": "manager@acme.test",  "avatarColor": "#0891b2", "active": true, "role": "manager",  "departmentId": "cat_ops" },
-  { "id": "u_emp1", "name": "Anita Desai", "email": "employee@acme.test", "avatarColor": "#db2777", "active": true, "role": "employee", "departmentId": "cat_hr" }
+  { "id": "u_mgr",  "name": "Rahul Verma", "email": "manager@acme.test",  "avatarColor": "#0891b2", "active": true, "role": "manager",  "departmentId": "cat_ops", "designationId": "d_ops_mgr" },
+  { "id": "u_emp1", "name": "Anita Desai", "email": "employee@acme.test", "avatarColor": "#db2777", "active": true, "role": "employee", "departmentId": "cat_hr", "designationId": "d_hr_exec" }
 ]
 ```
+`designationId` is the person's post (see `GET /designations`); absent for individuals and for people without a post. Clients use it to turn "all the Operations Executive people" into the people who hold that post.
+
 **Server notes.** No permission is needed. Return only these fields, no PII beyond them. The client caches the list for offline pickers.
 
 ---
@@ -728,7 +730,7 @@ With `dryRun:false`, successful rows return `{ rowNumber, ok:true, taskId:"t_…
 {
   "extractionId": "ext_77aa88bb99cc",
   "modelVersion": "mock-heuristic-2026.10",
-  "promptVersion": "extract-v3",
+  "promptVersion": "extract-v5",
   "latencyMs": 4,
   "candidates": [
     {
@@ -839,6 +841,8 @@ With `dryRun:false`, successful rows return `{ rowNumber, ok:true, taskId:"t_…
     {
       "candidateId": "exp_51aa0c3e9f12",
       "sourceText": "I spent 450 on a taxi to the client office.",
+      "type": "expense",
+      "ownership": "organizational",
       "amount": { "value": 450, "confidence": 0.95 },
       "currency": "INR",
       "category": { "value": "travel", "confidence": 0.9 },
@@ -881,12 +885,41 @@ Rough-book entry from speech or text. Nothing is saved until the client posts `/
 ```json
 { "extractionId": "a1c2…", "provider": "heuristic",
   "expenses": [ { "candidateId": "exp_2b9e61d0c4aa", "sourceText": "I had an expense of 450 for a taxi yesterday, paid by UPI",
-                  "amount": { "value": 450, "confidence": 0.85 }, "currency": "INR", "category": { "value": "travel", "confidence": 0.8 },
+                  "type": "expense", "ownership": "personal", "amount": { "value": 450, "confidence": 0.85 }, "currency": "INR", "category": { "value": "travel", "confidence": 0.8 },
                   "description": { "value": "Taxi", "confidence": 0.65 }, "spentOn": { "value": "2026-10-06", "confidence": 0.92 }, "paymentMethod": "UPI" } ] }
 ```
 **Errors**: 422 `fields.text` "Say or type the expense".
 
 **Server notes.** Amounts understood by both engines: `450`, `₹450`, `Rs. 450`, `INR 450`, `1.5k`, `2,500`, `₹1,20,000`, `2 lakh`, `450 rupees`; `$20` / `20 dollars` → USD. Otherwise the currency is the workspace default (`Organization.currency`, default INR). Dates: today unless "yesterday", a weekday ("on Monday" = the last one) or a date is said; never later than tomorrow. Several expenses in one sentence give several candidates; text without an amount gives none. To link the saved entry back to this run, send `extraction` with `POST /expenses`.
+
+### `ExpenseCandidate` — expense **or income**, personal **or organizational** (in `POST /ai/extract` → `expenses` and in `parse-expense`)
+
+The `expenses` array holds every money entry found in the text. Each one says what it is, so the client can send it to the right Accounts tab (`POST /expenses` or `POST /income`) after the user has verified it.
+
+| Field | Type | Notes |
+|---|---|---|
+| `candidateId` | string | `exp_<12 hex>` (also for income) |
+| `sourceText` | string | the clause it came from |
+| `type` | `expense` \| `income` | **new.** `expense` = money spent or paid, `income` = money received ("received 20000 from the client", "salary credited", "got paid 1200", "मुझे 5000 मिले"). Older servers omit it: read a missing `type` as `expense` |
+| `ownership` | `personal` \| `organizational` | **new.** Always present. The user's explicit word ("personal", "company expense") wins; then context words (office, client, vendor, staff, GST, invoice → organizational; home, family, groceries, own salary, gym → personal); otherwise the account type decides (`business` → `organizational`, `individual` → `personal`). Older servers omit it: use the same account-type default |
+| `amount`, `description`, `spentOn` | `{ value, confidence }` | unchanged. For income, `spentOn` is the day the money was received and `description` the source ("Sharma client") |
+| `currency` | ISO 4217 | unchanged |
+| `category` | `{ value, confidence }` | valid for the `type`: expense → `travel, food, fuel, office, utilities, client, medical, shopping, other`; income → `salary, business, freelance, investment, refund, gift, other` (the same lists `POST /expenses` and `POST /income` accept) |
+| `merchant`, `paymentMethod` | string, optional | for income, `merchant` is the payer |
+
+```json
+{ "candidateId": "exp_0fa07fe8dc62", "sourceText": "received 20000 from Sharma client", "type": "income", "ownership": "organizational",
+  "amount": { "value": 20000, "confidence": 0.85 }, "currency": "INR", "category": { "value": "business", "confidence": 0.8 },
+  "description": { "value": "Sharma client", "confidence": 0.75 }, "spentOn": { "value": "2026-12-04", "confidence": 0.6 }, "merchant": "Sharma" }
+```
+
+**What counts as money, and what stays a task.** Money that already moved goes to `expenses`. Something still to do or only expected stays in `candidates`: "I will pay 5000 to the vendor by Friday", "Pay the electricity bill tomorrow", "collect the 20000 from Sharma next week", "payment pending from the client", "कल बिजली का बिल ५०० रुपये भरना है", "kal 500 dena hai". A bare income word needs a clearly marked amount ("Process refund for order 1234" is a task).
+
+**Mixed utterances.** One text can hold several kinds of things. After the usual sentence split the server also cuts at commas, "and", "aur", "और", "आणि" … where a money clause or a birthday / anniversary clause meets its neighbour, so `"paid 450 for the cab, received 20000 from Sharma client, wish Priya on her birthday 14 Feb and submit the GST report by Friday"` returns **2** `expenses` (an expense then an income), **1** `celebrations` (Priya, 14 Feb) and **1** `candidates` (Submit the GST report, due Friday). Lists inside one entry stay whole ("spent 300 on pens, pencils and paper"). This also applies when `multi` is `false`, because money and birthdays are never glued into one task.
+
+**Languages (heuristic and Gemini).** English, Hinglish (Latin letters), Hindi, Marathi, Gujarati, Bengali, Tamil, Telugu, Kannada, Malayalam, Punjabi and Urdu, including their digits (०-९, ০-৯, ௦-௯, ۰-۹ …), currency words (रुपये, રૂપિયા, টাকা, ரூபாய், రూపాయలు, ರೂಪಾಯಿ, രൂപ, ਰੁਪਏ, روپے) and "thousand / lakh" words. The heuristic word lists for the languages other than English and Hindi/Marathi are not reviewed by native speakers.
+
+**Inputs the server uses.** `accountType` (from the caller's token) is the ownership default for both engines; it is not a request field. Prompt versions: heuristic `extract-v5` / `expense-v2`, Gemini `gemini-extract-v4` / `gemini-expense-v3`. With Gemini, an invalid or missing `type` becomes `expense`, an invalid or missing `ownership` becomes the account-type default, and a category that does not belong to the `type` becomes `other`.
 
 ### `POST /ai/parse-celebration`
 
@@ -998,6 +1031,15 @@ The expenses rough book is the **Accounts** page: it also records money received
 * **Income categories** (`category`): `salary | business | freelance | investment | refund | gift | other`. Expense categories are unchanged and are rejected for income (422 `fields.category` "Pick a category") and vice versa. Wording: "Describe the income".
 * `clientId` idempotency is per prefix. Voice/quick-add (`/ai/...`) still only produces **expenses**.
 * **Not migrated yet**: when `expenses.entry_type` does not exist, every `/income*` route answers **503 `FEATURE_UNAVAILABLE`** ("Income tracking is not available on this server yet") and `/expenses*` keeps working unchanged. An older server without these routes answers 404. Clients treat 404/503 on `/income` as "income not available" and must never fall back to `/expenses`.
+
+
+### Personal or organizational (`ownership`, migration 012)
+
+Every expense and income entry is **personal** or **organizational**. `Expense.ownership` (`"personal" | "organizational"`) is always present in responses; `POST` and `PATCH` (on both `/expenses` and `/income`) accept it optionally (422 `fields.ownership` for another value). When it is not sent, the workspace decides: a business workspace's entries are organizational, an individual workspace's are personal, which is how every row saved before the migration reads, so old data does not change. An individual account may also tag an entry organizational (a label, there is nobody else in the workspace).
+
+- `scope=mine` lists the caller's own entries of both kinds; the optional query `ownership=personal|organizational` narrows it (422 for another value). `…/summary` honours it.
+- `scope=team` (business + `expense.view_all`) shows **organizational entries only**: a colleague's personal expense or income is never shown to the team or to admins. (`ownership` is ignored there.)
+- Without the migration the column is simply absent: the workspace rule above applies everywhere and `ownership` in a request is ignored.
 
 ---
 

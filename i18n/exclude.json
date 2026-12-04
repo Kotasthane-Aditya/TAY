@@ -3,6 +3,7 @@
   "web": [
     "i18n/",
     "lib/voice/",
+    "lib/smartCapture.ts",
     "store/voiceStore.ts",
     "hooks/useSpeechRecognition.ts",
     "hooks/useAudioRecorder.ts",

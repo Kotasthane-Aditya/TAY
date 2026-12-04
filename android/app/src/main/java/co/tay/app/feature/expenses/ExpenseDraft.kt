@@ -2,13 +2,16 @@ package co.tay.app.feature.expenses
 
 import co.tay.app.data.remote.dto.ExpenseCandidate
 import co.tay.app.data.remote.dto.ExtractionLink
+import co.tay.app.domain.model.EntryType
 import co.tay.app.domain.model.ExpenseCategory
+import co.tay.app.domain.model.Ownership
 import java.time.LocalDate
 import java.util.Locale
 
 /** Fields a user can correct on an expense suggestion (sent back as `extraction.corrections`). */
 enum class ExpenseField(val wire: String) {
     Amount("amount"), Category("category"), Description("description"), SpentOn("spentOn"), Merchant("merchant"),
+    Type("type"), Ownership("ownership"),
 }
 
 /**
@@ -29,25 +32,40 @@ data class ExpenseDraft(
     val paymentMethod: String? = null,
     val corrections: List<ExpenseField> = emptyList(),
     val original: ExpenseCandidate,
+    /** Expense or income: decides the endpoint (`/expenses` or `/income`) and which categories are offered. */
+    val type: EntryType = EntryType.Expense,
+    /** Personal or organizational: sent with the entry. */
+    val ownership: Ownership = Ownership.Personal,
+    /** True when the user turned another kind of item into this one in the review: it is no longer the assistant's suggestion. */
+    val converted: Boolean = false,
 ) {
+    /** Expense ⇄ income. A category that does not exist on the other side becomes "Other" (the one both sides share). */
+    fun withType(next: EntryType): ExpenseDraft =
+        if (next == type) this else copy(type = next, category = category.takeIf { it.isValidFor(next) } ?: ExpenseCategory.Other)
+
     /** Applies [change] and records [field] as corrected (once). */
     fun edited(field: ExpenseField?, change: (ExpenseDraft) -> ExpenseDraft): ExpenseDraft {
         val next = change(this)
         return if (field == null || field in corrections) next else next.copy(corrections = corrections + field)
     }
 
+    /** A converted item was not suggested as money, so it is not linked to the extraction (the server would count a correction it cannot name). */
     fun extractionLink(extractionId: String?): ExtractionLink? =
-        extractionId?.takeIf { it.isNotBlank() }?.let { ExtractionLink(it, candidateId, corrections.map { f -> f.wire }) }
+        if (converted) null else extractionId?.takeIf { it.isNotBlank() }?.let { ExtractionLink(it, candidateId, corrections.map { f -> f.wire }) }
 
     val issues: Map<ExpenseField, String> get() = ExpenseRules.issues(amount, description, spentOn)
 }
 
-fun ExpenseCandidate.toDraft(): ExpenseDraft = ExpenseDraft(
+/** [defaultOwnership]: used when the assistant did not hear "personal" or "organizational" (the review passes the account type's default). */
+fun ExpenseCandidate.toDraft(defaultOwnership: Ownership = Ownership.Personal): ExpenseDraft = ExpenseDraft(
     candidateId = candidateId,
     sourceText = sourceText,
     amount = formatAmountInput(amount.value),
     currency = currency,
-    category = category.value,
+    // An income candidate never keeps an expense-only category (and vice versa).
+    category = category.value.takeIf { it.isValidFor(type) } ?: ExpenseCategory.Other,
+    type = type,
+    ownership = ownership ?: defaultOwnership,
     description = description.value,
     spentOn = spentOn.value,
     merchant = merchant.orEmpty(),

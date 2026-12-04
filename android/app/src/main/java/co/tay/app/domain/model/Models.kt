@@ -382,6 +382,24 @@ enum class EntryType(val wire: String) {
 }
 
 /**
+ * Whose money an Accounts entry is: the person's own ([Personal]) or the organisation's ([Organizational]). The server decides
+ * when it is not told: business workspaces are organizational, individual ones personal ([defaultFor]).
+ */
+@Serializable
+enum class Ownership(val wire: String) {
+    @SerialName("personal") Personal("personal"),
+    @SerialName("organizational") Organizational("organizational");
+
+    companion object {
+        /** Null for a missing or unknown value (an older server, an older cached row). */
+        fun fromWire(value: String?): Ownership? = entries.firstOrNull { it.wire.equals(value?.trim(), ignoreCase = true) }
+
+        /** The workspace rule the server applies when `ownership` is not sent. */
+        fun defaultFor(accountType: AccountType?): Ownership = if (accountType == AccountType.Business) Organizational else Personal
+    }
+}
+
+/**
  * One enum for both kinds of entry (the wire names are what the API uses). Expense categories are the first nine;
  * `salary..gift` are income-only; [Other] belongs to both. Always go through [forType] when offering a choice, so an
  * expense picker never shows income categories and vice versa.
@@ -414,6 +432,8 @@ data class Expense(
     val id: String,
     /** Missing on servers that predate income: those entries are expenses. */
     val type: EntryType = EntryType.Expense,
+    /** Personal or organizational. Null on servers that predate it (and on old cached rows): [ownershipFor] gives the workspace default. */
+    val ownership: Ownership? = null,
     val orgId: String? = null,
     val userId: String = "",
     val userName: String? = null,
@@ -429,7 +449,10 @@ data class Expense(
     val createdAt: String = "",
     val updatedAt: String? = null,
     val pendingSync: Boolean = false,
-)
+) {
+    /** What the entry is, for display and filtering: the stored value, else the rule of the account type the user has. */
+    fun ownershipFor(accountType: AccountType?): Ownership = ownership ?: Ownership.defaultFor(accountType)
+}
 
 @Serializable
 data class DirectoryEntry(
@@ -440,6 +463,8 @@ data class DirectoryEntry(
     val active: Boolean = true,
     val role: SystemRole = SystemRole.Employee,
     val departmentId: String? = null,
+    /** The person's post (see [Designation]); null for individuals and people without a post. */
+    val designationId: String? = null,
 )
 
 /** Server-side conflict payload holder (kept generic: the server sends the task copy in `error.current`). */

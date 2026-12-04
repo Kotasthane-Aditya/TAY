@@ -1,7 +1,7 @@
 // Pure rules for the Accounts page (expenses + income). No React, no I/O: unit-tested with node --test.
 // Imports use relative `.ts` paths (and `import type`) so the node test runner can load this file directly.
 import type { ExpenseQuery } from '../api/contracts.ts'
-import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, type EntryType, type Expense } from '../types/models.ts'
+import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, type EntryType, type Expense, type Ownership } from '../types/models.ts'
 
 /**
  * Translation marker for the extraction tool. This file is loaded by the plain-Node test runner (no `@/` alias, no React), so it
@@ -24,6 +24,38 @@ export function onlyType<T extends { type?: EntryType | string | null }>(items: 
 /** Stamps the type on an entry coming back from an endpoint (so old servers' rows become explicit expenses). */
 export function withEntryType<T extends { type?: EntryType | string | null }>(e: T, type: EntryType): T & { type: EntryType } {
   return { ...e, type }
+}
+
+// ---------- Ownership (personal or organizational) ----------
+
+export const OWNERSHIPS: readonly Ownership[] = ['personal', 'organizational']
+
+/** English keys: the place that shows one calls `t(label)`. */
+export const OWNERSHIP_LABEL: Record<Ownership, string> = { personal: tx('Personal'), organizational: tx('Organizational') }
+
+export const isOwnership = (v: unknown): v is Ownership => v === 'personal' || v === 'organizational'
+
+/** A business workspace's money is the organization's; an individual's is their own. */
+export function defaultOwnership(accountType: string | undefined | null): Ownership {
+  return accountType === 'business' ? 'organizational' : 'personal'
+}
+
+/** The entry's ownership. Older servers (and rows saved before the feature) omit it: the account type decides. */
+export function ownershipOf(e: { ownership?: Ownership | string | null }, accountType: string | undefined | null): Ownership {
+  return isOwnership(e.ownership) ? e.ownership : defaultOwnership(accountType)
+}
+
+/** The "My ..." views' filter: everything, or one ownership. */
+export type OwnershipFilter = 'all' | Ownership
+
+/** Reads `?ownership=`. Anything unknown means All. */
+export function parseOwnershipFilter(raw: string | null | undefined): OwnershipFilter {
+  return isOwnership(raw) ? raw : 'all'
+}
+
+/** Team views only ever hold the organization's money: a colleague's personal entry is dropped here even if a server sent it. */
+export function organizationalOnly<T extends { ownership?: Ownership | string | null }>(items: readonly T[]): T[] {
+  return items.filter((e) => ownershipOf(e, 'business') === 'organizational')
 }
 
 // ---------- Categories ----------
@@ -155,8 +187,9 @@ export function isIncomeUnavailable(err: unknown): boolean {
 // ---------- Offline cache / pending overlay filtering ----------
 
 /** Same filters the server applies, for the IndexedDB cache and unsynced entries. Type is always enforced. */
-export function filterEntriesLocally(list: readonly Expense[], q: ExpenseQuery, type: EntryType): Expense[] {
+export function filterEntriesLocally(list: readonly Expense[], q: ExpenseQuery, type: EntryType, accountType?: string): Expense[] {
   let out = onlyType(list, type)
+  if (q.ownership) out = out.filter((e) => ownershipOf(e, accountType) === q.ownership)
   if (q.from) out = out.filter((e) => e.spentOn >= q.from!)
   if (q.to) out = out.filter((e) => e.spentOn <= q.to!)
   const cats = q.category?.length ? keepCategories(type, q.category) : undefined

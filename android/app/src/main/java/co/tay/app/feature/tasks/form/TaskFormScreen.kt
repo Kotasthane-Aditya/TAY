@@ -81,6 +81,8 @@ fun TaskFormScreen(
     onBack: () -> Unit,
     onSaved: (taskId: String?, created: Boolean) -> Unit,
     onVoice: () -> Unit,
+    /** Smart capture found more than one task, or an expense, income or date: open the capture review screen. */
+    onReview: () -> Unit = {},
     vm: TaskFormViewModel = hiltViewModel(),
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -91,31 +93,40 @@ fun TaskFormScreen(
     val rows = remember(state.polish, lookups) { state.polish?.let { vm.polishRows(it, lookups) }.orEmpty() }
     TaskFormContent(
         state, lookups, uploads, pickers, rows, vm, onBack, onVoice,
-        voiceCard = if (state.editing) null else ({ NewTaskVoiceCard(vm, state.showAssign, state.resetTick) }),
+        voiceCard = if (state.editing) null else ({ NewTaskVoiceCard(vm, state.showAssign, state.resetTick, onReview) }),
     )
 }
 
 /**
- * The AI voice / typing card of New task (same card as Assign tasks and the Accounts quick-add): "Fill form" reads the sentence
- * and fills the title, deadline, priority, category and follow-up below. For people who may pick assignees it also matches the
- * names in the sentence; for everyone else the task stays their own. Nothing is saved until "Create task".
+ * The smart capture card of New task (same card as Assign tasks and the Accounts quick-add): it takes a task, an expense or income,
+ * or a birthday or anniversary, in any language. Exactly one task fills the title, deadline, priority, category and follow-up
+ * below, as before; anything else (an expense, income, a date, or several items) opens the capture review screen, and a sentence
+ * the assistant could not file gets a friendly message. For people who may pick assignees it also matches the names in the
+ * sentence; for everyone else the task stays their own. Nothing is saved until the user presses Create task (or Save on the review).
  */
 @Composable
-private fun NewTaskVoiceCard(actions: TaskFormActions, canAssign: Boolean, resetTick: Int, voiceVm: TaskVoiceViewModel = hiltViewModel()) {
+private fun NewTaskVoiceCard(actions: TaskFormActions, canAssign: Boolean, resetTick: Int, onReview: () -> Unit, voiceVm: TaskVoiceViewModel = hiltViewModel()) {
     val voiceActions = rememberVoiceCapture(voiceVm.voice)
     val assign by androidx.compose.runtime.rememberUpdatedState(canAssign)
+    val openReview by androidx.compose.runtime.rememberUpdatedState(onReview)
     LaunchedEffect(voiceVm) {
-        voiceVm.events.collect { e -> if (e is TaskVoiceEvent.Fill) actions.edit { f -> TaskFormLogic.applyFill(f, e.fill, assign) } }
+        voiceVm.events.collect { e ->
+            when (e) {
+                is TaskVoiceEvent.Fill -> actions.edit { f -> TaskFormLogic.applyFill(f, e.fill, assign) }
+                TaskVoiceEvent.OpenReview -> openReview()
+            }
+        }
     }
     // "Save & add another" starts a new task: the old sentence and its summary go too.
     LaunchedEffect(resetTick) { if (resetTick > 0) voiceVm.clear() }
     TaskVoiceCard(
-        voiceVm, voiceActions, onFill = { voiceVm.fill(matchPeople = assign) },
-        placeholder = tr("e.g. Send Q3 report to finance by Friday"),
-        fieldDescription = tr("Describe the task"), micDescription = tr("Dictate a task"),
-        idleHint = tr("Type or dictate. The assistant fills in the title, deadline, priority and category for you to review."),
-        offlineHint = tr("You're offline. Built-in rules will read it; review the form before creating the task."),
+        voiceVm, voiceActions, onFill = { voiceVm.fill(matchPeople = assign, smart = true) },
+        placeholder = tr("e.g. Call the bank tomorrow, spent 450 on a cab, or Priya's birthday is 12 March"),
+        fieldDescription = tr("Describe a task, an expense or income, or a birthday or anniversary"), micDescription = tr("Dictate a task, an expense or income, or a date"),
+        idleHint = tr("Type or say a task, an expense or income, or a birthday or anniversary, in any language. You check everything before it is saved."),
+        offlineHint = tr("You're offline. Built-in rules will read it as a task; review the form before creating it."),
         reviewHint = tr("Review the form below, then press Create task."), assigneeHints = canAssign, warnNoAssignee = false,
+        fillLabel = tr("Capture"),
     )
 }
 

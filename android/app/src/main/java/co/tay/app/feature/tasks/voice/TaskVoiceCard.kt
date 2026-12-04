@@ -19,6 +19,7 @@ import co.tay.app.feature.capture.VoiceCaptureBox
 import co.tay.app.feature.capture.VoiceConsentDialogHost
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Sparkles
+import com.composables.icons.lucide.Users
 
 /**
  * The AI voice / typing card of the task forms (New task, Assign tasks): the app-wide voice box, then "Fill form" and "Clear",
@@ -46,6 +47,8 @@ fun TaskVoiceCard(
     modifier: Modifier = Modifier,
     assigneeHints: Boolean = false,
     warnNoAssignee: Boolean = assigneeHints,
+    /** New task's smart capture names its button differently ("Capture"): the sentence may become more than a filled form. */
+    fillLabel: String? = null,
 ) {
     val voiceState by voiceVm.state.collectAsStateWithLifecycle()
     VoiceConsentDialogHost(voiceVm.voice)
@@ -59,7 +62,7 @@ fun TaskVoiceCard(
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TayButton(
-                        tr("Fill form"), onFill, Modifier.weight(1f), loading = voiceState.busy,
+                        fillLabel ?: tr("Fill form"), onFill, Modifier.weight(1f), loading = voiceState.busy,
                         enabled = !voiceState.busy && !voiceState.voice.isActive && !voiceState.voice.transcribing, leadingIcon = Lucide.Sparkles,
                     )
                     TayButton(
@@ -69,6 +72,8 @@ fun TaskVoiceCard(
                 }
             }
             voiceState.message?.let { InfoBanner(it, tone = Tone.Warning) }
+            // Smart capture (New task): what the assistant understood, in a few words.
+            voiceState.understood?.let { InfoBanner(tr("Understood: {summary}.", "summary" to it), tone = Tone.Info, icon = Lucide.Sparkles) }
             voiceState.result?.let { r ->
                 InfoBanner(
                     tr("Filled from what you said: {fields}. {review}", "fields" to r.filled.joinToString(", "), "review" to reviewHint) +
@@ -76,7 +81,14 @@ fun TaskVoiceCard(
                     tone = Tone.Success, icon = Lucide.Sparkles,
                 )
                 if (assigneeHints) {
-                    if (warnNoAssignee && r.assigneeIds.isEmpty()) InfoBanner(tr("No assignee was found in what you said. Choose people below."), tone = Tone.Warning)
+                    // "all the Operations Executive people": say who that turned out to be, and warn about a post nobody holds.
+                    r.posts.forEach { p ->
+                        InfoBanner(tr("{post}: {count, plural, one {# person} other {# people}} will get this task.", "post" to p.name, "count" to p.count), tone = Tone.Info, icon = Lucide.Users)
+                    }
+                    r.emptyPosts.forEach { name ->
+                        InfoBanner(tr("Nobody holds the post {post} yet, so nobody was assigned. Add people to it under Hierarchy, or pick people below.", "post" to name), tone = Tone.Warning)
+                    }
+                    if (warnNoAssignee && r.assigneeIds.isEmpty() && r.emptyPosts.isEmpty()) InfoBanner(tr("No assignee was found in what you said. Choose people below."), tone = Tone.Warning)
                     if (r.ambiguous.isNotEmpty()) InfoBanner(tr("More than one person is called {names}. Pick the right one under Assignees.", "names" to r.ambiguous.joinToString(", ")), tone = Tone.Warning)
                 }
             }

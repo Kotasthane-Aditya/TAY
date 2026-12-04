@@ -13,10 +13,12 @@ import co.tay.app.core.sync.OutboxOp
 import co.tay.app.data.remote.dto.ExpenseQuery
 import co.tay.app.data.remote.dto.ExpenseSummaryResponse
 import co.tay.app.data.remote.dto.TaskQuery
+import co.tay.app.domain.model.AccountType
 import co.tay.app.domain.model.DirectoryEntry
 import co.tay.app.domain.model.EntryType
 import co.tay.app.domain.model.Expense
 import co.tay.app.domain.model.ExpenseCategory
+import co.tay.app.domain.model.Ownership
 import co.tay.app.domain.model.Perm
 import co.tay.app.domain.model.Task
 import co.tay.app.domain.model.TaskStatus
@@ -53,11 +55,13 @@ data class ExpenseFilters(
     val categories: Set<ExpenseCategory> = emptySet(),
     val members: Set<String> = emptySet(),
     val query: String = "",
+    /** The "My …" views only: null shows both, otherwise just personal or just organizational entries. */
+    val ownership: Ownership? = null,
 ) {
     val type: EntryType get() = view.type
     val range: DateRange get() = ExpenseStats.rangeFor(preset, customFrom, customTo)
     val customInvalid: Boolean get() = ExpenseStats.customInvalid(preset, customFrom, customTo)
-    val hasFilters: Boolean get() = query.isNotBlank() || categories.isNotEmpty() || members.isNotEmpty()
+    val hasFilters: Boolean get() = query.isNotBlank() || categories.isNotEmpty() || members.isNotEmpty() || ownership != null
 }
 
 data class ExpensesUiState(
@@ -65,6 +69,8 @@ data class ExpensesUiState(
     val canTeam: Boolean = false,
     val currency: String = "INR",
     val userId: String? = null,
+    /** Decides what an entry without an ownership counts as (older servers and older cached rows). */
+    val accountType: AccountType? = null,
     val list: Loadable<List<Expense>> = Loadable.Loading,
     val cards: PeriodCards? = null,
     val summary: ExpenseSummaryResponse? = null,
@@ -83,6 +89,10 @@ data class ExpensesUiState(
     /** `/income*` answered 404 / 503 FEATURE_UNAVAILABLE: the income views explain it instead of showing an error. */
     val incomeUnavailable: Boolean get() = type == EntryType.Income && (list as? Loadable.Failed)?.error?.isIncomeUnavailable == true
     val items: List<Expense> get() = (list as? Loadable.Content)?.data.orEmpty()
+    /** What a new entry starts as: personal for individual accounts, organizational for business ones. */
+    val defaultOwnership: Ownership get() = Ownership.defaultFor(accountType)
+    /** The team views only ever hold organizational entries (the server hides personal ones there), so the filter is for "My …" only. */
+    val showOwnershipFilter: Boolean get() = !team
 }
 
 sealed interface ExpensesEvent { data class Share(val intent: Intent) : ExpensesEvent }
@@ -102,7 +112,7 @@ class ExpensesViewModel @Inject constructor(
     private val canTeam = AccountsView.canSeeTeam(user)
     private val currency = session.organizationFlow.value?.currency ?: "INR"
 
-    private val _state = MutableStateFlow(ExpensesUiState(canTeam = canTeam, currency = currency, userId = user?.id))
+    private val _state = MutableStateFlow(ExpensesUiState(canTeam = canTeam, currency = currency, userId = user?.id, accountType = user?.accountType))
     val state: StateFlow<ExpensesUiState> = _state.asStateFlow()
     private val refreshTick = MutableStateFlow(0)
     private val _events = Channel<ExpensesEvent>(Channel.BUFFERED)
@@ -128,7 +138,8 @@ class ExpensesViewModel @Inject constructor(
     fun setView(view: AccountsView) {
         val target = AccountsView.resolve(view, canTeam)
         if (target == _state.value.filters.view) return
-        _state.update { it.copy(filters = it.filters.copy(view = target, categories = emptySet(), members = emptySet()), list = Loadable.Loading, cards = null, summary = null, summaryError = null) }
+        // The ownership filter belongs to the "My …" views: it is dropped when moving to a team view.
+        _state.update { it.copy(filters = it.filters.copy(view = target, categories = emptySet(), members = emptySet(), ownership = it.filters.ownership.takeIf { !target.team }), list = Loadable.Loading, cards = null, summary = null, summaryError = null) }
     }
     fun setPreset(p: DatePreset) = updateFilters { it.copy(preset = p) }
     fun setCustomFrom(d: LocalDate?) = updateFilters { it.copy(customFrom = d) }
@@ -136,7 +147,8 @@ class ExpensesViewModel @Inject constructor(
     fun setCategories(c: Set<ExpenseCategory>) = updateFilters { it.copy(categories = c) }
     fun setMembers(m: Set<String>) = updateFilters { it.copy(members = m) }
     fun setQuery(q: String) = updateFilters { it.copy(query = q) }
-    fun clearFilters() = updateFilters { it.copy(categories = emptySet(), members = emptySet(), query = "") }
+    fun setOwnership(o: Ownership?) = updateFilters { it.copy(ownership = o) }
+    fun clearFilters() = updateFilters { it.copy(categories = emptySet(), members = emptySet(), query = "", ownership = null) }
 
     private fun updateFilters(change: (ExpenseFilters) -> ExpenseFilters) = _state.update { it.copy(filters = change(it.filters)) }
 
@@ -156,6 +168,7 @@ class ExpensesViewModel @Inject constructor(
         val query = ExpenseQuery(
             type = view.type, from = range.from.toString(), to = range.to.toString(), category = f.categories.toList(), scope = scope,
             userId = if (team) f.members.toList() else emptyList(), q = f.query.trim().ifBlank { null },
+            ownership = if (team) null else f.ownership,
         )
         val today = LocalDate.now()
         val listD = async { expenses.list(query) }
@@ -181,12 +194,12 @@ class ExpensesViewModel @Inject constructor(
 
     fun openNew(description: String = "") {
         if (_state.value.incomeUnavailable) return
-        _state.update { it.copy(form = ExpenseForm.forNew(currency, description.take(200), it.type)) }
+        _state.update { it.copy(form = ExpenseForm.forNew(currency, description.take(200), it.type, it.defaultOwnership)) }
         loadLinkableTasks()
     }
 
     fun openEdit(e: Expense) {
-        _state.update { it.copy(form = ExpenseForm.forEdit(e)) }
+        _state.update { it.copy(form = ExpenseForm.forEdit(e, it.accountType)) }
         loadLinkableTasks()
     }
 

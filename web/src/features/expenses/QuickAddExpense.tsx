@@ -78,10 +78,10 @@ export function QuickAddExpense({ currency, onManual }: { currency: string; onMa
           referenceTime: new Date().toISOString(),
           source,
         })
-        result = { extractionId: res.extractionId, provider: res.provider, drafts: res.expenses.map(toExpenseDraft), source }
+        result = { extractionId: res.extractionId, provider: res.provider, drafts: res.expenses.map((c) => toExpenseDraft({ ...c, type: 'expense' }, user?.accountType)), source }
       } catch (e) {
         if (!(e instanceof ApiError) || !(e.retryable || e.code === 'AI_UNAVAILABLE')) throw e
-        result = { provider: 'heuristic', drafts: (await parseLocally(t, currency)).map(toExpenseDraft), source }
+        result = { provider: 'heuristic', drafts: (await parseLocally(t, currency)).map((c) => toExpenseDraft({ ...c, type: 'expense' }, user?.accountType)), source }
       }
       if (!result.drafts.length) {
         setParsed(undefined)
@@ -121,6 +121,7 @@ export function QuickAddExpense({ currency, onManual }: { currency: string; onMa
     try {
       for (const d of drafts) {
         const res = await expenseCommands.create({
+          ownership: d.ownership,
           amount: parseAmountInput(d.amount),
           currency: d.currency,
           category: d.category,

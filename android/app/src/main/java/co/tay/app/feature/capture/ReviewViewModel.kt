@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import co.tay.app.core.common.ApplicationScope
 import co.tay.app.core.common.AppResult
+import co.tay.app.core.common.Ids
 import co.tay.app.core.datastore.UserPreferences
 import co.tay.app.core.network.NetworkMonitor
 import co.tay.app.core.session.SessionManager
@@ -11,6 +12,8 @@ import co.tay.app.core.utilities.Format
 import co.tay.app.core.voice.VoiceFactory
 import co.tay.app.data.remote.dto.CreateExpenseRequest
 import co.tay.app.domain.model.Category
+import co.tay.app.domain.model.EntryType
+import co.tay.app.domain.model.Ownership
 import co.tay.app.domain.model.DirectoryEntry
 import co.tay.app.domain.model.ExpenseSource
 import co.tay.app.domain.model.Perm
@@ -38,7 +41,11 @@ import javax.inject.Inject
 enum class ReviewStatus { Empty, Review, Saving, Done }
 
 data class SavedTask(val candidateId: String, val id: String, val title: String, val queued: Boolean)
-data class SavedExpenseItem(val candidateId: String, val id: String, val description: String, val amount: Double, val currency: String, val queued: Boolean)
+data class SavedExpenseItem(
+    val candidateId: String, val id: String, val description: String, val amount: Double, val currency: String, val queued: Boolean,
+    /** Expense or income, personal or organizational: the done screen says where each one went. */
+    val type: EntryType = EntryType.Expense, val ownership: Ownership = Ownership.Personal,
+)
 
 data class SavedCelebrationItem(val candidateId: String, val id: String, val name: String)
 
@@ -70,8 +77,23 @@ data class ReviewUiState(
     val people: List<DirectoryEntry> = emptyList(),
     val speaking: Boolean = false,
     val speechNotice: String? = null,
+    /** Personal for individual accounts, organizational for business ones: what a money card starts with when the sentence did not say. */
+    val defaultOwnership: Ownership = Ownership.Personal,
+    /** Set once the screen has gone to [autoDestination], so coming back to the done screen never bounces the user out again. */
+    val destinationHandled: Boolean = false,
 ) {
     val queuedSaves: Int get() = savedTasks.count { it.queued } + savedExpenses.count { it.queued }
+    /** "2 tasks, 1 personal expense & 1 organizational income" for what is ticked (the header and the save button). */
+    val selectedSummary: String get() = detailedSummary(selectedTasks, expenses.filter { it.include }.kinds(), selectedCelebrations)
+    /** The same for what was saved (the done screen). */
+    val savedSummary: String get() = detailedSummary(savedTasks.size, savedExpenses.map { MoneyKind(it.type, it.ownership) }, savedCelebrations.size)
+    /** The places the saved items went to, in a fixed order. */
+    val destinations: List<Destination> get() = Destination.of(savedTasks.size, savedExpenses.size, savedCelebrations.size)
+    /**
+     * Where to go straight after saving: the one place everything went to, or null when the items went to several places (the done
+     * screen then offers a button for each) or something is still waiting to sync (the screen has to say so).
+     */
+    val autoDestination: Destination? get() = if (status == ReviewStatus.Done && queuedSaves == 0 && !destinationHandled) destinations.singleOrNull() else null
     val issues: List<ReviewIssue> get() = ReviewLogic.issues(candidates, expenses, celebrations, savedCelebrations.map { it.candidateId }.toSet())
     val selectedTasks: Int get() = candidates.count { it.include }
     val selectedExpenses: Int get() = expenses.count { it.include }
@@ -96,9 +118,14 @@ class ReviewViewModel @Inject constructor(
     @ApplicationScope private val appScope: CoroutineScope,
 ) : ViewModel() {
     private val speech = voice.speechOutput()
+    /** Idempotency key per money card (candidate id), so a retry never creates a second entry. */
+    private val clientIds = mutableMapOf<String, String>()
     private val user = auth.currentUser
     private val _state = MutableStateFlow(
-        ReviewUiState(userId = user?.id.orEmpty(), canAssign = user?.can(Perm.TASK_ASSIGN) == true, showKind = user?.isBusiness == false, online = monitor.isOnline.value),
+        ReviewUiState(
+            userId = user?.id.orEmpty(), canAssign = user?.can(Perm.TASK_ASSIGN) == true, showKind = user?.isBusiness == false, online = monitor.isOnline.value,
+            defaultOwnership = Ownership.defaultFor(user?.accountType),
+        ),
     )
     val state: StateFlow<ReviewUiState> = _state.asStateFlow()
 
@@ -123,7 +150,7 @@ class ReviewViewModel @Inject constructor(
                 status = if (p.taskCount + p.expenseCount + p.celebrationCount > 0) ReviewStatus.Review else ReviewStatus.Empty,
                 payload = p,
                 candidates = p.extraction.candidates.map { c -> ReviewLogic.toDraft(c, uid, it.defaultKind) },
-                expenses = p.extraction.expenses.map { e -> e.toDraft() },
+                expenses = p.extraction.expenses.map { e -> e.toDraft(it.defaultOwnership) },
                 celebrations = p.extraction.celebrations.mapIndexed { i, c -> MyCelebrationRules.fromCandidate(c, i) },
                 celebrationOriginals = p.extraction.celebrations.mapIndexed { i, c -> MyCelebrationRules.fromCandidate(c, i) },
             )
@@ -151,6 +178,20 @@ class ReviewViewModel @Inject constructor(
     /** Birthday / anniversary cards: any field, or the include toggle. */
     fun editCelebration(id: String, change: (CelebrationDraft) -> CelebrationDraft) = _state.update { s ->
         s.copy(celebrations = s.celebrations.map { if (it.candidateId == id) change(it) else it }, celebrationErrors = s.celebrationErrors - id, error = null)
+    }
+
+    /** "This is not a task, it is an expense": files the item as [to] (see [ReviewKinds.change]). Saved items stay as they are. */
+    fun changeKind(id: String, to: ItemKind) = _state.update { s ->
+        if (s.saving || s.candidates.any { it.candidateId == id && it.savedTaskId != null } || s.savedExpenses.any { it.candidateId == id } || s.savedCelebrations.any { it.candidateId == id }) return@update s
+        val ctx = KindContext(
+            userId = s.userId, taskKind = s.defaultKind, ownership = s.defaultOwnership,
+            currency = runCatching { auth.organizationFlow.value?.currency }.getOrNull() ?: "INR",
+        )
+        val next = ReviewKinds.change(ReviewDrafts(s.candidates, s.expenses, s.celebrations), id, to, ctx)
+        s.copy(
+            candidates = next.tasks, expenses = next.expenses, celebrations = next.dates, error = null,
+            taskErrors = s.taskErrors - id, expenseErrors = s.expenseErrors - id, celebrationErrors = s.celebrationErrors - id,
+        )
     }
 
     fun acceptAll() = _state.update { s ->
@@ -200,14 +241,17 @@ class ReviewViewModel @Inject constructor(
             for (x in _state.value.expenses.filter { it.include && it.candidateId !in _state.value.savedExpenses.map { e -> e.candidateId } }) {
                 val amount = ExpenseRules.parseAmount(x.amount) ?: continue
                 val request = CreateExpenseRequest(
+                    // One idempotency key per card: a retry after a failure sends the same key, so the server never records it twice.
+                    clientId = clientIds.getOrPut(x.candidateId) { Ids.uid("c") },
                     amount = amount, currency = x.currency, category = x.category, description = x.description.trim(), spentOn = x.spentOn,
                     paymentMethod = x.paymentMethod, merchant = x.merchant.trim().ifBlank { null },
                     source = if (payload.source == CaptureSource.Voice) ExpenseSource.Voice else ExpenseSource.Text,
                     extraction = x.extractionLink(extractionId),
+                    ownership = x.ownership,
                 )
-                when (val r = expenses.create(request)) {
+                when (val r = expenses.create(request, x.type)) {
                     is AppResult.Success -> _state.update { st ->
-                        st.copy(savedExpenses = st.savedExpenses + SavedExpenseItem(x.candidateId, r.value.data.id, r.value.data.description, r.value.data.amount, r.value.data.currency, r.value.queued))
+                        st.copy(savedExpenses = st.savedExpenses + SavedExpenseItem(x.candidateId, r.value.data.id, r.value.data.description, r.value.data.amount, r.value.data.currency, r.value.queued, x.type, x.ownership))
                     }
                     is AppResult.Failure -> {
                         _state.update { it.copy(status = ReviewStatus.Review, error = "Couldn't save: ${r.error.message}", expenseErrors = it.expenseErrors + (x.candidateId to r.error.fields)) }
@@ -242,7 +286,7 @@ class ReviewViewModel @Inject constructor(
         viewModelScope.launch {
             draftId?.let { runCatching { ai.deleteDraft(it) } }
             session.clear()
-            _state.update { ReviewUiState(userId = it.userId, canAssign = it.canAssign, showKind = it.showKind, defaultKind = it.defaultKind, online = it.online, categories = it.categories, people = it.people) }
+            _state.update { ReviewUiState(userId = it.userId, canAssign = it.canAssign, showKind = it.showKind, defaultKind = it.defaultKind, online = it.online, categories = it.categories, people = it.people, defaultOwnership = it.defaultOwnership) }
         }
     }
 
@@ -254,6 +298,9 @@ class ReviewViewModel @Inject constructor(
     }
 
     fun stopSpeaking() = speech.stop()
+
+    /** The screen has moved on to the single destination: do not do it again. */
+    fun destinationHandled() = _state.update { it.copy(destinationHandled = true) }
 
     override fun onCleared() {
         speech.release()

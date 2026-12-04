@@ -26,6 +26,8 @@ fun NavGraphBuilder.tasksGraph(nav: NavHostController) {
                 if (id != null) nav.navigate(TaskDetail(id)) { popUpTo<TaskNew> { inclusive = true } } else nav.popBackStack()
             },
             onVoice = { nav.navigateTopLevel(Capture) },
+            // Smart capture: the capture review screen shows what was found (and the user saves it from there).
+            onReview = { nav.navigate(CaptureReview) },
         )
     }
     composable<TaskEdit> {
