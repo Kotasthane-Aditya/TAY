@@ -39,13 +39,16 @@ test('legacy scope sent with kind', () => {
   assert.equal(legacyScopeFor('organizational', false), 'mine', 'created-by-me tasks assigned to others must stay visible to the assigner on an older server')
 })
 
-test('non-business accounts never get a kind', () => {
-  assert.equal(resolveTaskKind({ kind: 'individual', scope: 'org', stored: 'individual', isBusiness: false }), undefined)
+test('every account has a kind; the default list is the one that holds its work', () => {
+  assert.equal(DEFAULT_TASK_KIND, 'organizational')
+  assert.equal(resolveTaskKind({ isBusiness: true }), 'organizational')
+  assert.equal(resolveTaskKind({ isBusiness: false }), 'individual', 'a one-person workspace starts on its personal tasks')
+  assert.equal(resolveTaskKind({ kind: 'organizational', isBusiness: false }), 'organizational')
+  assert.equal(resolveTaskKind({ stored: 'organizational', isBusiness: false }), 'organizational')
+  assert.equal(resolveTaskKind({ scope: 'org', stored: 'organizational', isBusiness: false }), 'individual', 'legacy scope links land on the home list')
 })
 
 test('kind resolution order: ?kind, legacy ?scope, remembered choice, default', () => {
-  assert.equal(DEFAULT_TASK_KIND, 'organizational')
-  assert.equal(resolveTaskKind({ isBusiness: true }), 'organizational')
   assert.equal(resolveTaskKind({ kind: 'individual', stored: 'organizational', isBusiness: true }), 'individual')
   assert.equal(resolveTaskKind({ stored: 'individual', isBusiness: true }), 'individual')
   assert.equal(resolveTaskKind({ kind: 'bogus', stored: 'individual', isBusiness: true }), 'individual')
@@ -55,8 +58,20 @@ test('kind resolution order: ?kind, legacy ?scope, remembered choice, default', 
   assert.equal(resolveTaskKind({ scope: 'weird', stored: 'individual', isBusiness: true }), 'individual')
 })
 
-test('dominantKind picks the kind holding most tasks (ties and empty go to organizational)', () => {
+test('a kind stored on the task (individual accounts) wins over the derived rule', () => {
+  const stored = (kind: 'individual' | 'organizational') => ({ createdBy: ME, assigneeIds: [ME], kind })
+  assert.equal(isIndividualTask(stored('individual'), ME), true)
+  assert.equal(isIndividualTask(stored('organizational'), ME), false)
+  assert.equal(matchesKind(stored('organizational'), 'organizational', ME), true)
+  const all = [stored('individual'), stored('organizational'), stored('organizational'), t(ME, [ME])]
+  assert.equal(filterByKind(all, 'individual', ME).length, 2)
+  assert.equal(filterByKind(all, 'organizational', ME).length, 2)
+})
+
+test('dominantKind picks the kind holding most tasks (ties and empty go to the account home list)', () => {
   assert.equal(dominantKind([t(ME, [ME]), t(ME, [ME]), t('boss', [ME])], ME), 'individual')
   assert.equal(dominantKind([t(ME, [ME]), t('boss', [ME])], ME), 'organizational')
   assert.equal(dominantKind([], ME), 'organizational')
+  assert.equal(dominantKind([], ME, 'individual'), 'individual')
+  assert.equal(dominantKind([t(ME, [ME]), t('boss', [ME])], ME, 'individual'), 'individual')
 })

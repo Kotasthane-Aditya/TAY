@@ -4,6 +4,7 @@ import { AlertTriangle, CheckCircle2, Cloud, CloudOff, FileAudio, GitMerge, Info
 import { ConfirmDialog } from '@/components/ui/Modal'
 import { Badge, Button, Card, CardHeader, EmptyState, PageHeader, Switch } from '@/components/ui/primitives'
 import { fmtDate, fmtRelative, PRIORITY_LABEL, STATUS_LABEL } from '@/lib/format'
+import { isTaskKind, TASK_KIND_LABEL } from '@/lib/taskKind'
 import { localDb, type IntakeDraft, type OutboxItem } from '@/offline/db'
 import { syncEngine } from '@/offline/syncEngine'
 import { useIntakeStore } from '@/store/intakeStore'
@@ -28,6 +29,7 @@ const FIELD_LABEL: Record<string, string> = {
   dueAt: tx('Due'),
   reminderAt: tx('Reminder'),
   assigneeIds: tx('Assignees'),
+  kind: tx('Task kind'),
   changeReason: tx('Reason'),
   note: tx('Note'),
   target: tx('Snooze target'),
@@ -44,6 +46,7 @@ function fmtValue(key: string, v: unknown): string {
   if (typeof v === 'string' && (key.endsWith('At') || key === 'until')) return fmtDate(v, true)
   if (key === 'priority' && typeof v === 'string') return PRIORITY_LABEL[v as keyof typeof PRIORITY_LABEL] ?? v
   if (key === 'status' && typeof v === 'string') return STATUS_LABEL[v as keyof typeof STATUS_LABEL] ?? v
+  if (key === 'kind' && typeof v === 'string' && isTaskKind(v)) return t(TASK_KIND_LABEL[v])
   return String(v)
 }
 

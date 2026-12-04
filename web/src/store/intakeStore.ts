@@ -23,6 +23,8 @@ import { useAuthStore } from './authStore'
 import { expenseCommands } from './expenseStore'
 import { taskCommands } from './taskStore'
 import { useVoiceStore } from './voiceStore'
+import { useUiStore } from './uiStore'
+import type { TaskKind } from '@/lib/taskKind'
 
 export type IntakeStatus = 'idle' | 'listening' | 'paused' | 'extracting' | 'review' | 'saving' | 'done' | 'queued' | 'error'
 
@@ -39,6 +41,8 @@ export interface CandidateDraft {
   tags: string[]
   priority: Priority
   assigneeIds: string[]
+  /** Individual accounts: file as an individual or an organizational task. Unset on older saved drafts (the store then picks the default). */
+  kind?: TaskKind
   followUpEnabled: boolean
   followUpNote: string
   followUpDueAt?: string
@@ -117,6 +121,7 @@ function toDraft(c: C.TaskCandidate, userId: string): CandidateDraft {
     tags: c.tags.value,
     priority: c.priority.value,
     assigneeIds: [userId],
+    kind: useUiStore.getState().taskKind ?? 'individual',
     followUpEnabled: c.followUp.required,
     followUpNote: c.followUp.note ?? '',
     followUpDueAt: c.followUp.dueAt,
@@ -251,6 +256,7 @@ export const useIntakeStore = create<IntakeState>((set, get) => ({
           priority: c.priority,
           dueAt: c.dueAt,
           assigneeIds: c.assigneeIds,
+          kind: c.kind,
           source: source === 'voice' ? 'voice' : 'form',
           followUp: c.followUpEnabled && c.followUpDueAt ? { note: c.followUpNote || 'Follow up', dueAt: c.followUpDueAt, urgency: c.followUpUrgency, aiGenerated: !c.corrections.includes('followUp') } : undefined,
           extraction: extraction ? { extractionId: extraction.extractionId, candidateId: c.candidateId, corrections: c.corrections } : undefined,

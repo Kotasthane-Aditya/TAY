@@ -169,6 +169,7 @@ function createTask(u: User, b: C.CreateTaskRequest): Task {
   validate({
     title: !b.title?.trim() && 'Title is required',
     priority: !['high', 'medium', 'low'].includes(b.priority) && 'Choose a priority',
+    kind: b.kind !== undefined && !isTaskKind(b.kind) && 'Kind must be individual or organizational',
     dueAt: b.dueAt && isNaN(Date.parse(b.dueAt)) && 'Invalid date',
   })
   // Idempotency: offline retries with the same clientId return the original task.
@@ -201,6 +202,8 @@ function createTask(u: User, b: C.CreateTaskRequest): Task {
     teamId: b.teamId,
     orgId: u.orgId && assignees.some((a) => a !== u.id) ? u.orgId : cat?.orgId,
     source: b.source,
+    // Individual accounts store the kind (default individual); business accounts derive it from the assignees.
+    kind: u.accountType === 'business' ? undefined : b.kind === 'organizational' ? 'organizational' : 'individual',
     carryForwardCount: 0,
     attachments: [],
     version: 1,
@@ -549,7 +552,7 @@ route('PATCH', '/tasks/:id', ({ user, params, body }) => {
   // Assignees may only move status; everything else needs edit rights.
   if (isAssigneeOnly && Object.keys(b).some((k) => !['version', 'status'].includes(k))) fail(403, 'FORBIDDEN', 'Only the task owner can change these fields. Request an extension to change the deadline.')
   checkVersion(t, b.version)
-  validate({ title: b.title !== undefined && !b.title.trim() && 'Title is required' })
+  validate({ title: b.title !== undefined && !b.title.trim() && 'Title is required', kind: b.kind !== undefined && !isTaskKind(b.kind) && 'Kind must be individual or organizational' })
 
   if (b.dueAt !== undefined && b.dueAt !== t.dueAt) {
     log(t.id, 'deadline_changed', user.id, 'Deadline changed', { from: t.dueAt, to: b.dueAt ?? undefined, reason: b.changeReason })
@@ -573,6 +576,10 @@ route('PATCH', '/tasks/:id', ({ user, params, body }) => {
   if (b.categoryId !== undefined && b.categoryId !== t.categoryId) {
     t.categoryId = b.categoryId ?? undefined
     changed.push('categoryId' as any)
+  }
+  if (b.kind !== undefined && user.accountType !== 'business' && b.kind !== (t.kind ?? 'individual')) {
+    t.kind = b.kind
+    changed.push('kind' as any)
   }
   if (changed.length) log(t.id, 'updated', user.id, `Updated ${changed.join(', ')}`)
   bump(t)

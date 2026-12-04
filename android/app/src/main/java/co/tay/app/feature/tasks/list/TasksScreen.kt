@@ -170,15 +170,15 @@ private fun SelectionBar(count: Int, busy: Boolean, onCancel: () -> Unit, onComp
     }
 }
 
-/** Individual/Organizational switch (organisation accounts), search, filters button, view switcher and the offline banner. */
+/** Individual/Organizational switch (every account), search, filters button, view switcher and the offline banner. */
 @Composable
 fun TasksHeader(state: TasksUiState, lookups: Lookups, user: User?, actions: TasksActions, onOpenFilters: () -> Unit) {
     val c = TayTheme.colors
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (state.fromCache) InfoBanner(tr("Showing saved tasks (offline)"), tone = Tone.Warning, icon = Lucide.CloudOff)
         // Which tasks: mine alone (individual) or the organisation's (assigned to me, delegated, everyone's for managers).
-        // Only organisation accounts have it; individual accounts have a single list.
-        if (user?.isBusiness == true) {
+        // Individual accounts have the same two lists; there the kind is stored on each task.
+        if (user != null) {
             SegmentedControl(
                 options = TaskKind.entries.map { Option(it, it.label) }, selected = state.filters.kind ?: TaskKind.Organizational,
                 onSelect = actions::setKind, modifier = Modifier.padding(bottom = 2.dp),

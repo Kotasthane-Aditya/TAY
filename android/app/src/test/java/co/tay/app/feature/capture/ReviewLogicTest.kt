@@ -124,6 +124,14 @@ class ReviewLogicTest {
         assertEquals(TaskSource.Form, ReviewLogic.toCreateRequest(d, "ex-1", CaptureSource.Text, "me").source)
     }
 
+    @Test fun individualAccountsSendTheChosenKind() {
+        val d = draft().copy(kind = co.tay.app.domain.model.TaskKind.Organizational)
+        assertEquals(co.tay.app.domain.model.TaskKind.Organizational, ReviewLogic.toCreateRequest(d, "ex-1", CaptureSource.Text, "me", sendKind = true).kind)
+        assertNull(ReviewLogic.toCreateRequest(d, "ex-1", CaptureSource.Text, "me").kind) // organisation accounts send none
+        assertEquals(co.tay.app.domain.model.TaskKind.Individual, ReviewLogic.toDraft(candidate, "me").kind)
+        assertEquals(co.tay.app.domain.model.TaskKind.Organizational, ReviewLogic.toDraft(candidate, "me", co.tay.app.domain.model.TaskKind.Organizational).kind)
+    }
+
     @Test fun editedFollowUpIsNoLongerAiGeneratedAndDisabledFollowUpIsOmitted() {
         val edited = ReviewLogic.edit(draft().copy(followUpEnabled = true, followUpDueAt = "2026-11-19T00:00:00Z"), EditableField.FollowUp) { it }
         assertFalse(ReviewLogic.toCreateRequest(edited, "e", CaptureSource.Text, "me").followUp!!.aiGenerated)

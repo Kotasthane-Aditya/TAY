@@ -207,6 +207,8 @@ export interface Task {
   teamId?: string
   orgId?: string
   source: TaskSource
+  /** Individual accounts only: the kind stored on the task. Business accounts derive it (see lib/taskKind). */
+  kind?: 'individual' | 'organizational'
   followUp?: FollowUp
   carryForwardCount: number
   attachments: Attachment[]

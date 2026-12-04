@@ -177,7 +177,7 @@ class TaskRepositoryImpl @Inject constructor(
                     status = TaskStatus.Pending, dueAt = request.dueAt, reminderAt = request.reminderAt, createdAt = now, updatedAt = now,
                     createdBy = user?.id.orEmpty(),
                     assigneeIds = request.assigneeIds?.takeIf { it.isNotEmpty() } ?: listOfNotNull(user?.id),
-                    source = request.source, version = 0, pendingSync = true,
+                    source = request.source, kind = request.kind, version = 0, pendingSync = true,
                     followUp = request.followUp?.let { FollowUp(Ids.uid("fu"), "", it.note, it.dueAt, it.urgency, FollowUpStatus.Pending, it.aiGenerated) },
                 )
                 dao.upsert(task.toEntity(json))
@@ -277,7 +277,7 @@ class TaskRepositoryImpl @Inject constructor(
 internal fun filterLocally(tasks: List<Task>, q: TaskQuery, userId: String?): List<Task> {
     var list = tasks
     val kind = TaskKind.fromWire(q.kind)
-    // `kind` (organisation accounts) replaces the legacy scope, as on the server.
+    // `kind` replaces the legacy scope, as on the server.
     if (kind != null) list = TaskKind.filter(list, kind, userId)
     else if (q.scope == "assigned" && userId != null) list = list.filter { userId in it.assigneeIds }
     else if (q.scope != "org" && userId != null) list = list.filter { userId in it.assigneeIds || it.createdBy == userId }

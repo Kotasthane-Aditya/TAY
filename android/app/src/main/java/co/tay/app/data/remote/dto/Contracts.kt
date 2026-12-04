@@ -186,7 +186,7 @@ data class TaskQuery(
     val assigneeId: List<String> = emptyList(),
     /** "mine" | "assigned" | "org" (org needs task.view_all). Legacy: a server that knows [kind] ignores it when [kind] is set. */
     val scope: String? = null,
-    /** "individual" | "organizational" (business accounts; see [co.tay.app.domain.model.TaskKind]). */
+    /** "individual" | "organizational" (every account; see [co.tay.app.domain.model.TaskKind]). */
     val kind: String? = null,
     val dueFrom: String? = null,
     val dueTo: String? = null,
@@ -217,6 +217,8 @@ data class CreateTaskRequest(
     val reminderAt: String? = null,
     val assigneeIds: List<String>? = null,
     val teamId: String? = null,
+    /** Individual accounts only (stored on the task); organisation accounts leave it null. */
+    val kind: co.tay.app.domain.model.TaskKind? = null,
     val source: TaskSource = TaskSource.Form,
     val followUp: FollowUpInput? = null,
     val attachmentIds: List<String>? = null,

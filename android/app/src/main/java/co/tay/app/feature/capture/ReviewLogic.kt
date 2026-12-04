@@ -6,6 +6,7 @@ import co.tay.app.data.remote.dto.ExtractionLink
 import co.tay.app.data.remote.dto.FollowUpInput
 import co.tay.app.data.remote.dto.TaskCandidate
 import co.tay.app.domain.model.Priority
+import co.tay.app.domain.model.TaskKind
 import co.tay.app.domain.model.TaskSource
 import co.tay.app.feature.expenses.ExpenseDraft
 import co.tay.app.feature.expenses.ExpenseField
@@ -34,6 +35,8 @@ data class CandidateDraft(
     val tags: List<String>,
     val priority: Priority,
     val assigneeIds: List<String>,
+    /** Individual accounts only: file the task as Individual or Organizational (not an AI field, never a correction). */
+    val kind: TaskKind = TaskKind.Individual,
     val followUpEnabled: Boolean,
     val followUpNote: String,
     val followUpDueAt: String?,
@@ -63,7 +66,7 @@ object ReviewLogic {
     const val MAX_TAGS = 10
     const val MAX_TAG_LENGTH = 30
 
-    fun toDraft(c: TaskCandidate, userId: String) = CandidateDraft(
+    fun toDraft(c: TaskCandidate, userId: String, kind: TaskKind = TaskKind.Individual) = CandidateDraft(
         candidateId = c.candidateId,
         sourceText = c.sourceText,
         title = c.actionItem.value,
@@ -73,6 +76,7 @@ object ReviewLogic {
         tags = c.tags.value,
         priority = c.priority.value,
         assigneeIds = listOf(userId),
+        kind = kind,
         followUpEnabled = c.followUp.required,
         followUpNote = c.followUp.note.orEmpty(),
         followUpDueAt = c.followUp.dueAt,
@@ -208,7 +212,7 @@ object ReviewLogic {
 
     // ---------------------------------------------------------------- saving
 
-    fun toCreateRequest(d: CandidateDraft, extractionId: String, source: CaptureSource, userId: String): CreateTaskRequest = CreateTaskRequest(
+    fun toCreateRequest(d: CandidateDraft, extractionId: String, source: CaptureSource, userId: String, sendKind: Boolean = false): CreateTaskRequest = CreateTaskRequest(
         title = d.title.trim(),
         description = d.description.trim().ifEmpty { null },
         categoryId = d.categoryId,
@@ -216,6 +220,7 @@ object ReviewLogic {
         priority = d.priority,
         dueAt = d.dueAt,
         assigneeIds = d.assigneeIds.ifEmpty { listOf(userId) },
+        kind = d.kind.takeIf { sendKind },
         source = if (source == CaptureSource.Voice) TaskSource.Voice else TaskSource.Form,
         followUp = if (d.followUpEnabled && d.followUpDueAt != null)
             FollowUpInput(d.followUpNote.trim().ifEmpty { "Follow up" }, d.followUpDueAt, d.followUpUrgency, aiGenerated = EditableField.FollowUp !in d.corrections)

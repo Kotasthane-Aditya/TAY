@@ -238,7 +238,7 @@ private fun ReviewBody(state: ReviewUiState, actions: ReviewActions, padding: Pa
                             if (cd.savedTaskId != null) SavedRow(cd.title.trim().ifBlank { "Task ${row.index + 1}" })
                             else CandidateCard(
                                 draft = cd, index = row.index, total = state.candidates.size, active = activeId == cd.candidateId,
-                                categories = state.categories, people = state.people, canAssign = state.canAssign,
+                                categories = state.categories, people = state.people, canAssign = state.canAssign, showKind = state.showKind,
                                 serverErrors = state.taskErrors[cd.candidateId].orEmpty(), sourceQuote = cd.candidateId !in sourceMatched, disabled = state.saving,
                                 onEdit = { f, ch -> actions.editCandidate(cd.candidateId, f, ch) }, onReset = { actions.reset(cd.candidateId, it) },
                                 onPickAlternative = { actions.pickAlternative(cd.candidateId, it) }, onSetDeadline = { actions.setDeadline(cd.candidateId, it) },

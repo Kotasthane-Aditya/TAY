@@ -118,7 +118,7 @@ class TasksViewModel @Inject constructor(
     private val me get() = session.currentUser
     private val meId get() = me?.id
 
-    /** Organisation accounts always have a kind (requested, else last choice, else Organizational); individual accounts none. */
+    /** Every account has a kind (requested, else last choice, else Organizational for organisations / Individual for individual accounts). */
     private fun resolveKind(requested: TaskKind?, stored: TaskKind?): TaskKind? = TaskKind.resolve(requested, stored, me?.isBusiness == true)
 
     private fun TaskFilterState.query(page: Int? = null, pageSize: Int? = null, calendar: Pair<java.time.LocalDate, java.time.LocalDate>? = null) =
@@ -186,7 +186,7 @@ class TasksViewModel @Inject constructor(
     }
 
     override fun setKind(kind: TaskKind) {
-        if (me?.isBusiness != true || kind == _state.value.filters.kind) return
+        if (me == null || kind == _state.value.filters.kind) return
         _state.update { it.copy(filters = it.filters.copy(kind = kind), items = emptyList(), total = 0, loadedPages = 0, selecting = false, selected = emptySet(), error = null) }
         meId?.let { id -> viewModelScope.launch { runCatching { prefs.setTaskKind(id, kind) } } }
         reload()

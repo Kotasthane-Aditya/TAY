@@ -225,8 +225,9 @@ export interface TaskQuery {
   /** Legacy: 'mine' = created by or assigned to me; 'org' requires task.view_all. Ignored by the server when `kind` is present. */
   scope?: 'mine' | 'assigned' | 'org'
   /**
-   * Business accounts' two-way choice. `individual` = created by me and assigned to nobody but me; `organizational` =
-   * every other task I can see (whole organisation with task.view_all). Clients also send a matching legacy `scope`.
+   * The two-way choice every account has. Business: `individual` = created by me and assigned to nobody but me; `organizational` =
+   * every other task I can see (whole organisation with task.view_all). Individual accounts: the kind stored on the task.
+   * Clients also send a matching legacy `scope`.
    */
   kind?: 'individual' | 'organizational'
   dueFrom?: string
@@ -251,6 +252,8 @@ export interface CreateTaskRequest {
   reminderAt?: string
   assigneeIds?: string[]
   teamId?: string
+  /** Individual accounts only (default individual); business accounts ignore it. */
+  kind?: 'individual' | 'organizational'
   source: Task['source']
   followUp?: { note: string; dueAt: string; urgency: Priority; aiGenerated: boolean }
   attachmentIds?: string[]
@@ -270,6 +273,8 @@ export interface UpdateTaskRequest {
   dueAt?: string | null
   reminderAt?: string | null
   assigneeIds?: string[]
+  /** Individual accounts only: move the task between the Individual and Organizational lists. */
+  kind?: 'individual' | 'organizational'
   /** Required when dueAt changes on an assigned task; stored in the deadline log. */
   changeReason?: string
 }

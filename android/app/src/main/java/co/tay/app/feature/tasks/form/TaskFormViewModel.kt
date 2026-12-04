@@ -9,6 +9,7 @@ import co.tay.app.core.common.AppMessenger
 import co.tay.app.core.common.AppResult
 import co.tay.app.core.common.ErrorKind
 import co.tay.app.core.common.Ids
+import co.tay.app.core.datastore.UserPreferences
 import co.tay.app.core.files.FileRepository
 import co.tay.app.core.network.NetworkMonitor
 import co.tay.app.core.notify.ReminderScheduler
@@ -19,6 +20,7 @@ import co.tay.app.data.remote.dto.PolishTaskResponse
 import co.tay.app.data.remote.dto.UpdateFollowUpRequest
 import co.tay.app.domain.model.FollowUpStatus
 import co.tay.app.domain.model.Task
+import co.tay.app.domain.model.TaskKind
 import co.tay.app.domain.repository.AiRepository
 import co.tay.app.domain.repository.LookupRepository
 import co.tay.app.domain.repository.TaskRepository
@@ -65,6 +67,8 @@ data class TaskFormUiState(
     val polish: PolishState? = null,
     val online: Boolean = true,
     val showAssign: Boolean = false,
+    /** Individual accounts choose Individual / Organizational on the form (organisation accounts assign people instead). */
+    val showKind: Boolean = false,
     /** Bumped on every failed validation so the screen scrolls to the first error. */
     val errorTick: Int = 0,
     /** Bumped by "Save & add another" so the screen can refocus the title. */
@@ -104,6 +108,7 @@ class TaskFormViewModel @Inject constructor(
     private val session: SessionManager,
     private val messenger: AppMessenger,
     private val reminders: ReminderScheduler,
+    private val prefs: UserPreferences,
     monitor: NetworkMonitor,
     lookup: LookupRepository,
 ) : ViewModel(), TaskFormActions {
@@ -112,7 +117,7 @@ class TaskFormViewModel @Inject constructor(
     private val user get() = session.currentUser
 
     private val _state = MutableStateFlow(
-        TaskFormUiState(editing = taskId != null, loading = taskId != null, form = TaskFormLogic.emptyForm(session.currentUser?.id), showAssign = TaskPermissions.canPickAssignees(session.currentUser), userId = session.currentUser?.id),
+        TaskFormUiState(editing = taskId != null, loading = taskId != null, form = TaskFormLogic.emptyForm(session.currentUser?.id), showAssign = TaskPermissions.canPickAssignees(session.currentUser), showKind = session.currentUser?.isBusiness == false, userId = session.currentUser?.id),
     )
     val state: StateFlow<TaskFormUiState> = _state.asStateFlow()
     val lookups: StateFlow<Lookups> = lookup.snapshot(viewModelScope)
@@ -134,6 +139,13 @@ class TaskFormViewModel @Inject constructor(
             }
         }
         if (taskId != null) loadTask()
+        else if (_state.value.showKind) {
+            // New task: start from the list the person is looking at (their last Individual / Organizational choice).
+            viewModelScope.launch {
+                val stored = user?.id?.let { id -> runCatching { prefs.taskKind(id) }.getOrNull() } ?: return@launch
+                _state.update { s -> if (s.form.kind == stored || s.form.title.isNotEmpty()) s else s.copy(form = s.form.copy(kind = stored)) }
+            }
+        }
     }
 
     private fun loadTask() {
@@ -188,7 +200,7 @@ class TaskFormViewModel @Inject constructor(
     }
 
     private suspend fun create(s: TaskFormUiState, another: Boolean) {
-        when (val r = repo.create(TaskFormLogic.buildCreate(s.form, s.showAssign))) {
+        when (val r = repo.create(TaskFormLogic.buildCreate(s.form, s.showAssign, showKind = s.showKind))) {
             is AppResult.Failure -> handleError(r.error)
             is AppResult.Success -> {
                 val task = r.value.data
@@ -196,7 +208,7 @@ class TaskFormViewModel @Inject constructor(
                 if (r.value.queued) messenger.warning(tr("Saved offline"), tr("The task will sync when you’re back online."))
                 else messenger.success(tr("Task created"), if (task.number != null) "${task.number} · ${task.title}" else task.title)
                 if (another) {
-                    _state.update { it.copy(form = TaskFormLogic.emptyForm(user?.id).copy(categoryId = s.form.categoryId, assigneeIds = s.form.assigneeIds, teamId = s.form.teamId), errors = emptyMap(), polish = null, resetTick = it.resetTick + 1) }
+                    _state.update { it.copy(form = TaskFormLogic.emptyForm(user?.id, s.form.kind).copy(categoryId = s.form.categoryId, assigneeIds = s.form.assigneeIds, teamId = s.form.teamId), errors = emptyMap(), polish = null, resetTick = it.resetTick + 1) }
                     queue.clear()
                 } else _effects.send(FormEffect.Saved(task.id.takeUnless { Ids.isLocal(it) }, created = true))
             }
@@ -205,7 +217,7 @@ class TaskFormViewModel @Inject constructor(
 
     private suspend fun update(s: TaskFormUiState) {
         val task = s.task ?: return
-        val patch = TaskFormLogic.buildPatch(s.form, task, s.showAssign, s.needsReason)
+        val patch = TaskFormLogic.buildPatch(s.form, task, s.showAssign, s.needsReason, s.showKind)
         val hasPatch = patch.isNotEmpty()
         val followChanged = TaskFormLogic.followUpChanged(s.form, task)
         val newFiles = s.form.files.filter { !it.existing }

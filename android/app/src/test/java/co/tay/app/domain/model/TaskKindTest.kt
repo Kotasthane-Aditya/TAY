@@ -43,13 +43,37 @@ class TaskKindTest {
         assertEquals(tasks, TaskKind.filter(tasks, TaskKind.Individual, null))
     }
 
-    @Test fun `default is Organizational for business accounts and nothing for individual accounts`() {
+    @Test fun `default is Organizational for business accounts and Individual for individual accounts`() {
         assertEquals(TaskKind.Organizational, TaskKind.resolve(null, null, isBusiness = true))
         assertEquals(TaskKind.Individual, TaskKind.resolve(null, TaskKind.Individual, isBusiness = true)) // remembered choice
         assertEquals(TaskKind.Organizational, TaskKind.resolve(null, TaskKind.Organizational, isBusiness = true))
         assertEquals(TaskKind.Individual, TaskKind.resolve(TaskKind.Individual, TaskKind.Organizational, isBusiness = true)) // an explicit request wins
-        assertNull(TaskKind.resolve(null, null, isBusiness = false))
-        assertNull(TaskKind.resolve(TaskKind.Individual, TaskKind.Individual, isBusiness = false))
+        assertEquals(TaskKind.Individual, TaskKind.resolve(null, null, isBusiness = false))
+        assertEquals(TaskKind.Organizational, TaskKind.resolve(null, TaskKind.Organizational, isBusiness = false)) // remembered choice
+        assertEquals(TaskKind.Organizational, TaskKind.resolve(TaskKind.Organizational, TaskKind.Individual, isBusiness = false))
+    }
+
+    @Test fun `a stored kind (individual accounts) wins over the derived rule`() {
+        val orgFiled = task("o", createdBy = me, assignees = listOf(me)).copy(kind = TaskKind.Organizational)
+        val indFiled = task("i", createdBy = me, assignees = listOf(me)).copy(kind = TaskKind.Individual)
+        assertFalse(TaskKind.isIndividual(orgFiled, me))
+        assertTrue(TaskKind.isIndividual(indFiled, me))
+        assertEquals(listOf("i"), TaskKind.filter(listOf(orgFiled, indFiled), TaskKind.Individual, me).map { it.id })
+        assertEquals(listOf("o"), TaskKind.filter(listOf(orgFiled, indFiled), TaskKind.Organizational, me).map { it.id })
+        assertEquals(TaskKind.Organizational, TaskKind.suggest(listOf(orgFiled), me))
+        // no stored kind (organisation accounts, older cached copies): the derived rule still applies
+        assertTrue(TaskKind.isIndividual(task("n", createdBy = me, assignees = listOf(me)), me))
+    }
+
+    @Test fun `the kind survives JSON (the offline cache and the API)`() {
+        val json = co.tay.app.core.network.TayJson
+        val back = json.decodeFromString<co.tay.app.domain.model.Task>(json.encodeToString(task("x", createdBy = me, assignees = listOf(me)).copy(kind = TaskKind.Organizational)))
+        assertEquals(TaskKind.Organizational, back.kind)
+        assertNull(json.decodeFromString<co.tay.app.domain.model.Task>("{\"id\":\"y\",\"title\":\"t\"}").kind)
+        assertEquals(TaskKind.Individual, json.decodeFromString<co.tay.app.domain.model.Task>("{\"id\":\"y\",\"title\":\"t\",\"kind\":\"individual\"}").kind)
+        val req = json.encodeToString(co.tay.app.data.remote.dto.CreateTaskRequest(title = "t", kind = TaskKind.Organizational))
+        assertTrue(req, "\"kind\":\"organizational\"" in req)
+        assertTrue("\"kind\"" !in json.encodeToString(co.tay.app.data.remote.dto.CreateTaskRequest(title = "t")))
     }
 
     @Test fun `wire values round trip and unknown values are ignored`() {

@@ -61,7 +61,7 @@ class ReviewViewModelTest {
             every { notice } returns MutableStateFlow(null)
         }
         val voice = mockk<VoiceFactory> { every { speechOutput() } returns output }
-        return ReviewViewModel(session, tasks, expenses, ai, lookup, auth, FakeNetworkMonitor(true), voice, CoroutineScope(SupervisorJob() + dispatcher))
+        return ReviewViewModel(session, tasks, expenses, ai, lookup, auth, mockk<co.tay.app.core.datastore.UserPreferences>(relaxed = true), FakeNetworkMonitor(true), voice, CoroutineScope(SupervisorJob() + dispatcher))
     }
 
     @Before fun setUp() {

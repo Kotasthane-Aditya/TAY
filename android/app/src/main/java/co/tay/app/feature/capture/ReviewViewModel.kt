@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import co.tay.app.core.common.ApplicationScope
 import co.tay.app.core.common.AppResult
+import co.tay.app.core.datastore.UserPreferences
 import co.tay.app.core.network.NetworkMonitor
 import co.tay.app.core.session.SessionManager
 import co.tay.app.core.utilities.Format
@@ -13,6 +14,7 @@ import co.tay.app.domain.model.Category
 import co.tay.app.domain.model.DirectoryEntry
 import co.tay.app.domain.model.ExpenseSource
 import co.tay.app.domain.model.Perm
+import co.tay.app.domain.model.TaskKind
 import co.tay.app.domain.repository.AiRepository
 import co.tay.app.domain.repository.ExpenseRepository
 import co.tay.app.domain.repository.LookupRepository
@@ -50,6 +52,9 @@ data class ReviewUiState(
     val online: Boolean = true,
     val userId: String = "",
     val canAssign: Boolean = false,
+    /** Individual accounts choose Individual / Organizational per task; [defaultKind] is the list they were last looking at. */
+    val showKind: Boolean = false,
+    val defaultKind: TaskKind = TaskKind.Individual,
     val categories: List<Category> = emptyList(),
     val people: List<DirectoryEntry> = emptyList(),
     val speaking: Boolean = false,
@@ -72,6 +77,7 @@ class ReviewViewModel @Inject constructor(
     private val ai: AiRepository,
     private val lookup: LookupRepository,
     private val auth: SessionManager,
+    private val prefs: UserPreferences,
     private val monitor: NetworkMonitor,
     voice: VoiceFactory,
     @ApplicationScope private val appScope: CoroutineScope,
@@ -79,13 +85,17 @@ class ReviewViewModel @Inject constructor(
     private val speech = voice.speechOutput()
     private val user = auth.currentUser
     private val _state = MutableStateFlow(
-        ReviewUiState(userId = user?.id.orEmpty(), canAssign = user?.can(Perm.TASK_ASSIGN) == true, online = monitor.isOnline.value),
+        ReviewUiState(userId = user?.id.orEmpty(), canAssign = user?.can(Perm.TASK_ASSIGN) == true, showKind = user?.isBusiness == false, online = monitor.isOnline.value),
     )
     val state: StateFlow<ReviewUiState> = _state.asStateFlow()
 
     init {
         session.payload.value?.let(::load)
         viewModelScope.launch { lookup.load() }
+        if (_state.value.showKind) viewModelScope.launch {
+            val stored = user?.id?.let { id -> runCatching { prefs.taskKind(id) }.getOrNull() } ?: return@launch
+            _state.update { s -> s.copy(defaultKind = stored, candidates = s.candidates.map { if (it.kind == s.defaultKind) it.copy(kind = stored) else it }) }
+        }
         viewModelScope.launch { lookup.categories.collect { c -> _state.update { it.copy(categories = c) } } }
         viewModelScope.launch { lookup.people.collect { p -> _state.update { it.copy(people = p.filter { e -> e.active }) } } }
         viewModelScope.launch { monitor.isOnline.collect { o -> _state.update { it.copy(online = o) } } }
@@ -99,7 +109,7 @@ class ReviewViewModel @Inject constructor(
             it.copy(
                 status = if (p.taskCount + p.expenseCount > 0) ReviewStatus.Review else ReviewStatus.Empty,
                 payload = p,
-                candidates = p.extraction.candidates.map { c -> ReviewLogic.toDraft(c, uid) },
+                candidates = p.extraction.candidates.map { c -> ReviewLogic.toDraft(c, uid, it.defaultKind) },
                 expenses = p.extraction.expenses.map { e -> e.toDraft() },
             )
         }
@@ -151,7 +161,7 @@ class ReviewViewModel @Inject constructor(
         viewModelScope.launch {
             // Anything already saved (earlier attempt) is skipped, so a retry never creates a duplicate.
             for (c in _state.value.candidates.filter { it.include && it.savedTaskId == null }) {
-                val request = ReviewLogic.toCreateRequest(c, extractionId, payload.source, s.userId)
+                val request = ReviewLogic.toCreateRequest(c, extractionId, payload.source, s.userId, sendKind = s.showKind)
                 when (val r = tasks.create(request)) {
                     is AppResult.Success -> _state.update { st ->
                         st.copy(
@@ -199,7 +209,7 @@ class ReviewViewModel @Inject constructor(
         viewModelScope.launch {
             draftId?.let { runCatching { ai.deleteDraft(it) } }
             session.clear()
-            _state.update { ReviewUiState(userId = it.userId, canAssign = it.canAssign, online = it.online, categories = it.categories, people = it.people) }
+            _state.update { ReviewUiState(userId = it.userId, canAssign = it.canAssign, showKind = it.showKind, defaultKind = it.defaultKind, online = it.online, categories = it.categories, people = it.people) }
         }
     }
 

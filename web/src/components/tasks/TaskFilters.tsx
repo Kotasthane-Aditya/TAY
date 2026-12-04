@@ -14,7 +14,7 @@ import { useT, tx } from '@/i18n'
 
 // URL search params used by the task list. Kept here so links elsewhere can build them.
 //   q, status (repeat), priority (repeat), category, assignee, from, to (yyyy-MM-dd), sort
-//   kind = individual | organizational (business accounts; a mode, not a filter). Legacy `scope` = mine | assigned | org
+//   kind = individual | organizational (every account; a mode, not a filter). Legacy `scope` = mine | assigned | org
 //   is still read: it means the organizational list.
 const FILTER_KEYS = ['q', 'status', 'priority', 'category', 'assignee', 'scope', 'from', 'to', 'sort'] as const
 
@@ -23,7 +23,7 @@ const PRIORITIES: Priority[] = ['high', 'medium', 'low']
 type Sort = NonNullable<TaskQuery['sort']>
 
 export interface TaskParamContext {
-  /** Resolved kind (see useTaskKind); undefined for individual accounts. */
+  /** Resolved kind (see useTaskKind); undefined only for lists that are not split by kind. */
   kind?: TaskKind
   canViewAll?: boolean
 }
@@ -153,7 +153,7 @@ export function TaskFilters({
 
   return (
     <section aria-label={t('Task filters')} className="mb-3 space-y-2">
-      {/* Top row: Individual vs Organizational (business accounts only; individual accounts have no organisation). */}
+      {/* Top row: Individual vs Organizational (every account). */}
       {kind && (
         <Segmented<TaskKind>
           label={t('Task kind')}

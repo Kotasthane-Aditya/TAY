@@ -75,7 +75,7 @@ export default function TasksPage() {
             {data?.fromCache && <OfflineBadge />}
             <Button variant="secondary" icon={<Mic className="h-4 w-4" />} onClick={() => navigate('/app/capture')}>
               {t('Voice')}</Button>
-            <Button icon={<Plus className="h-4 w-4" />} onClick={() => navigate('/app/tasks/new')}>
+            <Button icon={<Plus className="h-4 w-4" />} onClick={() => navigate(`/app/tasks/new?kind=${kind}`)}>
               {t('New task')}</Button>
           </>
         }
@@ -124,7 +124,7 @@ export default function TasksPage() {
                 {t('Clear filters')}</Button>
             ) : (
               <div className="flex gap-2">
-                <Button icon={<Plus className="h-4 w-4" />} onClick={() => navigate('/app/tasks/new')}>
+                <Button icon={<Plus className="h-4 w-4" />} onClick={() => navigate(`/app/tasks/new?kind=${kind}`)}>
                   {t('New task')}</Button>
                 <Button variant="secondary" icon={<Mic className="h-4 w-4" />} onClick={() => navigate('/app/capture')}>
                   {t('Speak a task')}</Button>

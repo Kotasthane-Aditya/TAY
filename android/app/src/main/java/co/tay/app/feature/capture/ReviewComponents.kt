@@ -70,6 +70,7 @@ import co.tay.app.core.utilities.Format
 import co.tay.app.domain.model.Category
 import co.tay.app.domain.model.DirectoryEntry
 import co.tay.app.domain.model.Priority
+import co.tay.app.domain.model.TaskKind
 import com.composables.icons.lucide.Cpu
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.RotateCcw
@@ -284,6 +285,7 @@ fun CandidateCard(
     serverErrors: Map<String, String>,
     sourceQuote: Boolean,
     disabled: Boolean,
+    showKind: Boolean = false,
     onEdit: (EditableField?, (CandidateDraft) -> CandidateDraft) -> Unit,
     onReset: (EditableField) -> Unit,
     onPickAlternative: (String) -> Unit,
@@ -363,6 +365,14 @@ fun CandidateCard(
 
             FollowUpSection(draft, fieldsEnabled, serverErrors, now, onEdit, onReset)
 
+            if (showKind) {
+                AiField("Task kind", false, aiSuggested = false) {
+                    ChoiceChips(
+                        options = TaskKind.entries.map { Option(it, it.label, enabled = fieldsEnabled) }, selected = setOf(draft.kind),
+                        onToggle = { k -> onEdit(null) { it.copy(kind = k) } },
+                    )
+                }
+            }
             if (canAssign) {
                 AiField("Assign to", draft.edited(EditableField.AssigneeIds), aiSuggested = false) {
                     TayPickerField(
