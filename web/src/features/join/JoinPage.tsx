@@ -14,6 +14,7 @@ import { FormAlert, PasswordInput, PasswordStrength, splitError } from '@/featur
 import { JoinShell, type JoinBranding } from './JoinShell'
 import { useT } from '@/i18n'
 import { rich } from '@/lib/rich'
+import { contactOf } from '@/lib/loginIdentifier'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const NEW_POST = '__new_post__'
@@ -210,7 +211,7 @@ function JoinForm({ token, info, branding }: { token: string; info: JoinInfoResp
           <div className="min-w-0 flex-1">
             <p className="text-sm text-muted">{t('Joining as')}</p>
             <p className="truncate text-sm font-medium text-fg">
-              {user.name} <span className="font-normal text-subtle">({user.email})</span>
+              {user.name} <span className="font-normal text-subtle">({contactOf(user)})</span>
             </p>
           </div>
           <Button type="button" variant="ghost" size="sm" loading={signingOut} icon={<LogOut className="h-4 w-4" aria-hidden />} onClick={signOut}>

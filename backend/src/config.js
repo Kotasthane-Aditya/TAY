@@ -56,6 +56,7 @@ export function validateProductionEnv(env) {
     else if (!/^https:\/\//i.test(env[name])) warnings.push(`${name} should be an https:// URL (got ${env[name]})`);
   }
   if (!env.SMTP_HOST) warnings.push('SMTP_HOST is not set: sign-up, OTP and password-reset emails cannot be sent (those endpoints return 503)');
+  if (!env.SMS_PROVIDER) warnings.push('SMS_PROVIDER is not set: phone-only sign-up and password reset by phone cannot send codes (those requests return 503)');
   return { errors, warnings };
 }
 
@@ -126,6 +127,18 @@ export function config(env = process.env) {
       pass: env.SMTP_PASS || '',
       from: env.MAIL_FROM || `${PRODUCT_NAME} <no-reply@tay.co.in>`,
       replyTo: env.MAIL_REPLY_TO || '',
+    },
+    // Verification codes by SMS (phone-only sign-up, password reset by phone). Leave SMS_PROVIDER empty in development:
+    // codes are returned as devCode. See lib/sms.js for the providers.
+    sms: {
+      provider: (env.SMS_PROVIDER || '').trim().toLowerCase(),
+      defaultCountryCode: (env.SMS_DEFAULT_COUNTRY_CODE || '91').replace(/\D/g, '') || '91',
+      twilioAccountSid: env.TWILIO_ACCOUNT_SID || '',
+      twilioAuthToken: env.TWILIO_AUTH_TOKEN || '',
+      twilioFrom: env.TWILIO_FROM || '',
+      twilioMessagingServiceSid: env.TWILIO_MESSAGING_SERVICE_SID || '',
+      msg91AuthKey: env.MSG91_AUTH_KEY || '',
+      msg91TemplateId: env.MSG91_OTP_TEMPLATE_ID || '',
     },
     rateLimit: {
       enabled: bool(env.RATE_LIMIT_ENABLED, true),

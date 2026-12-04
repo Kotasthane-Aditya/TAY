@@ -150,7 +150,7 @@ fun AssignDialog(
     var teamId by rememberSaveable { mutableStateOf(task.teamId) }
     var note by rememberSaveable { mutableStateOf("") }
     var localError by rememberSaveable { mutableStateOf<String?>(null) }
-    val options = remember(people, ids) { people.filter { it.active || it.id in ids }.map { Option(it.id, it.name, hint = it.email) } }
+    val options = remember(people, ids) { people.filter { it.active || it.id in ids }.map { Option(it.id, it.name, hint = it.email.ifBlank { null }) } }
     TayDialog(
         title = if (escalate) tr("Escalate task") else tr("Reassign task"), onDismiss = onDismiss, confirmLabel = if (escalate) tr("Escalate") else tr("Reassign"), loading = busy,
         onConfirm = {

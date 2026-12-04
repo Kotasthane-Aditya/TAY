@@ -91,8 +91,8 @@ class RegisterViewModel @Inject constructor(private val auth: AuthRepository) : 
     companion object {
         fun validate(s: RegisterUiState): Map<String, String> = buildMap {
             if (s.name.isBlank()) put("name", tr("Name is required"))
-            if (!AuthValidation.isEmail(s.email)) put("email", tr("Enter a valid email"))
-            if (!AuthValidation.isPhoneOrBlank(s.phone)) put("phone", tr("Enter a valid phone number"))
+            AuthValidation.phoneIssue(s.phone)?.let { put("phone", it) }
+            if (s.email.isNotBlank() && !AuthValidation.isEmail(s.email)) put("email", tr("Enter a valid email"))
             if (!PasswordRules.isValid(s.password)) put("password", tr("Password does not meet all the requirements below"))
             if (s.confirm != s.password) put("confirm", tr("Passwords do not match"))
             if (!s.accepted) put("terms", tr("Please accept the Terms of Use and Privacy Policy"))
@@ -108,7 +108,7 @@ class RegisterViewModel @Inject constructor(private val auth: AuthRepository) : 
         _state.update { it.copy(busy = true) }
         viewModelScope.launch {
             val email = s.email.trim()
-            when (val r = auth.register(s.name.trim(), email, s.phone.trim().ifEmpty { null }, s.password)) {
+            when (val r = auth.register(s.name.trim(), email.ifEmpty { null }, s.phone.trim(), s.password)) {
                 is AppResult.Success -> {
                     _state.update { it.copy(busy = false) }
                     _effects.send(RegisterEffect.OpenOtp(r.value, email))
@@ -148,10 +148,13 @@ private fun RegisterContent(state: RegisterUiState, vm: RegisterViewModel, onBac
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             state.error?.let { FormAlert(it) }
             TayTextField(state.name, vm::onName, label = tr("Full name"), leadingIcon = Lucide.User, required = true, error = state.fields["name"], onImeAction = next, enabled = !state.busy)
-            TayTextField(state.email, vm::onEmail, label = tr("Email"), leadingIcon = Lucide.Mail, required = true, error = state.fields["email"], keyboardType = KeyboardType.Email, onImeAction = next, enabled = !state.busy)
             TayTextField(
-                state.phone, vm::onPhone, label = tr("Phone (optional)"), placeholder = "+91 98765 43210", leadingIcon = Lucide.Phone, error = state.fields["phone"],
-                hint = tr("Used for SMS reminders if you enable them."), keyboardType = KeyboardType.Phone, onImeAction = next, enabled = !state.busy,
+                state.phone, vm::onPhone, label = tr("Phone"), placeholder = "+91 98765 43210", leadingIcon = Lucide.Phone, required = true, error = state.fields["phone"],
+                hint = tr("We’ll text a verification code to this number."), keyboardType = KeyboardType.Phone, onImeAction = next, enabled = !state.busy,
+            )
+            TayTextField(
+                state.email, vm::onEmail, label = tr("Email (optional)"), leadingIcon = Lucide.Mail, error = state.fields["email"],
+                hint = tr("Optional. Use it to sign in or reset your password."), keyboardType = KeyboardType.Email, onImeAction = next, enabled = !state.busy,
             )
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 PasswordField(state.password, vm::onPassword, error = state.fields["password"], imeAction = ImeAction.Next, onImeAction = next)

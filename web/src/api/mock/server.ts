@@ -1,7 +1,7 @@
 // In-process mock of the backend REST API. Each handler honours the contracts in
 // ../contracts.ts, including auth, RBAC, validation errors and version conflicts,
 // so the client behaves identically against the real Spring Boot service.
-import { classifyLoginIdentifier, phoneKey } from '@/lib/loginIdentifier'
+import { classifyLoginIdentifier, maskPhone, phoneKey } from '@/lib/loginIdentifier'
 import { addMinutes, differenceInHours, eachDayOfInterval, endOfDay, format, startOfDay, startOfWeek, subDays } from 'date-fns'
 import type { HttpMethod, MockHandler } from '../http'
 import type * as C from '../contracts'
@@ -307,17 +307,21 @@ function orgName(orgId?: string) {
 
 pub('POST', '/auth/register', ({ body }) => {
   const b = body as C.RegisterRequest
+  const email = (b?.email ?? '').trim().toLowerCase()
+  const phone = (b?.phone ?? '').trim()
   validate({
     name: !b?.name?.trim() && 'Name is required',
-    email: !EMAIL_RE.test(b?.email ?? '') && 'Enter a valid email',
+    phone: !phone ? 'Phone number is required' : classifyLoginIdentifier(phone).kind !== 'phone' && 'Enter a valid phone number',
+    email: !!email && !EMAIL_RE.test(email) && 'Enter a valid email',
     password: passwordIssue(b?.password),
   })
-  if (db().users.some((u) => u.email.toLowerCase() === b.email.toLowerCase())) fail(409, 'DUPLICATE', 'An account with this email already exists', { fields: { email: 'Already registered' } })
+  if (email && db().users.some((u) => u.email.toLowerCase() === email)) fail(409, 'DUPLICATE', 'An account with this email already exists', { fields: { email: 'Already registered' } })
+  if (db().users.some((u) => !!u.phone && phoneKey(u.phone) === phoneKey(phone))) fail(409, 'DUPLICATE', 'An account with this phone number already exists', { fields: { phone: 'Already registered' } })
   const u: User = {
     id: uid('u'),
     name: b.name.trim(),
-    email: b.email.trim().toLowerCase(),
-    phone: b.phone,
+    email, // '' for phone-only accounts, like the real API
+    phone,
     accountType: 'individual',
     role: 'individual',
     permissions: ['task.create', 'report.view'],
@@ -331,16 +335,17 @@ pub('POST', '/auth/register', ({ body }) => {
   }
   db().users.push(u)
   db().credentials.push({ userId: u.id, password: b.password })
-  return otpFor(u, 'register')
+  // The code goes to the phone for a phone-only account (SMS), to the email otherwise.
+  return otpFor(u, 'register', email ? 'email' : 'sms')
 })
 
-function otpFor(u: User, purpose: 'register' | 'reset'): C.OtpChallenge {
+function otpFor(u: User, purpose: 'register' | 'reset', channel: 'email' | 'sms' = 'email'): C.OtpChallenge {
   const challengeId = uid('otp')
   const expiresAt = addMinutes(new Date(), 10).toISOString()
   // Mock OTP is always 123456. The real service delivers via email/SMS.
-  db().otps[challengeId] = { code: '123456', userId: u.id, purpose, expiresAt }
+  db().otps[challengeId] = { code: '123456', userId: u.id, purpose, expiresAt, channel }
   persist()
-  return { challengeId, channel: 'email', destinationMasked: mask(u.email), expiresAt }
+  return { challengeId, channel, destinationMasked: channel === 'sms' ? maskPhone(u.phone ?? '') : mask(u.email), expiresAt }
 }
 
 pub('POST', '/auth/otp/verify', ({ body }) => {
@@ -376,16 +381,20 @@ pub('POST', '/auth/otp/resend', ({ body }) => {
   if (!ch) fail(400, 'INVALID_OTP', 'Challenge not found. Start again.')
   ch.expiresAt = addMinutes(new Date(), 10).toISOString()
   const u = db().users.find((x) => x.id === ch.userId)!
-  return { challengeId: body.challengeId, channel: 'email', destinationMasked: mask(u.email), expiresAt: ch.expiresAt } satisfies C.OtpChallenge
+  const channel = ch.channel ?? 'email'
+  return { challengeId: body.challengeId, channel, destinationMasked: channel === 'sms' ? maskPhone(u.phone ?? '') : mask(u.email), expiresAt: ch.expiresAt } satisfies C.OtpChallenge
 })
 
 pub('POST', '/auth/password/forgot', ({ body }) => {
   const b = body as C.ForgotPasswordRequest
-  validate({ email: !EMAIL_RE.test(b?.email ?? '') && 'Enter a valid email' })
-  const u = db().users.find((x) => x.email.toLowerCase() === b.email.toLowerCase())
+  const id = classifyLoginIdentifier(b?.email ?? b?.phone ?? '')
+  const key = b?.email !== undefined ? 'email' : 'phone'
+  validate({ [key]: id.kind === 'invalid' && (id.reason === 'empty' ? 'Enter your email or phone number' : 'Enter a valid email or phone number') })
+  const u = db().users.find((x) => (id.kind === 'email' ? x.email.toLowerCase() === id.email : id.kind === 'phone' && !!x.phone && phoneKey(x.phone) === phoneKey(id.phone)) && x.active)
+  const channel = id.kind === 'phone' ? 'sms' : 'email'
   // Do not reveal whether the account exists: return a challenge either way.
-  if (!u) return { challengeId: uid('otp'), channel: 'email', destinationMasked: mask(b.email), expiresAt: addMinutes(new Date(), 10).toISOString() }
-  return otpFor(u, 'reset')
+  if (!u) return { challengeId: uid('otp'), channel, destinationMasked: id.kind === 'phone' ? maskPhone(id.phone) : mask(id.kind === 'email' ? id.email : ''), expiresAt: addMinutes(new Date(), 10).toISOString() }
+  return otpFor(u, 'reset', channel)
 })
 
 pub('POST', '/auth/password/reset', ({ body }) => {

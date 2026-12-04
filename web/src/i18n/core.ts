@@ -126,6 +126,24 @@ export async function setLanguage(code: string, opts: { sync?: boolean } = {}): 
 }
 
 /**
+ * Sign-out: a language change still waiting to reach the account is sent first (`flushPendingLanguage`, while the token is
+ * still valid), then this device goes back to English so the sign-in and sign-up pages, and the next person, start in the default language. Signing in restores the
+ * account's language from the server.
+ */
+export async function flushPendingLanguage(): Promise<void> {
+  const pending = safe.get(PENDING_KEY)
+  if (isLanguageCode(pending)) await push(pending)
+}
+
+/** Second half of the sign-out reset (after the tokens are gone): forget the device choice and show English. */
+export function resetLanguageForSignOut(): void {
+  safe.remove(STORAGE_KEY)
+  safe.remove(PENDING_KEY)
+  useI18nStore.setState({ language: DEFAULT_LANGUAGE })
+  applyToDocument(DEFAULT_LANGUAGE)
+}
+
+/**
  * Called once the user is signed in. A change made while offline is pushed first; otherwise the account's language wins (so the
  * choice follows the person across Web and Android); with no account value yet, this device's explicit choice is saved to it.
  */

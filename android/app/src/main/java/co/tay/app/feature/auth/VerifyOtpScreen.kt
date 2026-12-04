@@ -57,6 +57,8 @@ data class OtpUiState(
     val challengeId: String = "",
     val purpose: String = "register",
     val email: String? = null,
+    /** "email" or "sms": where the code was sent (changes the wording only). */
+    val channel: String = "email",
     val joinToken: String? = null,
     val destinationMasked: String = "",
     /** Only set when the server returned one (development servers). */
@@ -68,6 +70,7 @@ data class OtpUiState(
     val resending: Boolean = false,
     val cooldown: Int = OTP_RESEND_SECONDS,
 ) {
+    val isSms get() = channel == "sms"
     val isReset get() = purpose == "reset"
     val isJoin get() = purpose == "join" || joinToken != null
 }
@@ -94,6 +97,7 @@ class VerifyOtpViewModel @Inject constructor(
             challengeId = handle.get<String>("challengeId").orEmpty(),
             purpose = handle.get<String>("purpose") ?: "register",
             email = handle.get<String>("email"),
+            channel = handle.get<String>("channel") ?: "email",
             joinToken = handle.get<String>("joinToken"),
             destinationMasked = handle.get<String>("destinationMasked").orEmpty(),
             devCode = handle.get<String>("devCode")?.takeIf { it.isNotBlank() },
@@ -136,6 +140,7 @@ class VerifyOtpViewModel @Inject constructor(
                     when (res.kind) {
                         "session" -> {
                             if (s.isJoin) messenger.success(tr("Welcome"), tr("Your email is verified and you’ve joined the workspace."))
+                            else if (s.isSms) messenger.success(tr("Phone number verified"), tr("Let’s set up your workspace."))
                             else messenger.success(tr("Email verified"), tr("Let’s set up your workspace."))
                             _state.update { it.copy(busy = false) }
                         }
@@ -166,7 +171,7 @@ class VerifyOtpViewModel @Inject constructor(
                     val c = r.value
                     _state.update {
                         it.copy(
-                            resending = false, challengeId = c.challengeId, destinationMasked = c.destinationMasked.ifEmpty { it.destinationMasked },
+                            resending = false, challengeId = c.challengeId, channel = c.channel, destinationMasked = c.destinationMasked.ifEmpty { it.destinationMasked },
                             devCode = c.devCode?.takeIf { d -> d.isNotBlank() }, code = "", info = tr("A new code was sent to {destination}.", "destination" to c.destinationMasked.ifEmpty { it.destinationMasked }),
                         )
                     }
@@ -216,9 +221,16 @@ fun VerifyOtpContent(
     LaunchedEffect(state.error) { if (state.error != null) runCatching { focus.requestFocus() } }
     AuthScaffold(onBack = onBack, onOpenLink = onOpenLink) {
         AuthHeading(
-            title = if (state.isReset) tr("Check your inbox") else tr("Verify your email"),
+            title = when {
+                state.isSms && state.isReset -> tr("Check your messages")
+                state.isSms -> tr("Verify your phone number")
+                state.isReset -> tr("Check your inbox")
+                else -> tr("Verify your email")
+            },
             icon = Lucide.MailCheck,
             subtitle = when {
+                state.isSms && state.isReset -> tr("If an account exists for that number, we sent a 6-digit code by SMS to {destinationMasked}. It expires in 10 minutes.", "destinationMasked" to state.destinationMasked)
+                state.isSms -> tr("We sent a 6-digit code by SMS to {destinationMasked}. It expires in 10 minutes.", "destinationMasked" to state.destinationMasked)
                 state.isReset -> tr("If an account exists for that address, we sent a 6-digit code to {destinationMasked}. It expires in 10 minutes.", "destinationMasked" to state.destinationMasked)
                 state.isJoin -> tr("We sent a 6-digit code to {destinationMasked}. It expires in 10 minutes. Verifying your email completes your request to join the company.", "destinationMasked" to state.destinationMasked)
                 else -> tr("We sent a 6-digit code to {destinationMasked}. It expires in 10 minutes.", "destinationMasked" to state.destinationMasked)
@@ -246,7 +258,7 @@ fun VerifyOtpContent(
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-            Text(tr("Wrong address?"), style = MaterialTheme.typography.bodyMedium, color = c.muted)
+            Text(if (state.isSms) tr("Wrong number?") else tr("Wrong address?"), style = MaterialTheme.typography.bodyMedium, color = c.muted)
             TextButton(onClick = onStartAgain) { Text(tr("Start again"), style = MaterialTheme.typography.labelLarge, color = c.brandStrong) }
         }
     }

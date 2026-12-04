@@ -57,11 +57,18 @@ test('production: no /docs, security headers, health reports email + storage', a
 
 test('production without SMTP: register answers 503 SERVICE_UNAVAILABLE without writing', async () => {
   const { app, writes } = await prodApp();
-  const res = await app.inject({ method: 'POST', url: '/api/v1/auth/register', payload: { name: 'A', email: 'a@x.in', password: 'Abcdefg1' } });
+  const res = await app.inject({ method: 'POST', url: '/api/v1/auth/register', payload: { name: 'A', email: 'a@x.in', phone: '9876543210', password: 'Abcdefg1' } });
   assert.equal(res.statusCode, 503);
   assert.equal(res.json().error.code, 'SERVICE_UNAVAILABLE');
   assert.equal(res.json().error.message, 'Email delivery is not configured. Contact support.');
   assert.equal(writes.length, 0);
+  // Phone-only sign-up needs SMS (or the email migration); with neither available it also fails fast without writing.
+  const phoneOnly = await app.inject({ method: 'POST', url: '/api/v1/auth/register', payload: { name: 'A', phone: '9876543210', password: 'Abcdefg1' } });
+  assert.equal(phoneOnly.statusCode, 503);
+  assert.equal(writes.length, 0);
+  const smsForgot = await app.inject({ method: 'POST', url: '/api/v1/auth/password/forgot', payload: { phone: '9876543210' } });
+  assert.equal(smsForgot.statusCode, 503);
+  assert.equal(smsForgot.json().error.message, 'SMS delivery is not configured. Contact support.');
   const forgot = await app.inject({ method: 'POST', url: '/api/v1/auth/password/forgot', payload: { email: 'a@x.in' } });
   assert.equal(forgot.statusCode, 503);
   await app.close();

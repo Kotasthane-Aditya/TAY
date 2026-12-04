@@ -14,7 +14,7 @@ import kotlin.reflect.KClass
 @Serializable data object Login
 @Serializable data object Register
 /** [purpose]: "register" | "reset" | "join". [devCode] is only present on development servers. */
-@Serializable data class VerifyOtp(val challengeId: String, val destinationMasked: String, val purpose: String, val devCode: String? = null, val email: String? = null, val joinToken: String? = null)
+@Serializable data class VerifyOtp(val challengeId: String, val destinationMasked: String, val purpose: String, val devCode: String? = null, val email: String? = null, val joinToken: String? = null, val channel: String = "email")
 @Serializable data object ForgotPassword
 @Serializable data class ResetPassword(val resetToken: String)
 @Serializable data object Onboarding

@@ -517,7 +517,7 @@ export default async function taskRoutes(app, deps) {
       if (!PRIORITIES.includes(priority)) errors.push('Priority must be High, Medium or Low');
       if (dueDate && Number.isNaN(new Date(dueDate).getTime())) errors.push(`Invalid due date "${dueDate}"`);
       const emails = (str(r?.assigneeEmails) ?? '').split(/[;,]/).map((s) => s.trim().toLowerCase()).filter(Boolean);
-      const people = emails.map((e) => dir.find((u) => u.email.toLowerCase() === e));
+      const people = emails.map((e) => dir.find((u) => (u.email ?? '').toLowerCase() === e));
       emails.forEach((e, i) => {
         if (!people[i]) errors.push(`No employee with email ${e}`);
         else if (people[i].status !== 'ACTIVE' || !people[i].is_active) errors.push(`${e} is deactivated`);

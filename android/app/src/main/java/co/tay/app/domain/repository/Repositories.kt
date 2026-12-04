@@ -22,11 +22,13 @@ data class ExpenseList(val items: List<Expense>, val fromCache: Boolean)
 interface AuthRepository {
     /** [identifier] is an email address or a phone number. */
     suspend fun login(identifier: String, password: String): AppResult<User>
-    suspend fun register(name: String, email: String, phone: String?, password: String): AppResult<OtpChallenge>
+    /** [phone] is required; [email] is optional (null or blank = none). */
+    suspend fun register(name: String, email: String?, phone: String, password: String): AppResult<OtpChallenge>
     /** On `kind == "session"` the session is stored and the user is signed in before this returns. */
     suspend fun verifyOtp(challengeId: String, code: String): AppResult<VerifyOtpResponse>
     suspend fun resendOtp(challengeId: String): AppResult<OtpChallenge>
-    suspend fun forgotPassword(email: String): AppResult<OtpChallenge>
+    /** [identifier] is an email address (code by email) or a phone number (code by SMS). */
+    suspend fun forgotPassword(identifier: String): AppResult<OtpChallenge>
     suspend fun resetPassword(resetToken: String, newPassword: String): AppResult<Unit>
     suspend fun signOut()
     suspend fun refreshProfile(): AppResult<User>

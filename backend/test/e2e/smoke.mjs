@@ -66,7 +66,7 @@ await step('GET /me without token → 401', () => call(null, 'GET', '/me', undef
 const email = `e2e.${Date.now()}@demo.test`;
 let newUserToken;
 await step('register → OTP (devCode) → verify → onboard individual', async () => {
-  const ch = await call(null, 'POST', '/auth/register', { name: 'E2E Tester', email, password: 'Secure@2026' }, { expect: 200 });
+  const ch = await call(null, 'POST', '/auth/register', { name: 'E2E Tester', email, phone: `+91 9${String(Date.now()).slice(-9)}`, password: 'Secure@2026' }, { expect: 200 });
   assert(ch.devCode, 'devCode missing (EXPOSE_DEV_OTP)');
   await call(null, 'POST', '/auth/otp/verify', { challengeId: ch.challengeId, code: '000000' }, { expect: 400 });
   const v = await call(null, 'POST', '/auth/otp/verify', { challengeId: ch.challengeId, code: ch.devCode });

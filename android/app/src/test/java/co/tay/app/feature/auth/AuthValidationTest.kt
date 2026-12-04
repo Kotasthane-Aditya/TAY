@@ -69,6 +69,14 @@ class AuthValidationTest {
             assertEquals(AuthValidation.LoginId.Invalid(empty = false), AuthValidation.classifyLogin(v))
     }
 
+    @Test fun `sign-up phone number is required and must look like a phone number`() {
+        assertEquals("Phone number is required", AuthValidation.phoneIssue("  "))
+        assertEquals("Enter a valid phone number", AuthValidation.phoneIssue("12345"))
+        assertEquals("Enter a valid phone number", AuthValidation.phoneIssue("a@b.co"))
+        assertNull(AuthValidation.phoneIssue("+91 98765 43210"))
+        assertNull(AuthValidation.phoneIssue("98765-43210"))
+    }
+
     @Test fun `login errors are classified from the 403 message`() {
         fun forbidden(m: String) = ApiError(ErrorKind.Forbidden, m, status = 403)
         assertEquals(LoginErrorKind.Failed, classifyLoginError(ApiError(ErrorKind.Unauthenticated, "Incorrect email or password", status = 401)))

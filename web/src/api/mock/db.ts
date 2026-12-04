@@ -65,7 +65,7 @@ export interface MockDB {
   /** idempotency: clientId -> entry id. Expense keys are `user:clientId`, income keys `income:user:clientId` (per prefix). */
   expenseClientIds: Record<string, string>
   sessions: Record<string, string> // token -> userId
-  otps: Record<string, { code: string; userId: string; purpose: 'register' | 'reset'; expiresAt: string }>
+  otps: Record<string, { code: string; userId: string; purpose: 'register' | 'reset'; expiresAt: string; channel?: 'email' | 'sms'; destination?: string }>
   resetTokens: Record<string, string>
   clientIds: Record<string, string> // idempotency: clientId -> taskId
 }

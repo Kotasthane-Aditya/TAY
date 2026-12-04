@@ -28,11 +28,13 @@ data class AuthSession(
 /** The refresh endpoint returns a full session; only the tokens are needed. */
 @Serializable data class RefreshResponse(val accessToken: String, val refreshToken: String, val expiresAt: String = "")
 
-@Serializable data class RegisterRequest(val name: String, val email: String, val phone: String? = null, val password: String)
+/** The phone number is required; [email] is optional and omitted (explicitNulls = false) when the person gave none. */
+@Serializable data class RegisterRequest(val name: String, val email: String? = null, val phone: String, val password: String)
 
 @Serializable
 data class OtpChallenge(
     val challengeId: String,
+    /** "email" or "sms": where the code was sent. */
     val channel: String = "email",
     val destinationMasked: String = "",
     val expiresAt: String = "",
@@ -42,7 +44,8 @@ data class OtpChallenge(
 
 @Serializable data class VerifyOtpRequest(val challengeId: String, val code: String)
 @Serializable data class ResendOtpRequest(val challengeId: String)
-@Serializable data class ForgotPasswordRequest(val email: String)
+/** Reset by email (code by email) or by phone number (code by SMS): exactly one of [email] / [phone] is sent. */
+@Serializable data class ForgotPasswordRequest(val email: String? = null, val phone: String? = null)
 @Serializable data class ResetPasswordRequest(val resetToken: String, val newPassword: String)
 @Serializable data class LogoutRequest(val refreshToken: String? = null)
 @Serializable data class OkResponse(val ok: Boolean = true)

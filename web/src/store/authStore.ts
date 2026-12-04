@@ -6,6 +6,7 @@ import { tokenStorage } from '@/lib/tokenStorage'
 import { localDb } from '@/offline/db'
 import type { Organization, Permission, User } from '@/types/models'
 import { useUiStore } from './uiStore'
+import { flushPendingLanguage, resetLanguageForSignOut } from '@/i18n'
 
 type Status = 'booting' | 'anonymous' | 'authenticated'
 
@@ -92,6 +93,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   async logout() {
+    await flushPendingLanguage().catch(() => undefined) // while the token is still valid
     try {
       await authApi.logout(tokenStorage.getRefresh())
     } catch {
@@ -102,6 +104,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     // Clear everything device-local so the next user never syncs this user's queue.
     await Promise.all([localDb.tasks.clear(), localDb.expenses.clear(), localDb.outbox.clear(), localDb.drafts.clear(), localDb.kv.clear()])
     useUiStore.getState().applyBranding(undefined)
+    resetLanguageForSignOut() // the sign-in page starts in English; signing in restores the account's language
     set({ status: 'anonymous', user: undefined, organization: undefined, afterOnboardingPath: undefined })
   },
 }))

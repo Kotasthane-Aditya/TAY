@@ -20,7 +20,7 @@ private fun NavHostController.back() {
 }
 
 private fun NavHostController.openOtp(challenge: OtpChallenge, purpose: String, email: String?) = navigate(
-    VerifyOtp(challenge.challengeId, challenge.destinationMasked, purpose, devCode = challenge.devCode, email = email),
+    VerifyOtp(challenge.challengeId, challenge.destinationMasked, purpose, devCode = challenge.devCode, email = email, channel = challenge.channel),
 )
 
 /** Auth flow: Login, Register, VerifyOtp, ForgotPassword, ResetPassword and Onboarding. Session changes redirect via AppRoot. */
@@ -36,7 +36,7 @@ fun NavGraphBuilder.authGraph(nav: NavHostController) {
     composable<Register> {
         RegisterScreen(
             onBack = nav::back,
-            onOtp = { challenge, email -> nav.openOtp(challenge, "register", email) },
+            onOtp = { challenge, email -> nav.openOtp(challenge, "register", email.ifBlank { null }) },
             onSignIn = { if (!nav.popBackStack(Login, inclusive = false)) nav.navigate(Login) },
             onOpenLink = nav::openLink,
             onJoinToken = { nav.navigate(Join(it)) },

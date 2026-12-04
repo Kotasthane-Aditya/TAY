@@ -14,6 +14,7 @@ import { useLookupStore } from '@/store/lookupStore'
 import { toast } from '@/store/uiStore'
 import { EMAIL_RE, errorFields, errorMessage } from './shared'
 import { useT } from '@/i18n'
+import { contactOf } from '@/lib/loginIdentifier'
 
 interface FormState {
   name: string
@@ -169,7 +170,7 @@ export default function EmployeesPage() {
                             <p className="truncate font-medium text-fg">
                               {u.name} {u.id === me?.id && <span className="text-xs font-normal text-subtle">{t('(you)')}</span>}
                             </p>
-                            <p className="truncate text-xs text-subtle">{u.email}</p>
+                            <p className="truncate text-xs text-subtle">{contactOf(u)}</p>
                           </div>
                         </div>
                       </td>

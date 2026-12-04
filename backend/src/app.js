@@ -14,6 +14,7 @@ import { registerAuth } from './http/auth.js';
 import { loggerOptions } from './http/logger.js';
 import { registerRateLimit } from './http/rateLimit.js';
 import { createMailer } from './lib/mailer.js';
+import { createSmsSender } from './lib/sms.js';
 import authRoutes from './routes/auth.js';
 import taskRoutes from './routes/tasks.js';
 import extensionRoutes from './routes/extensions.js';
@@ -40,6 +41,8 @@ export async function createApp(input) {
   const deps = {
     ...input,
     mailer: input.mailer ?? createMailer({ mail: config.mail, appUrl: config.appUrl, logger: app.log }),
+    // Verification codes by SMS (SMS_PROVIDER empty by default: codes are logged / echoed as devCode in development).
+    sms: input.sms ?? createSmsSender({ sms: config.sms, product: PRODUCT_NAME, logger: app.log }),
     // Server-side speech-to-text (STT_PROVIDER=none by default: the endpoint then keeps its legacy behaviour).
     stt: input.stt ?? createSttService({ config, db: input.db, logger: app.log }),
   };
@@ -99,6 +102,7 @@ export async function createApp(input) {
       ai: { provider: ai.provider === 'gemini' ? 'gemini' : 'heuristic', model: ai.model, keyConfigured: !!config.ai?.geminiApiKey },
       speech: { provider: deps.stt?.provider ?? 'none' },
       email: { configured: !!deps.mailer?.configured },
+      sms: { configured: !!deps.sms?.configured },
       storage: { driver: deps.storage?.driver ?? 'local' },
     };
   });

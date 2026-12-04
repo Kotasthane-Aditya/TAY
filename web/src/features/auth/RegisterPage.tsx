@@ -6,6 +6,7 @@ import { authApi } from '@/api/services'
 import { AuthHeader, FormAlert, PasswordInput, PasswordStrength, passwordValid, splitError } from './shared'
 import { useT } from '@/i18n'
 import { rich } from '@/lib/rich'
+import { classifyLoginIdentifier } from '@/lib/loginIdentifier'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -23,8 +24,10 @@ export default function RegisterPage() {
   const validate = () => {
     const f: Record<string, string> = {}
     if (!form.name.trim()) f.name = t('Name is required')
-    if (!EMAIL_RE.test(form.email.trim())) f.email = t('Enter a valid email')
-    if (form.phone && !/^[+\d][\d\s-]{6,}$/.test(form.phone.trim())) f.phone = t('Enter a valid phone number')
+    // The phone number is the required contact (the verification code is texted to it); the email is optional.
+    if (!form.phone.trim()) f.phone = t('Phone number is required')
+    else if (classifyLoginIdentifier(form.phone).kind !== 'phone' || form.phone.includes('@')) f.phone = t('Enter a valid phone number')
+    if (form.email.trim() && !EMAIL_RE.test(form.email.trim())) f.email = t('Enter a valid email')
     if (!passwordValid(form.password)) f.password = t('Password does not meet all the requirements below')
     if (form.confirm !== form.password) f.confirm = t('Passwords do not match')
     if (!accepted) f.terms = t('Please accept the Terms of Use and Privacy Policy')
@@ -40,7 +43,7 @@ export default function RegisterPage() {
     setBusy(true)
     try {
       const email = form.email.trim()
-      const challenge = await authApi.register({ name: form.name.trim(), email, phone: form.phone.trim() || undefined, password: form.password })
+      const challenge = await authApi.register({ name: form.name.trim(), phone: form.phone.trim(), email: email || undefined, password: form.password })
       navigate('/verify-otp', { state: { challenge, purpose: 'register', email } })
     } catch (err) {
       const { fields: ff, message } = splitError(err)
@@ -56,10 +59,10 @@ export default function RegisterPage() {
       <form onSubmit={onSubmit} noValidate className="space-y-4">
         <div aria-live="assertive">{error && <FormAlert>{error}</FormAlert>}</div>
         <Input label={t('Full name')} required autoComplete="name" leading={<UserIcon className="h-4 w-4" />} value={form.name} onChange={set('name')} error={fields.name} autoFocus />
-        <Input label={t('Email')} type="email" required autoComplete="email" inputMode="email" leading={<Mail className="h-4 w-4" />} value={form.email} onChange={set('email')} error={fields.email} />
         <Input
-          label={t('Phone (optional)')}
+          label={t('Phone')}
           type="tel"
+          required
           autoComplete="tel"
           inputMode="tel"
           placeholder="+91 98765 43210"
@@ -67,7 +70,19 @@ export default function RegisterPage() {
           value={form.phone}
           onChange={set('phone')}
           error={fields.phone}
-          hint={t('Used for SMS reminders if you enable them.')}
+          hint={t('We’ll text a verification code to this number.')}
+        />
+        <Input
+          label={t('Email (optional)')}
+          type="email"
+          autoComplete="email"
+          inputMode="email"
+          placeholder="you@company.com"
+          leading={<Mail className="h-4 w-4" />}
+          value={form.email}
+          onChange={set('email')}
+          error={fields.email}
+          hint={t('Add an email to also reset your password by email.')}
         />
         <div className="space-y-2">
           <PasswordInput label={t('Password')} required autoComplete="new-password" value={form.password} onChange={set('password')} error={fields.password} />

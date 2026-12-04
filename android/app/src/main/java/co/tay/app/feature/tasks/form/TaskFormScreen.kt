@@ -281,7 +281,7 @@ private fun AssigneeSection(form: TaskFormState, lookups: Lookups, error: String
             )
         }
         TayPickerField(
-            options = people.map { Option(it.id, it.name, hint = it.email) }, selected = form.assigneeIds.toSet(),
+            options = people.map { Option(it.id, it.name, hint = it.email.ifBlank { null }) }, selected = form.assigneeIds.toSet(),
             onChange = { sel -> edit { it.copy(assigneeIds = sel.toList()) } }, label = tr("Assignees"), placeholder = tr("Choose people"), sheetTitle = tr("Assignees"),
             error = error, hint = tr("Add people individually or a whole team at once."),
         )

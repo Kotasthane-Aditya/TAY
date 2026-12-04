@@ -34,6 +34,13 @@ object AuthValidation {
 
     /** Phone is optional everywhere: a blank value is valid. */
     fun isPhoneOrBlank(value: String) = value.isBlank() || PHONE_RE.matches(value.trim())
+
+    /** Sign-up: the phone number is the one required contact. Same rule as the backend (7-15 digits, usual punctuation only). */
+    fun phoneIssue(value: String): String? = when {
+        value.isBlank() -> tr("Phone number is required")
+        classifyLogin(value) is LoginId.Phone -> null
+        else -> tr("Enter a valid phone number")
+    }
 }
 
 class PasswordRule(val id: String, val label: String, val test: (String) -> Boolean)

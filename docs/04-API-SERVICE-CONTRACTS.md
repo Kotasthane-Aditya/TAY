@@ -136,15 +136,19 @@ The server also accepts the value as `identifier` and decides by its shape: an `
 
 **Request** `RegisterRequest`
 ```json
-{ "name": "Neha Kulkarni", "email": "neha@example.com", "phone": "+91 98220 12345", "password": "Secur3Pass" }
+{ "name": "Neha Kulkarni", "phone": "+91 98220 12345", "email": "neha@example.com", "password": "Secur3Pass" }
 ```
-**Response** `OtpChallenge`
+The **phone number is required; the email is optional** (omit it or send `""`). **Response** `OtpChallenge`
 ```json
-{ "challengeId": "otp_a1b2c3d4e5f6", "channel": "email", "destinationMasked": "ne••@example.com", "expiresAt": "2026-10-07T12:25:00.000Z" }
+{ "challengeId": "otp_a1b2c3d4e5f6", "channel": "sms", "destinationMasked": "+••••••••2345", "expiresAt": "2026-10-07T12:25:00.000Z" }
 ```
+`channel` is `sms` or `email`: the code goes by SMS whenever an SMS provider is configured (`SMS_PROVIDER`), otherwise to the email if one was given, otherwise by SMS (in development the code is only logged and echoed as `devCode`; in production without a provider the request answers 503 "SMS delivery is not configured. Contact support.").
 **Errors**
-- 422 with fields `name` ("Name is required"), `email` ("Enter a valid email") and `password`. Password rule: at least 8 characters with upper case, lower case and a digit. Messages: "Use at least 8 characters" / "Include upper and lower case letters and a number".
-- 409 `DUPLICATE` `fields.email = "Already registered"`.
+- 422 with fields `name` ("Name is required"), `phone` ("Phone number is required" / "Enter a valid phone number"), `email` ("Enter a valid email", only when one was typed) and `password`. Password rule: at least 8 characters with upper case, lower case and a digit. Messages: "Use at least 8 characters" / "Include upper and lower case letters and a number".
+- 409 `DUPLICATE` `fields.email = "Already registered"` or `fields.phone = "Already registered"` (a number is matched on its last 10 digits). An unverified earlier attempt with the same email or number is refreshed instead of blocked.
+- 503 `SERVICE_UNAVAILABLE` "Sign-up without an email is not available yet. Please enter an email address." until migration 009 (`users.email` nullable) is applied.
+
+Accounts without an email return `user.email = ""` (never null). Their codes and password resets go by SMS.
 
 **Server notes.** Creates the user as `accountType:'individual'`, `role:'individual'`, `permissions:['task.create','report.view']`, `active:false` (activated by the OTP), `onboarded:false`, and `timezone` taken from the server or client. Sends a 6-digit OTP valid for 10 min. The mock's OTP is always `123456`. Rate-limit per email/IP (429).
 
@@ -173,9 +177,9 @@ The server also accepts the value as `identifier` and decides by its shape: an `
 
 ### `POST /auth/password/forgot` (public)
 
-**Request** `ForgotPasswordRequest` `{ "email": "individual@demo.test" }`. **Response** `OtpChallenge`.
+**Request** `ForgotPasswordRequest` `{ "email": "individual@demo.test" }` or `{ "phone": "+91 98200 11111" }` (also accepted as `identifier`). A phone number gets its code by SMS (`channel: "sms"`). **Response** `OtpChallenge`.
 
-**Errors**: 422 `fields.email`.
+**Errors**: 422 on the key that was sent (`email`, `phone` or `identifier`); 503 when the needed channel (email or SMS) is not configured.
 
 **Server notes.** This endpoint **must not reveal whether the account exists.** Unknown emails get a well-formed challenge too (with a masked destination and an expiry), but no OTP is sent and verifying it fails with `INVALID_OTP`.
 

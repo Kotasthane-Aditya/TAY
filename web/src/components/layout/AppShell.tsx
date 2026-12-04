@@ -13,6 +13,7 @@ import { cn } from '@/lib/format'
 import { PRODUCT_NAME, TayMark, TayWordmark } from '@/components/brand/TayLogo'
 import { env } from '@/config/env'
 import { useT } from '@/i18n'
+import { contactOf } from '@/lib/loginIdentifier'
 
 function useBadges() {
   const user = useAuthStore((s) => s.user)
@@ -199,7 +200,7 @@ function UserMenu() {
           <div className="border-b border-border px-3 py-2.5">
             <p className="truncate text-sm font-medium text-fg">{user.name}</p>
             {user.designationName && <p className="truncate text-xs text-muted">{user.designationName}</p>}
-            <p className="truncate text-xs text-subtle">{user.email}</p>
+            <p className="truncate text-xs text-subtle">{contactOf(user)}</p>
             <p className="mt-1 text-xs text-brand-strong">{roleLabel}</p>
           </div>
           {[

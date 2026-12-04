@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
-import { MailCheck, RotateCw, ShieldCheck } from 'lucide-react'
+import { MailCheck, RotateCw, ShieldCheck, Smartphone } from 'lucide-react'
 import { Button, EmptyState } from '@/components/ui/primitives'
 import { authApi } from '@/api/services'
 import type { OtpChallenge } from '@/api/contracts'
@@ -87,7 +87,7 @@ function OtpForm({ initial }: { initial: OtpState }) {
           toast({ kind: 'success', title: t('Welcome to {org}', { org: initial.joinOrg }), body: t('Your email is verified and you’ve joined the workspace.') })
           navigate(homePathFor(res.session.user), { replace: true })
         } else {
-          toast({ kind: 'success', title: t('Email verified'), body: t('Let’s set up your workspace.') })
+          toast({ kind: 'success', title: challenge.channel === 'sms' ? t('Phone number verified') : t('Email verified'), body: t('Let’s set up your workspace.') })
           navigate('/onboarding', { replace: true })
         }
       } else if (res.kind === 'pending') {
@@ -174,15 +174,24 @@ function OtpForm({ initial }: { initial: OtpState }) {
   }
 
   const isReset = initial.purpose === 'reset'
+  const bySms = challenge.channel === 'sms'
+  const title = bySms ? (isReset ? t('Check your messages') : t('Verify your phone number')) : isReset ? t('Check your inbox') : t('Verify your email')
+  const sentTo = bySms
+    ? isReset
+      ? t('If an account exists for that number, we sent a 6-digit code by SMS to {destination}. It expires in 10 minutes.')
+      : t('We sent a 6-digit code by SMS to {destination}. It expires in 10 minutes.')
+    : isReset
+      ? t('If an account exists for that address, we sent a 6-digit code to {destination}. It expires in 10 minutes.')
+      : t('We sent a 6-digit code to {destination}. It expires in 10 minutes.')
 
   return (
     <div>
       <AuthHeader
-        icon={<MailCheck className="h-5 w-5" aria-hidden />}
-        title={isReset ? t('Check your inbox') : t('Verify your email')}
+        icon={bySms ? <Smartphone className="h-5 w-5" aria-hidden /> : <MailCheck className="h-5 w-5" aria-hidden />}
+        title={title}
         subtitle={
           <>
-            {rich(isReset ? t('If an account exists for that address, we sent a 6-digit code to {destination}. It expires in 10 minutes.') : t('We sent a 6-digit code to {destination}. It expires in 10 minutes.'), {
+            {rich(sentTo, {
               destination: <span className="font-medium text-fg">{challenge.destinationMasked}</span>,
             })}
             {initial.joinOrg && <> {t('Verifying your email completes your request to join {org}.', { org: initial.joinOrg })}</>}

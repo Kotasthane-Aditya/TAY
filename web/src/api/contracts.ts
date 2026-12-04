@@ -81,10 +81,11 @@ export interface AuthSession {
   user: User
   organization?: Organization
 }
+/** The phone number is the one required contact; the email is optional (omit it or send ''). */
 export interface RegisterRequest {
   name: string
-  email: string
-  phone?: string
+  phone: string
+  email?: string
   password: string
 }
 export interface OtpChallenge {
@@ -102,8 +103,10 @@ export interface VerifyOtpRequest {
   challengeId: string
   code: string
 }
+/** Reset by email (code by email) or by phone number (code by SMS): send one of the two. */
 export interface ForgotPasswordRequest {
-  email: string
+  email?: string
+  phone?: string
 }
 export interface ResetPasswordRequest {
   resetToken: string

@@ -26,6 +26,13 @@ class LanguageSync @Inject constructor(private val api: PreferencesApi) {
     }
 
     /**
+     * Sign-out, step 1: a language change still waiting to reach the account is sent while the token is still valid. Step 2 is
+     * [I18n.resetToDefault], once signed out: the sign-in and sign-up screens, and the next person, start in English. Signing in
+     * restores the account's language from the server.
+     */
+    suspend fun flushPending() { I18n.pendingLanguage()?.let { push(it) } }
+
+    /**
      * After sign-in or app start: a change made offline is pushed first; otherwise the account's language wins (so the choice
      * follows the person across Web and Android); with nothing on the account yet, this device's explicit choice is saved to it.
      */
