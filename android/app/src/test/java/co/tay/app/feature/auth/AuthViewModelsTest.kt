@@ -106,18 +106,39 @@ class AuthViewModelsTest {
         assertNull(f["confirm"])
         assertEquals("Please accept the Terms of Use and Privacy Policy", f["terms"])
         assertNull(f["name"])
-        val ok = RegisterUiState(name = "Asha", email = "asha@x.in", phone = "+91 98765 43210", password = "Abcdefg1", accepted = true)
+        val ok = RegisterUiState(
+            name = "Asha", email = "asha@x.in", confirmEmail = "asha@x.in", phone = "+91 98765 43210", confirmPhone = "98765 43210",
+            password = "Abcdefg1", confirmPassword = "Abcdefg1", accepted = true,
+        )
         assertTrue(RegisterViewModel.validate(ok).isEmpty())
         // The email is optional: blank is fine, a typed one must still be valid.
         assertTrue(RegisterViewModel.validate(ok.copy(email = "")).isEmpty())
         assertEquals("Enter a valid email", RegisterViewModel.validate(ok.copy(email = "asha@")) ["email"])
     }
 
+    @Test fun `register needs the phone, email and password typed twice`() {
+        val ok = RegisterUiState(
+            name = "Asha", email = "asha@x.in", confirmEmail = "asha@x.in", phone = "98765 43210", confirmPhone = "+91 98765 43210",
+            password = "Abcdefg1", confirmPassword = "Abcdefg1", accepted = true,
+        )
+        assertTrue(RegisterViewModel.validate(ok).isEmpty())
+        assertEquals("Phone numbers do not match", RegisterViewModel.validate(ok.copy(confirmPhone = "98765 43211"))["confirmPhone"])
+        assertEquals("Enter your phone number again", RegisterViewModel.validate(ok.copy(confirmPhone = ""))["confirmPhone"])
+        assertEquals("Emails do not match", RegisterViewModel.validate(ok.copy(confirmEmail = "asha@y.in"))["confirmEmail"])
+        assertEquals("Enter your email again", RegisterViewModel.validate(ok.copy(confirmEmail = ""))["confirmEmail"])
+        assertEquals("Passwords do not match", RegisterViewModel.validate(ok.copy(confirmPassword = "Abcdefg2"))["confirmPassword"])
+        assertEquals("Enter your password again", RegisterViewModel.validate(ok.copy(confirmPassword = ""))["confirmPassword"])
+        // No email, no email confirmation needed; the confirmation is ignored when the email is blank.
+        assertTrue(RegisterViewModel.validate(ok.copy(email = "", confirmEmail = "")).isEmpty())
+        // A mistyped confirmation is not reported twice: an invalid first value is reported on its own field.
+        assertNull(RegisterViewModel.validate(ok.copy(phone = "12", confirmPhone = "34"))["confirmPhone"])
+    }
+
     @Test fun `register success emits the OTP challenge and sends a trimmed payload`() = runTest {
         val challenge = OtpChallenge("c1", "email", "a***@x.in", devCode = "123456")
         coEvery { auth.register(any(), any(), any(), any()) } returns AppResult.Success(RegisterResult.VerifyCode(challenge))
         val vm = RegisterViewModel(auth)
-        vm.onName(" Asha "); vm.onEmail(" asha@x.in "); vm.onPhone(" +91 98765 43210 "); vm.onPassword("Abcdefg1"); vm.onAccepted(true)
+        vm.onName(" Asha "); vm.onEmail(" asha@x.in "); vm.onConfirmEmail("ASHA@x.in"); vm.onPhone(" +91 98765 43210 "); vm.onConfirmPhone("98765 43210"); vm.onPassword("Abcdefg1"); vm.onConfirmPassword("Abcdefg1"); vm.onAccepted(true)
         vm.effects.test {
             vm.submit()
             val e = awaitItem() as RegisterEffect.OpenOtp
@@ -130,7 +151,7 @@ class AuthViewModelsTest {
     @Test fun `register that signs the user in emits no OTP step`() = runTest {
         coEvery { auth.register(any(), any(), any(), any()) } returns AppResult.Success(RegisterResult.SignedIn)
         val vm = RegisterViewModel(auth)
-        vm.onName("Asha"); vm.onPhone("98765 43210"); vm.onPassword("Abcdefg1"); vm.onAccepted(true)
+        vm.onName("Asha"); vm.onPhone("98765 43210"); vm.onConfirmPhone("98765 43210"); vm.onPassword("Abcdefg1"); vm.onConfirmPassword("Abcdefg1"); vm.onAccepted(true)
         vm.effects.test {
             vm.submit()
             expectNoEvents()
@@ -144,7 +165,7 @@ class AuthViewModelsTest {
         val challenge = OtpChallenge("c1", "sms", "+••••••••3210", devCode = "123456")
         coEvery { auth.register(any(), any(), any(), any()) } returns AppResult.Success(RegisterResult.VerifyCode(challenge))
         val vm = RegisterViewModel(auth)
-        vm.onName("Asha"); vm.onPhone("98765 43210"); vm.onPassword("Abcdefg1"); vm.onAccepted(true)
+        vm.onName("Asha"); vm.onPhone("98765 43210"); vm.onConfirmPhone("98765 43210"); vm.onPassword("Abcdefg1"); vm.onConfirmPassword("Abcdefg1"); vm.onAccepted(true)
         vm.effects.test {
             vm.submit()
             val e = awaitItem() as RegisterEffect.OpenOtp
@@ -157,7 +178,7 @@ class AuthViewModelsTest {
     @Test fun `register phone errors from the server land under the phone field`() = runTest {
         coEvery { auth.register(any(), any(), any(), any()) } returns fail(ErrorKind.Duplicate, "An account with this phone number already exists", 409, mapOf("phone" to "Already registered"))
         val vm = RegisterViewModel(auth)
-        vm.onName("A"); vm.onPhone("98765 43210"); vm.onPassword("Abcdefg1"); vm.onAccepted(true)
+        vm.onName("A"); vm.onPhone("98765 43210"); vm.onConfirmPhone("98765 43210"); vm.onPassword("Abcdefg1"); vm.onConfirmPassword("Abcdefg1"); vm.onAccepted(true)
         vm.submit()
         assertEquals("Already registered", vm.state.value.fields["phone"])
     }
@@ -165,7 +186,7 @@ class AuthViewModelsTest {
     @Test fun `register server field errors land under the right field`() = runTest {
         coEvery { auth.register(any(), any(), any(), any()) } returns fail(ErrorKind.Duplicate, "An account with this email already exists", 409, mapOf("email" to "Already registered"))
         val vm = RegisterViewModel(auth)
-        vm.onName("A"); vm.onEmail("a@b.co"); vm.onPhone("98765 43210"); vm.onPassword("Abcdefg1"); vm.onAccepted(true)
+        vm.onName("A"); vm.onEmail("a@b.co"); vm.onConfirmEmail("a@b.co"); vm.onPhone("98765 43210"); vm.onConfirmPhone("98765 43210"); vm.onPassword("Abcdefg1"); vm.onConfirmPassword("Abcdefg1"); vm.onAccepted(true)
         vm.submit()
         assertEquals("Already registered", vm.state.value.fields["email"])
         assertFalse(vm.state.value.busy)

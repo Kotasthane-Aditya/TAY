@@ -9,13 +9,14 @@ import { AuthHeader, FormAlert, PasswordInput, PasswordStrength, passwordValid, 
 import { useT } from '@/i18n'
 import { rich } from '@/lib/rich'
 import { classifyLoginIdentifier } from '@/lib/loginIdentifier'
+import { emailsMatch, phonesMatch } from '@/lib/signupConfirm'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 export default function RegisterPage() {
   const { t } = useT()
   const navigate = useNavigate()
-  const [form, setForm] = useState({ name: '', email: '', phone: '', password: '' })
+  const [form, setForm] = useState({ name: '', email: '', confirmEmail: '', phone: '', confirmPhone: '', password: '', confirmPassword: '' })
   const [accepted, setAccepted] = useState(false)
   const [fields, setFields] = useState<Record<string, string>>({})
   const [error, setError] = useState<string>()
@@ -29,8 +30,12 @@ export default function RegisterPage() {
     // The phone number is the required contact; the email is optional.
     if (!form.phone.trim()) f.phone = t('Phone number is required')
     else if (classifyLoginIdentifier(form.phone).kind !== 'phone' || form.phone.includes('@')) f.phone = t('Enter a valid phone number')
+    if (!f.phone && !phonesMatch(form.phone, form.confirmPhone)) f.confirmPhone = form.confirmPhone.trim() ? t('Phone numbers do not match') : t('Enter your phone number again')
     if (form.email.trim() && !EMAIL_RE.test(form.email.trim())) f.email = t('Enter a valid email')
+    // Everything typed twice must match, so a typo cannot lock someone out of their own account.
+    if (form.email.trim() && !f.email && !emailsMatch(form.email, form.confirmEmail)) f.confirmEmail = form.confirmEmail.trim() ? t('Emails do not match') : t('Enter your email again')
     if (!passwordValid(form.password)) f.password = t('Password does not meet all the requirements below')
+    else if (form.password !== form.confirmPassword) f.confirmPassword = form.confirmPassword ? t('Passwords do not match') : t('Enter your password again')
     if (!accepted) f.terms = t('Please accept the Terms of Use and Privacy Policy')
     return f
   }
@@ -81,6 +86,18 @@ export default function RegisterPage() {
           error={fields.phone}
         />
         <Input
+          label={t('Confirm phone number')}
+          type="tel"
+          required
+          autoComplete="off"
+          inputMode="tel"
+          placeholder={t('Type the same number again')}
+          leading={<Phone className="h-4 w-4" />}
+          value={form.confirmPhone}
+          onChange={set('confirmPhone')}
+          error={fields.confirmPhone}
+        />
+        <Input
           label={t('Email (optional)')}
           type="email"
           autoComplete="email"
@@ -92,10 +109,25 @@ export default function RegisterPage() {
           error={fields.email}
           hint={t('Add an email to also reset your password by email.')}
         />
+        {form.email.trim() && (
+          <Input
+            label={t('Confirm email')}
+            type="email"
+            required
+            autoComplete="off"
+            inputMode="email"
+            placeholder={t('Type the same email again')}
+            leading={<Mail className="h-4 w-4" />}
+            value={form.confirmEmail}
+            onChange={set('confirmEmail')}
+            error={fields.confirmEmail}
+          />
+        )}
         <div className="space-y-2">
           <PasswordInput label={t('Password')} required autoComplete="new-password" value={form.password} onChange={set('password')} error={fields.password} />
           <PasswordStrength password={form.password} />
         </div>
+        <PasswordInput label={t('Confirm password')} required autoComplete="new-password" value={form.confirmPassword} onChange={set('confirmPassword')} error={fields.confirmPassword} />
 
         <div>
           <Checkbox

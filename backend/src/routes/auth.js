@@ -193,9 +193,9 @@ export default async function authRoutes(app, { db, config, cipher, mailer, sms 
       fail(503, 'SERVICE_UNAVAILABLE', 'Sign-up without an email is not available yet. Please enter an email address.');
     }
     const verify = !!config.requireSignupVerification;
-    // Only when verification is on: where the code goes (SMS to the phone when a provider is set up, else the email, else SMS).
-    const channel = pickChannel({ hasEmail: !!b.email });
-    const destination = channel === 'sms' ? toE164(b.phone, config.sms?.defaultCountryCode) : b.email;
+    // Only when verification is on: the code goes to the phone by SMS, never to the email address.
+    const channel = pickChannel();
+    const destination = toE164(b.phone, config.sms?.defaultCountryCode);
     if (verify) assertDelivery(channel);
     const [byEmail] = b.email ? await db.query('SELECT BIN_TO_UUID(id) id, status FROM users WHERE email = ?', [b.email]) : [[]];
     if (byEmail[0] && byEmail[0].status !== 'INACTIVE') fail(409, 'DUPLICATE', 'An account with this email already exists', { fields: { email: 'Already registered' } });

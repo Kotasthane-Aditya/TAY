@@ -55,14 +55,14 @@ test('production: no /docs, security headers, health reports email + storage', a
   await app.close();
 });
 
-test('production without SMTP, with sign-up verification on: register answers 503 SERVICE_UNAVAILABLE without writing', async () => {
+test('production without an SMS provider, with sign-up verification on: register answers 503 (the code never goes to the email) without writing', async () => {
   const { app, writes } = await prodApp({ REQUIRE_SIGNUP_VERIFICATION: 'true' });
   const res = await app.inject({ method: 'POST', url: '/api/v1/auth/register', payload: { name: 'A', email: 'a@x.in', phone: '9876543210', password: 'Abcdefg1' } });
   assert.equal(res.statusCode, 503);
   assert.equal(res.json().error.code, 'SERVICE_UNAVAILABLE');
-  assert.equal(res.json().error.message, 'Email delivery is not configured. Contact support.');
+  assert.equal(res.json().error.message, 'SMS delivery is not configured. Contact support.');
   assert.equal(writes.length, 0);
-  // Phone-only sign-up needs SMS (or the email migration); with neither available it also fails fast without writing.
+  // Phone-only sign-up needs SMS too; without a provider it fails fast without writing.
   const phoneOnly = await app.inject({ method: 'POST', url: '/api/v1/auth/register', payload: { name: 'A', phone: '9876543210', password: 'Abcdefg1' } });
   assert.equal(phoneOnly.statusCode, 503);
   assert.equal(writes.length, 0);

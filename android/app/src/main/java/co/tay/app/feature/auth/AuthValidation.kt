@@ -32,6 +32,15 @@ object AuthValidation {
         return if (PHONE_CHARS_RE.matches(v) && digits in 7..15) LoginId.Phone(v) else LoginId.Invalid(empty = false)
     }
 
+    /** Same phone number however it is written ("+91 89997 26068", "089997-26068" and "8999726068" differ only in punctuation or prefix). */
+    fun phonesMatch(a: String, b: String): Boolean {
+        fun key(v: String) = v.filter { it.isDigit() }.takeLast(10)
+        return key(a).isNotEmpty() && key(a) == key(b)
+    }
+
+    /** Same email address ignoring case and surrounding spaces. */
+    fun emailsMatch(a: String, b: String) = a.trim().equals(b.trim(), ignoreCase = true)
+
     /** Phone is optional everywhere: a blank value is valid. */
     fun isPhoneOrBlank(value: String) = value.isBlank() || PHONE_RE.matches(value.trim())
 

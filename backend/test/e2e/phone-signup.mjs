@@ -45,12 +45,12 @@ check('same phone cannot register twice', r.s === 409 && r.j.error?.fields?.phon
 
 // ---- phone + email sign-up
 r = await call('/auth/register', { name: 'Both', phone: phoneB, email: emailB.toUpperCase(), password: PW });
-check('phone + email -> email challenge (no SMS provider)', r.s === 200 && r.j.channel === 'email' && !!r.j.devCode, JSON.stringify(r.j));
+check('phone + email -> the code still goes to the PHONE, never the email', r.s === 200 && r.j.channel === 'sms' && /^\+?[\d*•\s-]+$/.test(r.j.destinationMasked ?? '') && !String(r.j.destinationMasked).includes('@') && !!r.j.devCode, JSON.stringify(r.j));
 r = await call('/auth/register', { name: 'Both again', phone: phoneB, email: emailB, password: PW });
 check('unverified sign-up can be retried', r.s === 200 && !!r.j.devCode, JSON.stringify(r.j));
 const chB = r.j;
 r = await call('/auth/otp/verify', { challengeId: chB.challengeId, code: chB.devCode });
-check('email-code verification works', r.s === 200 && r.j.kind === 'session' && r.j.session?.user?.email === emailB, JSON.stringify(r.j).slice(0, 200));
+check('code verification works and keeps the email on the account', r.s === 200 && r.j.kind === 'session' && r.j.session?.user?.email === emailB, JSON.stringify(r.j).slice(0, 200));
 for (const [name, body] of [['by email', { email: emailB, password: PW }], ['by phone', { phone: phoneB, password: PW }]]) {
   r = await call('/auth/login', body);
   check(`phone+email user signs in ${name}`, r.s === 200 && r.j.user?.email === emailB, JSON.stringify(r.j).slice(0, 160));
