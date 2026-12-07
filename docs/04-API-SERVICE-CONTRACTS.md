@@ -100,6 +100,8 @@ A task that isn't visible gives **404**, not 403.
 ```
 The server also accepts the value as `identifier` and decides by its shape: an `@` means email, otherwise it must be a phone number (7 to 15 digits; spaces, dashes, dots, brackets and `+` allowed). Phone numbers are matched on their last 10 digits, so `+91 98200 11111`, `098200-11111` and `9820011111` are the same number. Phone is optional at sign-up, so a person who never gave one signs in with email.
 
+Signing in needs **no verification code**. A self-registered account that is still `INACTIVE` (it was waiting for its sign-up code and has no workspace link yet) is activated by a correct password. When the operator turns `REQUIRE_SIGNUP_VERIFICATION` on, that account keeps the code step and gets 403 until it is verified. Workspace members that are `INACTIVE` and `LOCKED` accounts are never activated by signing in.
+
 **Response** `AuthSession`
 ```json
 {
@@ -287,7 +289,7 @@ Auth required. **Response** `{ "ok": true }`. **Server notes.** Revoke the acces
 | `kind` | `individual` \| `organizational` | Optional, **replaces `scope` when present** (clients still send a legacy `scope` too so older servers keep working: `individual` → `mine`; `organizational` → `org` with `task.view_all`, otherwise `mine`, never `assigned`, because `assigned` hides the tasks a person created for others; clients then narrow the superset with the same rule). `individual` = created by me and assigned to nobody but me (a personal to-do). `organizational` = every other task I can see: tasks others assigned to me or I delegated, and the whole organisation for callers with `task.view_all`. Unknown value → 422 `fields.kind`. **Individual accounts** (a one-person workspace) use the same two lists, but there the kind is *stored* on the task (`Task.kind`; a task made before migration 010 counts as `individual`): `individual` = tasks filed as individual, `organizational` = tasks filed as organizational. Both are still assigned to the owner only |
 | `dueFrom`, `dueTo` | ISO | inclusive, compared to `dueAt` |
 | `tag` | string | exact tag |
-| `sort` | `dueAt` (default; no-due last) \| `-dueAt` \| `priority` (high first) \| `-updatedAt` \| `createdAt` | |
+| `sort` | `dueAt` (server default; no-due last) \| `-dueAt` \| `priority` (high first) \| `-updatedAt` \| `createdAt` \| `-createdAt` (newest created first: what the web and Android Tasks lists ask for) | An older server that does not know `-createdAt` falls back to `dueAt`; the clients sort by creation time themselves, so the list is still newest first |
 | `page`, `pageSize` | number | defaults 1 / 200, max 500 |
 
 `GET /tasks?scope=assigned&status=pending&status=overdue&sort=dueAt`

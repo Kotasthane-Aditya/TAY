@@ -83,11 +83,14 @@ object Routes {
     /** Full-screen task flows: no bottom bar, back arrow instead of the menu button. */
     val detail: List<KClass<*>> = listOf(TaskNew::class, TaskEdit::class, TaskDetail::class, CaptureReview::class, HelpDoc::class)
 
-    /** The landing route for a user (web `homePathFor`). */
+    /** The landing route for a user (web `homePathFor`): everyone starts on Tasks once signed in and onboarded. */
     fun homeFor(user: User?): Any = when {
         user == null -> Login
         !user.onboarded -> Onboarding
-        user.isBusiness && user.can(co.tay.app.domain.model.Perm.TASK_VIEW_ALL) -> AdminDashboard
-        else -> Dashboard
+        else -> Tasks
     }
+
+    /** The user's dashboard (web `dashboardPathFor`): what the bottom bar's Home tab opens. */
+    fun dashboardFor(user: User?): Any =
+        if (user != null && user.isBusiness && user.can(co.tay.app.domain.model.Perm.TASK_VIEW_ALL)) AdminDashboard else Dashboard
 }

@@ -30,6 +30,36 @@ object TaskDateGroups {
     fun sortByDue(tasks: List<Task>): List<Task> =
         tasks.sortedWith(compareBy(nullsLast<Instant>()) { t: Task -> Format.parse(t.dueAt)?.toInstant() })
 
+    /** Day a task was created in the user's time zone, or null when the date is unreadable. */
+    fun createdDayOf(task: Task): LocalDate? = Format.parse(task.createdAt)?.toLocalDate()
+
+    /**
+     * Newest created first (sorted here as well as on the server, so an older server still gives the right order). Tasks with an
+     * unreadable creation date go last.
+     */
+    fun sortByCreatedDesc(tasks: List<Task>): List<Task> =
+        tasks.sortedWith(compareByDescending(nullsFirst<Instant>()) { t: Task -> Format.parse(t.createdAt)?.toInstant() })
+
+    /**
+     * Chat-style grouping by the day a task was created: newest day first, newest task first inside it, the day heading
+     * ("Today", "Yesterday", "Friday", "3 Mar 2026") above that day's tasks.
+     */
+    fun groupByCreated(tasks: List<Task>, today: LocalDate = LocalDate.now()): List<Entry> {
+        val out = ArrayList<Entry>(tasks.size + 8)
+        var current: LocalDate? = null
+        var started = false
+        for (t in sortByCreatedDesc(tasks)) {
+            val day = createdDayOf(t)
+            if (!started || day != current) {
+                out += if (day == null) Header(tr("Earlier"), null, false) else Header(Format.dayHeader(day, today), day, day == today)
+                current = day
+                started = true
+            }
+            out += Item(t)
+        }
+        return out
+    }
+
     fun group(tasks: List<Task>, today: LocalDate = LocalDate.now()): List<Entry> {
         val out = ArrayList<Entry>(tasks.size + 8)
         var current: LocalDate? = null

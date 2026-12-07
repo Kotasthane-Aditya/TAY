@@ -71,7 +71,7 @@ export function filterLocally(tasks: Task[], q: C.TaskQuery, userId?: string): T
     list = list.filter((t) => t.title.toLowerCase().includes(s) || t.number?.toLowerCase().includes(s))
   }
   return [...list].sort((a, b) =>
-    q.sort === 'priority' ? prio[a.priority] - prio[b.priority] : q.sort === '-updatedAt' ? b.updatedAt.localeCompare(a.updatedAt) : (a.dueAt ?? '9').localeCompare(b.dueAt ?? '9'),
+    q.sort === 'priority' ? prio[a.priority] - prio[b.priority] : q.sort === '-updatedAt' ? b.updatedAt.localeCompare(a.updatedAt) : q.sort === '-createdAt' ? b.createdAt.localeCompare(a.createdAt) : (a.dueAt ?? '9').localeCompare(b.dueAt ?? '9'),
   )
 }
 

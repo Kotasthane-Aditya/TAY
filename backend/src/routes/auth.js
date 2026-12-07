@@ -141,6 +141,15 @@ export default async function authRoutes(app, { db, config, cipher, mailer, sms 
     }
     if (!u) fail(401, 'UNAUTHENTICATED', login.kind === 'phone' ? 'Incorrect phone number or password' : 'Incorrect email or password');
     if (u.status === 'LOCKED') fail(403, 'FORBIDDEN', 'This account is locked. Contact support.');
+    // Signing in needs no code: a self-registered account still waiting for its sign-up code (INACTIVE, no workspace link yet)
+    // is activated by a correct password. Operators who switch REQUIRE_SIGNUP_VERIFICATION on keep the code step.
+    if (u.status === 'INACTIVE' && !config.requireSignupVerification) {
+      const [linked] = await db.query('SELECT 1 FROM organization_memberships WHERE user_id = UUID_TO_BIN(?) LIMIT 1', [u.id]);
+      if (!linked.length) {
+        await db.query("UPDATE users SET status = 'ACTIVE' WHERE id = UUID_TO_BIN(?) AND status = 'INACTIVE'", [u.id]);
+        u.status = 'ACTIVE';
+      }
+    }
     if (u.status !== 'ACTIVE') fail(403, 'FORBIDDEN', 'Verify your email or phone number to finish creating your account, or contact your administrator.');
     const orgId = await defaultOrgFor(db, u.id);
     if (!orgId) {

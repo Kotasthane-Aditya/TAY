@@ -234,7 +234,7 @@ export interface TaskQuery {
   dueFrom?: string
   dueTo?: string
   tag?: string
-  sort?: 'dueAt' | '-dueAt' | 'priority' | '-updatedAt' | 'createdAt'
+  sort?: 'dueAt' | '-dueAt' | 'priority' | '-updatedAt' | 'createdAt' | '-createdAt'
   page?: number
   pageSize?: number
 }

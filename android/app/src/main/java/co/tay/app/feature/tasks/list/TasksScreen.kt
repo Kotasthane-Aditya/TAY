@@ -260,10 +260,14 @@ private fun TaskListPane(
     onNewTask: () -> Unit,
 ) {
     val gridState: LazyGridState = rememberLazyGridState()
-    // Chat-style: a day heading ("Today", "Tomorrow", ...) then that day's tasks, like the dates in WhatsApp.
-    // Only when sorted by due date; for the other sorts a day heading would repeat and mean nothing.
+    // Chat-style, like the dates in WhatsApp: a day heading, then that day's tasks. Newest (the default) groups by the day a task
+    // was created, latest on top; sorted by due date it groups by due day. Other sorts would repeat headings, so they stay flat.
     val entries = remember(state.items, state.filters.sort) {
-        if (state.filters.sort == TaskSort.DueDate) TaskDateGroups.group(state.items) else state.items.map { TaskDateGroups.Item(it) }
+        when (state.filters.sort) {
+            TaskSort.Newest -> TaskDateGroups.groupByCreated(state.items)
+            TaskSort.DueDate -> TaskDateGroups.group(state.items)
+            else -> state.items.map { TaskDateGroups.Item(it) }
+        }
     }
     ContentWidth {
         LazyVerticalGrid(

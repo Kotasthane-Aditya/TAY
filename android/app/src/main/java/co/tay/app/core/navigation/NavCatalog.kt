@@ -85,7 +85,7 @@ object NavCatalog {
 
     /** Compact-window bottom bar: Home, Tasks, Capture, Notifications (the web `MOBILE_TABS`) + a "More" button. */
     fun bottomTabs(user: User?): List<NavEntry> {
-        val home = Routes.homeFor(user)
+        val home = Routes.dashboardFor(user)
         val homeEntry = if (home is AdminDashboard) NavEntry(AdminDashboard, tr("Home"), Lucide.House) else NavEntry(Dashboard, tr("Home"), Lucide.House)
         return listOf(
             homeEntry,

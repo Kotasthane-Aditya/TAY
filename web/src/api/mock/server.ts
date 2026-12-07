@@ -525,6 +525,8 @@ route('GET', '/tasks', ({ user, query }) => {
         return b.updatedAt.localeCompare(a.updatedAt)
       case 'createdAt':
         return a.createdAt.localeCompare(b.createdAt)
+      case '-createdAt':
+        return b.createdAt.localeCompare(a.createdAt)
       default:
         return (a.dueAt ?? '9999').localeCompare(b.dueAt ?? '9999')
     }

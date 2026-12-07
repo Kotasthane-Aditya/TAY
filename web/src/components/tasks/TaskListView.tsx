@@ -3,7 +3,8 @@ import { Link } from 'react-router'
 import { CheckCheck } from 'lucide-react'
 import type { Task, TaskStatus } from '@/types/models'
 import { Button } from '@/components/ui/primitives'
-import { cn } from '@/lib/format'
+import { cn, fmtDayHeading } from '@/lib/format'
+import { groupTasksByCreatedDay } from '@/lib/taskDays'
 import { taskCommands } from '@/store/taskStore'
 import { toast } from '@/store/uiStore'
 import { CategoryChip, DueLabel, PriorityBadge, TaskAssignees, TaskCard, TaskFlags } from './TaskBits'
@@ -37,9 +38,28 @@ function StatusSelect({ task }: { task: Task }) {
   )
 }
 
-/** Desktop table with bulk selection; card list on small screens. */
-export function TaskListView({ tasks }: { tasks: Task[] }) {
+type Entry = { kind: 'day'; key: string; date: Date } | { kind: 'task'; task: Task }
+
+/** The centred day chip between groups, like the dates in a chat ("Today" is tinted). */
+function DayChip({ date }: { date: Date }) {
+  const today = fmtDayHeading(date) === fmtDayHeading(new Date())
+  return (
+    <div className="flex justify-center py-1">
+      <h3 className={cn('rounded-full px-3 py-0.5 text-xs font-medium', today ? 'bg-brand-soft text-brand-strong' : 'bg-surface-2 text-muted')}>{fmtDayHeading(date)}</h3>
+    </div>
+  )
+}
+
+/**
+ * Desktop table with bulk selection; card list on small screens. With `groupByDay` the tasks are grouped by the day they were
+ * created (newest day first, newest task first), with the day shown in the middle above that day's tasks.
+ */
+export function TaskListView({ tasks, groupByDay = false }: { tasks: Task[]; groupByDay?: boolean }) {
   const { t } = useT()
+  const entries = useMemo<Entry[]>(
+    () => (groupByDay ? groupTasksByCreatedDay(tasks).flatMap((g): Entry[] => [{ kind: 'day', key: g.key, date: g.date }, ...g.tasks.map((task): Entry => ({ kind: 'task', task }))]) : tasks.map((task): Entry => ({ kind: 'task', task }))),
+    [tasks, groupByDay],
+  )
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [bulkBusy, setBulkBusy] = useState(false)
 
@@ -86,6 +106,47 @@ export function TaskListView({ tasks }: { tasks: Task[] }) {
     })
   }
 
+  const renderRow = (task: Task) => (
+    <tr key={task.id} className={cn('transition-colors hover:bg-surface-2', selected.has(task.id) && 'bg-brand-soft')}>
+      <td className="px-3 py-2">
+        <input type="checkbox" aria-label={t('Select {title}', { title: task.title })} checked={selected.has(task.id)} onChange={() => toggle(task.id)} className="h-4 w-4 accent-[var(--brand)]" />
+      </td>
+      <td className="px-3 py-2 text-xs font-semibold whitespace-nowrap text-subtle">{task.number ?? '—'}</td>
+      <td className="max-w-md px-3 py-2">
+        <div className="flex items-center gap-2">
+          <Link to={`/app/tasks/${task.id}`} className={cn('font-medium text-fg hover:text-brand hover:underline', task.status === 'completed' && 'text-muted line-through')}>
+            {task.title}
+          </Link>
+          <TaskFlags task={task} />
+        </div>
+      </td>
+      <td className="px-3 py-2">
+        <CategoryChip categoryId={task.categoryId} />
+      </td>
+      <td className="px-3 py-2">
+        <PriorityBadge priority={task.priority} />
+      </td>
+      <td className="px-3 py-2">
+        <StatusSelect task={task} />
+      </td>
+      <td className="px-3 py-2 whitespace-nowrap">
+        <DueLabel task={task} />
+      </td>
+      <td className="px-3 py-2">
+        <TaskAssignees ids={task.assigneeIds} />
+      </td>
+    </tr>
+  )
+
+  const renderCard = (task: Task) => (
+    <li key={task.id} className="flex items-start gap-2">
+      <input type="checkbox" aria-label={t('Select {title}', { title: task.title })} checked={selected.has(task.id)} onChange={() => toggle(task.id)} className="mt-3 h-4 w-4 shrink-0 accent-[var(--brand)]" />
+      <div className="min-w-0 flex-1">
+        <TaskCard task={task} />
+      </div>
+    </li>
+  )
+
   return (
     <>
       {selected.size > 0 && (
@@ -119,51 +180,24 @@ export function TaskListView({ tasks }: { tasks: Task[] }) {
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
-            {tasks.map((task) => (
-              <tr key={task.id} className={cn('transition-colors hover:bg-surface-2', selected.has(task.id) && 'bg-brand-soft')}>
-                <td className="px-3 py-2">
-                  <input type="checkbox" aria-label={t('Select {title}', { title: task.title })} checked={selected.has(task.id)} onChange={() => toggle(task.id)} className="h-4 w-4 accent-[var(--brand)]" />
-                </td>
-                <td className="px-3 py-2 text-xs font-semibold whitespace-nowrap text-subtle">{task.number ?? '—'}</td>
-                <td className="max-w-md px-3 py-2">
-                  <div className="flex items-center gap-2">
-                    <Link to={`/app/tasks/${task.id}`} className={cn('font-medium text-fg hover:text-brand hover:underline', task.status === 'completed' && 'text-muted line-through')}>
-                      {task.title}
-                    </Link>
-                    <TaskFlags task={task} />
-                  </div>
-                </td>
-                <td className="px-3 py-2">
-                  <CategoryChip categoryId={task.categoryId} />
-                </td>
-                <td className="px-3 py-2">
-                  <PriorityBadge priority={task.priority} />
-                </td>
-                <td className="px-3 py-2">
-                  <StatusSelect task={task} />
-                </td>
-                <td className="px-3 py-2 whitespace-nowrap">
-                  <DueLabel task={task} />
-                </td>
-                <td className="px-3 py-2">
-                  <TaskAssignees ids={task.assigneeIds} />
+            {entries.map((entry) => entry.kind === 'day' ? (
+              <tr key={`day:${entry.key}`}>
+                <td colSpan={8} className="bg-surface-2/50 px-3 py-1">
+                  <DayChip date={entry.date} />
                 </td>
               </tr>
-            ))}
+            ) : renderRow(entry.task))}
           </tbody>
         </table>
       </div>
 
       {/* Mobile cards */}
       <ul className="space-y-1.5 md:hidden">
-        {tasks.map((task) => (
-          <li key={task.id} className="flex items-start gap-2">
-            <input type="checkbox" aria-label={t('Select {title}', { title: task.title })} checked={selected.has(task.id)} onChange={() => toggle(task.id)} className="mt-3 h-4 w-4 shrink-0 accent-[var(--brand)]" />
-            <div className="min-w-0 flex-1">
-              <TaskCard task={task} />
-            </div>
+        {entries.map((entry) => entry.kind === 'day' ? (
+          <li key={`day:${entry.key}`} aria-label={fmtDayHeading(entry.date)}>
+            <DayChip date={entry.date} />
           </li>
-        ))}
+        ) : renderCard(entry.task))}
       </ul>
     </>
   )

@@ -48,7 +48,7 @@ export function parseTaskParams(sp: URLSearchParams, ctx: TaskParamContext = {})
     scope: ctx.kind ? legacyScopeFor(ctx.kind, !!ctx.canViewAll) : scope === 'mine' || scope === 'assigned' || scope === 'org' ? scope : 'mine',
     dueFrom: from ? startOfDay(new Date(`${from}T00:00`)).toISOString() : undefined,
     dueTo: to ? endOfDay(new Date(`${to}T00:00`)).toISOString() : undefined,
-    sort: sort && ['dueAt', '-dueAt', 'priority', '-updatedAt', 'createdAt'].includes(sort) ? sort : 'dueAt',
+    sort: sort && ['dueAt', '-dueAt', 'priority', '-updatedAt', 'createdAt', '-createdAt'].includes(sort) ? sort : DEFAULT_SORT,
   }
 }
 
@@ -74,7 +74,11 @@ function Chip({ active, onClick, children, tone }: { active: boolean; onClick: (
   )
 }
 
+/** Newest created first: the Tasks list opens like a chat, latest at the top. */
+export const DEFAULT_SORT: Sort = '-createdAt'
+
 const SORT_OPTIONS = [
+  { value: '-createdAt', label: tx('Sort: Newest first'), short: tx('Newest first') },
   { value: 'dueAt', label: tx('Sort: Due date'), short: tx('Due date') },
   { value: 'priority', label: tx('Sort: Priority'), short: tx('Priority') },
   { value: '-updatedAt', label: tx('Sort: Recently updated'), short: tx('Recently updated') },
@@ -178,11 +182,11 @@ export function TaskFilters({
         />
         <Select
           aria-label={t('Sort tasks')}
-          value={params.get('sort') ?? 'dueAt'}
-          onChange={(e) => set('sort', e.target.value === 'dueAt' ? undefined : e.target.value)}
+          value={params.get('sort') ?? DEFAULT_SORT}
+          onChange={(e) => set('sort', e.target.value === DEFAULT_SORT ? undefined : e.target.value)}
           options={SORT_OPTIONS.map((o) => ({ value: o.value, label: t(o.label) }))}
           className="h-9!"
-          wrapperClassName="hidden w-44 sm:block"
+          wrapperClassName="hidden w-52 sm:block"
         />
         <Button variant="secondary" size="sm" className="h-9 shrink-0 sm:hidden" aria-expanded={open} aria-controls="task-filter-panel" onClick={() => setOpen((o) => !o)} icon={<SlidersHorizontal className="h-4 w-4" />}>
           {count ? t('Filters ({count})', { count }) : t('Filters')}
@@ -213,8 +217,8 @@ export function TaskFilters({
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
           <Select
             label={t('Sort by')}
-            value={params.get('sort') ?? 'dueAt'}
-            onChange={(e) => set('sort', e.target.value === 'dueAt' ? undefined : e.target.value)}
+            value={params.get('sort') ?? DEFAULT_SORT}
+            onChange={(e) => set('sort', e.target.value === DEFAULT_SORT ? undefined : e.target.value)}
             options={SORT_OPTIONS.map((o) => ({ value: o.value, label: t(o.short) }))}
             wrapperClassName="sm:hidden"
           />

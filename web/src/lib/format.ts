@@ -70,6 +70,16 @@ export function fmtDate(iso?: string, withTime = false) {
   return `${intl({ day: 'numeric', month: 'short', year: 'numeric' }, d)}${time}`
 }
 
+/** WhatsApp-style day heading: "Today", "Yesterday", "Tomorrow", a weekday within the last/next 6 days, else "3 Mar 2026". */
+export function fmtDayHeading(d: Date, now: Date = new Date()) {
+  const diff = differenceInCalendarDays(d, now)
+  if (diff === 0) return t('Today')
+  if (diff === 1) return t('Tomorrow')
+  if (diff === -1) return t('Yesterday')
+  if (Math.abs(diff) <= 6) return isEnglish() ? format(d, 'EEEE') : intl({ weekday: 'long' }, d)
+  return isEnglish() ? format(d, 'd MMM yyyy') : intl({ day: 'numeric', month: 'short', year: 'numeric' }, d)
+}
+
 const RELATIVE_UNITS: [Intl.RelativeTimeFormatUnit, number][] = [['year', 31536000], ['month', 2592000], ['day', 86400], ['hour', 3600], ['minute', 60], ['second', 1]]
 export function fmtRelative(iso?: string) {
   if (!iso) return ''

@@ -1,6 +1,6 @@
 import { Link, useParams } from 'react-router'
 import { PageHeader } from '@/components/ui/primitives'
-import { homePathFor, useAuthStore } from '@/store/authStore'
+import { dashboardPathFor, useAuthStore } from '@/store/authStore'
 import { cn } from '@/lib/format'
 import { DOCS, isDocKey, NotFoundContent } from './content'
 import { useT, tx } from '@/i18n'
@@ -13,7 +13,7 @@ export default function InAppDocPage() {
   const { t } = useT()
   const { doc } = useParams()
   const user = useAuthStore((s) => s.user)
-  if (!isDocKey(doc)) return <NotFoundContent homeTo={homePathFor(user)} homeLabel={t('Back to dashboard')} />
+  if (!isDocKey(doc)) return <NotFoundContent homeTo={dashboardPathFor(user)} homeLabel={t('Back to dashboard')} />
   const { title, subtitle, Component } = DOCS[doc]
   return (
     <div>

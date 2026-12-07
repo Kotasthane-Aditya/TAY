@@ -135,7 +135,7 @@ export default function TasksPage() {
       ) : view === 'kanban' ? (
         <KanbanBoard tasks={tasks} />
       ) : (
-        <TaskListView tasks={tasks} />
+        <TaskListView tasks={tasks} groupByDay={query.sort === '-createdAt'} />
       )}
     </div>
   )

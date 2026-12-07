@@ -133,7 +133,15 @@ export function canUseAdminPortal(user?: User) {
   return !!user && user.accountType === 'business' && hasPermission(user, ADMIN_PORTAL_PERMS)
 }
 
+/** Where signing in (or opening the app) lands: everyone starts on Tasks; the dashboards are one tap away in the menu. */
 export function homePathFor(user?: User) {
+  if (!user) return '/login'
+  if (!user.onboarded) return '/onboarding'
+  return '/app/tasks'
+}
+
+/** The user's dashboard (the old landing page): "Go to my dashboard" / "Back to dashboard" links. */
+export function dashboardPathFor(user?: User) {
   if (!user) return '/login'
   if (!user.onboarded) return '/onboarding'
   if (user.accountType === 'business' && user.permissions.includes('task.view_all')) return '/admin'

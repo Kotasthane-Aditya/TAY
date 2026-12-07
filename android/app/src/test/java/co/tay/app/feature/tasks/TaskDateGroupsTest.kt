@@ -78,4 +78,27 @@ class TaskDateGroupsTest {
         assertTrue(TaskDateGroups.group(emptyList(), today).isEmpty())
         assertFalse(TaskDateGroups.group(listOf(t("a", null)), today).isEmpty())
     }
+
+    // ---- Newest (the default): grouped by the day a task was created, latest on top
+    private fun c(id: String, created: String?) = Task(id = id, title = "Task $id", createdAt = created ?: "")
+    private fun labels(out: List<TaskDateGroups.Entry>) = out.map { if (it is Header) it.label else (it as Item).task.id }
+
+    @Test fun `created-day groups run newest day first with the newest task first`() {
+        val tasks = listOf(c("old", at(-3, 9)), c("today-early", at(0, 8)), c("today-late", at(0, 18)), c("yesterday", at(-1, 12)))
+        assertEquals(
+            listOf("Today", "today-late", "today-early", "Yesterday", "yesterday", "Monday", "old"),
+            labels(TaskDateGroups.groupByCreated(tasks, today)),
+        )
+    }
+
+    @Test fun `created-day order does not depend on the order the server sent`() {
+        val tasks = listOf(c("b", at(0, 9)), c("a", at(-1, 9)), c("c", at(0, 20)))
+        assertEquals(listOf("c", "b", "a"), TaskDateGroups.sortByCreatedDesc(tasks).map { it.id })
+    }
+
+    @Test fun `a task without a readable creation date goes last under Earlier`() {
+        val out = TaskDateGroups.groupByCreated(listOf(c("none", null), c("a", at(0, 10))), today)
+        assertEquals(listOf("Today", "a", "Earlier", "none"), labels(out))
+        assertEquals(null, (out[2] as Header).date)
+    }
 }

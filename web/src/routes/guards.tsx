@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router'
 import { ShieldOff } from 'lucide-react'
 import type { AccountType, Permission } from '@/types/models'
-import { hasPermission, homePathFor, useAuthStore } from '@/store/authStore'
+import { dashboardPathFor, hasPermission, homePathFor, useAuthStore } from '@/store/authStore'
 import { Button, EmptyState, PageLoader } from '@/components/ui/primitives'
 import { Link } from 'react-router'
 import { useT } from '@/i18n'
@@ -60,7 +60,7 @@ export function Forbidden() {
       title={t('You don’t have access to this page')}
       body={t('Your role doesn’t include the permission needed here. Ask your administrator if you think this is a mistake.')}
       action={
-        <Link to={homePathFor(user)}>
+        <Link to={dashboardPathFor(user)}>
           <Button variant="secondary">{t('Go to my dashboard')}</Button>
         </Link>
       }
