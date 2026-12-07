@@ -38,5 +38,11 @@ for (const [name, body] of [['by email', { email: emailB, password: PW }], ['by 
 r = await call('/auth/register', { name: 'Dup mail', phone: `9${stamp}5`, email: emailB, password: PW });
 check('same email cannot register twice', r.s === 409 && r.j.error?.fields?.email === 'Already registered', JSON.stringify(r.j));
 
+// The email is optional however a client says "none": omitted, empty or null.
+for (const [label, email, n] of [['omitted', undefined, 6], ['empty', '', 7], ['null', null, 8]]) {
+  r = await call('/auth/register', { name: `No email ${label}`, phone: `9${stamp}${n}`, ...(email === undefined ? {} : { email }), password: PW });
+  check(`sign-up without an email works (${label})`, r.s === 200 && r.j.kind === 'session' && r.j.session.user.email === '', JSON.stringify(r.j).slice(0, 200));
+}
+
 console.log(bad ? `${bad} FAILED` : 'ALL PASS');
 process.exit(bad ? 1 : 0);

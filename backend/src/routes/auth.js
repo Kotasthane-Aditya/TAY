@@ -182,7 +182,7 @@ export default async function authRoutes(app, { db, config, cipher, mailer, sms 
   // The phone number is the one required contact; the email is optional (empty string = not given).
   const registerSchema = z.object({
     name: z.string().trim().min(1, 'Name is required').max(160),
-    email: z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? undefined : v), EMAIL.optional()),
+    email: z.preprocess((v) => (v === null || (typeof v === 'string' && v.trim() === '') ? undefined : v), EMAIL.optional()),
     phone: z.string({ required_error: 'Phone number is required', invalid_type_error: 'Phone number is required' }).trim().max(40),
     password: z.string(),
   });
