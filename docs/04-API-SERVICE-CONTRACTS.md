@@ -100,7 +100,7 @@ A task that isn't visible gives **404**, not 403.
 ```
 The server also accepts the value as `identifier` and decides by its shape: an `@` means email, otherwise it must be a phone number (7 to 15 digits; spaces, dashes, dots, brackets and `+` allowed). Phone numbers are matched on their last 10 digits, so `+91 98200 11111`, `098200-11111` and `9820011111` are the same number. Phone is optional at sign-up, so a person who never gave one signs in with email.
 
-Signing in needs **no verification code**. A self-registered account that is still `INACTIVE` (it was waiting for its sign-up code and has no workspace link yet) is activated by a correct password. When the operator turns `REQUIRE_SIGNUP_VERIFICATION` on, that account keeps the code step and gets 403 until it is verified. Workspace members that are `INACTIVE` and `LOCKED` accounts are never activated by signing in.
+Signing in needs **no verification code**. A self-registered account that an older version left `INACTIVE` (waiting for a sign-up code, no workspace link yet) is activated by a correct password. Workspace members that are `INACTIVE` and `LOCKED` accounts are never activated by signing in.
 
 **Response** `AuthSession`
 ```json
@@ -140,15 +140,9 @@ Signing in needs **no verification code**. A self-registered account that is sti
 ```json
 { "name": "Neha Kulkarni", "phone": "+91 98220 12345", "email": "neha@example.com", "password": "Secur3Pass" }
 ```
-The **phone number is required; the email is optional** (omit it or send `""`). The Create account form asks for the phone number, the email (when given) and the password **twice**; that is checked in the web and Android clients only, so the request carries each value once. By default there is **no verification step**: the account is active and signed in straight away, and **no code is ever sent to the email address** (an email is only an optional way to sign in and reset the password; it is never verified at sign-up).
+The **phone number is required; the email is optional** (omit it or send `""`). The Create account form asks for the phone number, the email (when given) and the password **twice**; that is checked in the web and Android clients only, so the request carries each value once. The email is only an optional way to sign in and reset the password; it is never verified at sign-up.
 
-**Response (default, instant sign-up)** `{ "kind": "session", "session": AuthSession }` with `user.onboarded: false` (the client continues to onboarding). With `REQUIRE_SIGNUP_VERIFICATION=true` on the server the response is the `OtpChallenge` below instead (no `kind`; clients check for `kind === "session"` first) and the account is activated by `POST /auth/otp/verify`.
-
-`OtpChallenge` (verification mode)
-```json
-{ "challengeId": "otp_a1b2c3d4e5f6", "channel": "sms", "destinationMasked": "+••••••••2345", "expiresAt": "2026-10-07T12:25:00.000Z" }
-```
-`channel` is always `sms` for a sign-up code: it goes to the phone number, never to the email, even when one was given (in development without an SMS provider the code is only logged and echoed as `devCode`; in production without a provider the request answers 503 "SMS delivery is not configured. Contact support."). Codes for password reset and for company join links are separate flows and are unchanged.
+**Response** `{ "kind": "session", "session": AuthSession }` with `user.onboarded: false` (the client continues to onboarding). Sign-up is always instant: **no code is sent by email or SMS** and there is no verification step (the former `REQUIRE_SIGNUP_VERIFICATION` setting is gone). `OtpChallenge` is still what password reset and company join links return, and `POST /auth/otp/verify` still serves them.
 **Errors**
 - 422 with fields `name` ("Name is required"), `phone` ("Phone number is required" / "Enter a valid phone number"), `email` ("Enter a valid email", only when one was typed) and `password`. Password rule: at least 8 characters with upper case, lower case and a digit. Messages: "Use at least 8 characters" / "Include upper and lower case letters and a number".
 - 409 `DUPLICATE` `fields.email = "Already registered"` or `fields.phone = "Already registered"` (a number is matched on its last 10 digits). An unverified earlier attempt with the same email or number is refreshed instead of blocked.
@@ -1564,7 +1558,7 @@ Components and stores call these objects. They never call `http` directly. Task 
 | Service.method | HTTP | Path | Request type | Response type |
 |---|---|---|---|---|
 | `authApi.login` | POST | `/auth/login` | `LoginRequest` | `AuthSession` |
-| `authApi.register` | POST | `/auth/register` | `RegisterRequest` | `OtpChallenge` |
+| `authApi.register` | POST | `/auth/register` | `RegisterRequest` | `RegisterResponse` (`{kind:"session",session}`) |
 | `authApi.verifyOtp` | POST | `/auth/otp/verify` | `VerifyOtpRequest` | `VerifyOtpResponse` |
 | `authApi.resendOtp` | POST | `/auth/otp/resend` | `{challengeId}` | `OtpChallenge` |
 | `authApi.forgotPassword` | POST | `/auth/password/forgot` | `ForgotPasswordRequest` | `OtpChallenge` |

@@ -72,17 +72,10 @@ data class RegisterUiState(
     val busy: Boolean = false,
 )
 
-sealed interface RegisterEffect {
-    /** Account created, a verification code was sent. */
-    data class OpenOtp(val challenge: OtpChallenge, val email: String) : RegisterEffect
-}
-
 @HiltViewModel
 class RegisterViewModel @Inject constructor(private val auth: AuthRepository) : ViewModel() {
     private val _state = MutableStateFlow(RegisterUiState())
     val state: StateFlow<RegisterUiState> = _state.asStateFlow()
-    private val _effects = Channel<RegisterEffect>(Channel.BUFFERED)
-    val effects = _effects.receiveAsFlow()
 
     fun onName(v: String) = _state.update { it.copy(name = v, fields = it.fields - "name") }
     fun onEmail(v: String) = _state.update { it.copy(email = v, fields = it.fields - "email") }
@@ -123,10 +116,10 @@ class RegisterViewModel @Inject constructor(private val auth: AuthRepository) : 
             when (val r = auth.register(s.name.trim(), email.ifEmpty { null }, s.phone.trim(), s.password)) {
                 is AppResult.Success -> {
                     _state.update { it.copy(busy = false) }
-                    // SignedIn: the session is stored, so the app root moves on by itself. Otherwise ask for the code.
-                    when (val result = r.value) {
-                        RegisterResult.SignedIn -> Unit
-                        is RegisterResult.VerifyCode -> _effects.send(RegisterEffect.OpenOtp(result.challenge, email))
+                    // SignedIn: the session is stored, so the app root moves on by itself. Creating an account never asks for a code;
+                    // a server that still does is older than this app, so say so instead of opening a code screen.
+                    if (r.value is RegisterResult.VerifyCode) {
+                        _state.update { it.copy(error = tr("This server still asks for a verification code when creating an account. Ask your TAY admin to update the server, then try again.")) }
                     }
                 }
                 is AppResult.Failure -> {
@@ -141,16 +134,12 @@ class RegisterViewModel @Inject constructor(private val auth: AuthRepository) : 
 @Composable
 fun RegisterScreen(
     onBack: () -> Unit,
-    onOtp: (OtpChallenge, String) -> Unit,
     onSignIn: () -> Unit,
     onOpenLink: (AuthLink) -> Unit,
     onJoinToken: (String) -> Unit,
     vm: RegisterViewModel = hiltViewModel(),
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
-    LaunchedEffect(vm) {
-        vm.effects.collect { e -> when (e) { is RegisterEffect.OpenOtp -> onOtp(e.challenge, e.email) } }
-    }
     RegisterContent(state, vm, onBack, onSignIn, onOpenLink, onJoinToken)
 }
 

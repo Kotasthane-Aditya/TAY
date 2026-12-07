@@ -134,45 +134,42 @@ class AuthViewModelsTest {
         assertNull(RegisterViewModel.validate(ok.copy(phone = "12", confirmPhone = "34"))["confirmPhone"])
     }
 
-    @Test fun `register success emits the OTP challenge and sends a trimmed payload`() = runTest {
+    @Test fun `register sends a trimmed payload and never opens a code screen`() = runTest {
+        coEvery { auth.register(any(), any(), any(), any()) } returns AppResult.Success(RegisterResult.SignedIn)
+        val vm = RegisterViewModel(auth)
+        vm.onName(" Asha "); vm.onEmail(" asha@x.in "); vm.onConfirmEmail("ASHA@x.in"); vm.onPhone(" +91 98765 43210 "); vm.onConfirmPhone("98765 43210"); vm.onPassword("Abcdefg1"); vm.onConfirmPassword("Abcdefg1"); vm.onAccepted(true)
+        vm.submit()
+        coVerify { auth.register("Asha", "asha@x.in", "+91 98765 43210", "Abcdefg1") }
+        assertNull(vm.state.value.error)
+    }
+
+    @Test fun `a server that still asks for a code shows a message instead of a code screen`() = runTest {
         val challenge = OtpChallenge("c1", "email", "a***@x.in", devCode = "123456")
         coEvery { auth.register(any(), any(), any(), any()) } returns AppResult.Success(RegisterResult.VerifyCode(challenge))
         val vm = RegisterViewModel(auth)
-        vm.onName(" Asha "); vm.onEmail(" asha@x.in "); vm.onConfirmEmail("ASHA@x.in"); vm.onPhone(" +91 98765 43210 "); vm.onConfirmPhone("98765 43210"); vm.onPassword("Abcdefg1"); vm.onConfirmPassword("Abcdefg1"); vm.onAccepted(true)
-        vm.effects.test {
-            vm.submit()
-            val e = awaitItem() as RegisterEffect.OpenOtp
-            assertEquals(challenge, e.challenge)
-            assertEquals("asha@x.in", e.email)
-        }
-        coVerify { auth.register("Asha", "asha@x.in", "+91 98765 43210", "Abcdefg1") }
+        vm.onName("Asha"); vm.onEmail("asha@x.in"); vm.onConfirmEmail("asha@x.in"); vm.onPhone("98765 43210"); vm.onConfirmPhone("98765 43210"); vm.onPassword("Abcdefg1"); vm.onConfirmPassword("Abcdefg1"); vm.onAccepted(true)
+        vm.submit()
+        assertFalse(vm.state.value.busy)
+        assertEquals("This server still asks for a verification code when creating an account. Ask your TAY admin to update the server, then try again.", vm.state.value.error)
     }
 
-    @Test fun `register that signs the user in emits no OTP step`() = runTest {
+    @Test fun `register that signs the user in has no error and is not busy`() = runTest {
         coEvery { auth.register(any(), any(), any(), any()) } returns AppResult.Success(RegisterResult.SignedIn)
         val vm = RegisterViewModel(auth)
         vm.onName("Asha"); vm.onPhone("98765 43210"); vm.onConfirmPhone("98765 43210"); vm.onPassword("Abcdefg1"); vm.onConfirmPassword("Abcdefg1"); vm.onAccepted(true)
-        vm.effects.test {
-            vm.submit()
-            expectNoEvents()
-        }
+        vm.submit()
         coVerify { auth.register("Asha", null, "98765 43210", "Abcdefg1") }
         assertFalse(vm.state.value.busy)
         assertNull(vm.state.value.error)
     }
 
     @Test fun `register with only a phone number sends no email`() = runTest {
-        val challenge = OtpChallenge("c1", "sms", "+••••••••3210", devCode = "123456")
-        coEvery { auth.register(any(), any(), any(), any()) } returns AppResult.Success(RegisterResult.VerifyCode(challenge))
+        coEvery { auth.register(any(), any(), any(), any()) } returns AppResult.Success(RegisterResult.SignedIn)
         val vm = RegisterViewModel(auth)
         vm.onName("Asha"); vm.onPhone("98765 43210"); vm.onConfirmPhone("98765 43210"); vm.onPassword("Abcdefg1"); vm.onConfirmPassword("Abcdefg1"); vm.onAccepted(true)
-        vm.effects.test {
-            vm.submit()
-            val e = awaitItem() as RegisterEffect.OpenOtp
-            assertEquals("sms", e.challenge.channel)
-            assertEquals("", e.email)
-        }
+        vm.submit()
         coVerify { auth.register("Asha", null, "98765 43210", "Abcdefg1") }
+        assertNull(vm.state.value.error)
     }
 
     @Test fun `register phone errors from the server land under the phone field`() = runTest {

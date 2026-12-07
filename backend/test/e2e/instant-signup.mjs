@@ -1,5 +1,5 @@
 // End-to-end: instant sign-up (the default): phone required, email optional, no code to enter, signed in straight away.
-// Run against a PRIVATE backend (never a real database) started WITHOUT REQUIRE_SIGNUP_VERIFICATION and with migration 009 applied:
+// Run against a PRIVATE backend (never a real database) with migration 009 applied:
 //   BASE=http://127.0.0.1:3100/api/v1 node test/e2e/instant-signup.mjs
 const BASE = process.env.BASE ?? 'http://127.0.0.1:3100/api/v1';
 const call = async (path, body, token) => {

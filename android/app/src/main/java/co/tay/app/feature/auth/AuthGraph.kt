@@ -36,7 +36,6 @@ fun NavGraphBuilder.authGraph(nav: NavHostController) {
     composable<Register> {
         RegisterScreen(
             onBack = nav::back,
-            onOtp = { challenge, email -> nav.openOtp(challenge, "register", email.ifBlank { null }) },
             onSignIn = { if (!nav.popBackStack(Login, inclusive = false)) nav.navigate(Login) },
             onOpenLink = nav::openLink,
             onJoinToken = { nav.navigate(Join(it)) },

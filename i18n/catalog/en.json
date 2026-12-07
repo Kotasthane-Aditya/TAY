@@ -2509,6 +2509,7 @@
   "This request has already been decided": "This request has already been decided",
   "This request was already decided": "This request was already decided",
   "This role includes admin permissions (managing people, roles or the organisation).": "This role includes admin permissions (managing people, roles or the organisation).",
+  "This server still asks for a verification code when creating an account. Ask your TAY admin to update the server, then try again.": "This server still asks for a verification code when creating an account. Ask your TAY admin to update the server, then try again.",
   "This service is temporarily unavailable.": "This service is temporarily unavailable.",
   "This spreadsheet is too large to import": "This spreadsheet is too large to import",
   "This task has changes waiting to sync.": "This task has changes waiting to sync.",

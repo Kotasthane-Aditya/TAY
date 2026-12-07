@@ -48,15 +48,6 @@ export function sessionTools(app, { db, config, mailer, sms }) {
   const channelOf = (destination) => (String(destination).includes('@') ? 'email' : 'sms');
   const assertDelivery = (channel) => (channel === 'sms' ? assertSmsDelivery() : assertEmailDelivery());
 
-  /**
-   * Where a sign-up code goes when the operator turns REQUIRE_SIGNUP_VERIFICATION on: always an SMS to the phone number (the one
-   * required contact). A sign-up never emails a code, and an email address is never "verified"; it is only an optional way to
-   * sign in. Without an SMS provider the code is logged in development and answered with 503 in production.
-   */
-  function pickChannel() {
-    return 'sms';
-  }
-
   async function createOtp(userId, destination, purpose, channel = channelOf(destination)) {
     assertDelivery(channel);
     const id = newId();
@@ -88,5 +79,5 @@ export function sessionTools(app, { db, config, mailer, sms }) {
     return { challengeId: id, channel, destinationMasked: masked, expiresAt: expiresAt.toISOString(), ...(config.exposeDevOtp ? { devCode: code } : {}) };
   }
 
-  return { issueSession, createOtp, assertEmailDelivery, assertDelivery, pickChannel, channelOf };
+  return { issueSession, createOtp, assertEmailDelivery, assertDelivery, channelOf };
 }

@@ -128,9 +128,6 @@ export function config(env = process.env) {
       from: env.MAIL_FROM || `${PRODUCT_NAME} <no-reply@tay.co.in>`,
       replyTo: env.MAIL_REPLY_TO || '',
     },
-    // Sign-up is instant by default: the account is active and signed in straight away, with no code to enter.
-    // REQUIRE_SIGNUP_VERIFICATION=true brings back the 6-digit code (SMS, or email when no SMS provider is set up).
-    requireSignupVerification: bool(env.REQUIRE_SIGNUP_VERIFICATION, false),
     // Verification codes by SMS (phone-only sign-up, password reset by phone). Leave SMS_PROVIDER empty in development:
     // codes are returned as devCode. See lib/sms.js for the providers.
     sms: {

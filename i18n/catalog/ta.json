@@ -2586,6 +2586,7 @@
   "This request has already been decided": "இந்தக் கோரிக்கை குறித்து ஏற்கனவே முடிவு செய்யப்பட்டுவிட்டது",
   "This request was already decided": "இந்தக் கோரிக்கை குறித்து ஏற்கனவே முடிவு செய்யப்பட்டது",
   "This role includes admin permissions (managing people, roles or the organisation).": "இந்தப் பங்கில் நிர்வாகி அனுமதிகள் உள்ளன (நபர்கள், பங்குகள் அல்லது நிறுவனத்தை நிர்வகித்தல்).",
+  "This server still asks for a verification code when creating an account. Ask your TAY admin to update the server, then try again.": "இந்த சர்வர் இன்னும் கணக்கை உருவாக்கும்போது சரிபார்ப்புக் குறியீட்டைக் கேட்கிறது. உங்கள் TAY நிர்வாகியிடம் சர்வரை புதுப்பிக்கச் சொல்லி, மீண்டும் முயற்சிக்கவும்.",
   "This service is temporarily unavailable.": "இந்தச் சேவை தற்காலிகமாகக் கிடைக்கவில்லை.",
   "This spreadsheet is too large to import": "இந்த விரிதாள் இறக்குமதி செய்ய முடியாத அளவுக்குப் பெரியது",
   "This task has changes waiting to sync.": "இந்தப் பணியின் மாற்றங்கள் ஒத்திசைக்கக் காத்திருக்கின்றன.",

@@ -116,7 +116,7 @@ async function findLoginCandidates(db, login) {
 
 export default async function authRoutes(app, { db, config, cipher, mailer, sms }) {
   // ---------- sessions ----------
-  const { issueSession, createOtp, assertDelivery, pickChannel, channelOf } = sessionTools(app, { db, config, mailer, sms });
+  const { issueSession, createOtp, assertDelivery, channelOf } = sessionTools(app, { db, config, mailer, sms });
   const limits = routeLimits(config);
 
   // Sign in with an email address OR a phone number plus the password. Clients send the value as `email` or
@@ -141,9 +141,9 @@ export default async function authRoutes(app, { db, config, cipher, mailer, sms 
     }
     if (!u) fail(401, 'UNAUTHENTICATED', login.kind === 'phone' ? 'Incorrect phone number or password' : 'Incorrect email or password');
     if (u.status === 'LOCKED') fail(403, 'FORBIDDEN', 'This account is locked. Contact support.');
-    // Signing in needs no code: a self-registered account still waiting for its sign-up code (INACTIVE, no workspace link yet)
-    // is activated by a correct password. Operators who switch REQUIRE_SIGNUP_VERIFICATION on keep the code step.
-    if (u.status === 'INACTIVE' && !config.requireSignupVerification) {
+    // Signing in needs no code: a self-registered account that was left waiting for a sign-up code by an older version
+    // (INACTIVE, no workspace link yet) is activated by a correct password.
+    if (u.status === 'INACTIVE') {
       const [linked] = await db.query('SELECT 1 FROM organization_memberships WHERE user_id = UUID_TO_BIN(?) LIMIT 1', [u.id]);
       if (!linked.length) {
         await db.query("UPDATE users SET status = 'ACTIVE' WHERE id = UUID_TO_BIN(?) AND status = 'INACTIVE'", [u.id]);
@@ -192,29 +192,22 @@ export default async function authRoutes(app, { db, config, cipher, mailer, sms 
     if (!b.email && !(await emailIsOptional(db))) {
       fail(503, 'SERVICE_UNAVAILABLE', 'Sign-up without an email is not available yet. Please enter an email address.');
     }
-    const verify = !!config.requireSignupVerification;
-    // Only when verification is on: the code goes to the phone by SMS, never to the email address.
-    const channel = pickChannel();
-    const destination = toE164(b.phone, config.sms?.defaultCountryCode);
-    if (verify) assertDelivery(channel);
     const [byEmail] = b.email ? await db.query('SELECT BIN_TO_UUID(id) id, status FROM users WHERE email = ?', [b.email]) : [[]];
     if (byEmail[0] && byEmail[0].status !== 'INACTIVE') fail(409, 'DUPLICATE', 'An account with this email already exists', { fields: { email: 'Already registered' } });
     const byPhone = await usersByPhoneKey(db, phoneKey(b.phone));
     if (byPhone.some((u) => u.status !== 'INACTIVE')) fail(409, 'DUPLICATE', 'An account with this phone number already exists', { fields: { phone: 'Already registered' } });
     const existingId = byEmail[0]?.id ?? byPhone[0]?.id;
-    if (!verify && existingId) {
+    if (existingId) {
       // An unfinished company-join sign-up has to be completed through its own link, not taken over here.
       const [joined] = await db.query('SELECT 1 FROM organization_memberships WHERE user_id = UUID_TO_BIN(?) LIMIT 1', [existingId]);
       if (joined.length) fail(409, 'DUPLICATE', 'An account with this email already exists', { fields: { [b.email ? 'email' : 'phone']: 'Already registered' } });
     }
-    // Unverified sign-up retried: refresh details instead of blocking the email or number forever.
+    // An unfinished earlier sign-up is refreshed instead of blocking the email or number forever.
     const userId = await saveUnverifiedUser(db, config, { existingId, name: b.name, email: b.email, phone: b.phone, password: b.password });
-    if (!verify) {
-      // Instant sign-up: active and signed in now (no workspace yet, so the client continues to onboarding).
-      await db.query("UPDATE users SET status = 'ACTIVE' WHERE id = UUID_TO_BIN(?)", [userId]);
-      return { kind: 'session', session: await issueSession(userId, null) };
-    }
-    return createOtp(userId, destination, 'VERIFY_EMAIL', channel);
+    // Sign-up is instant: no code is sent anywhere (not by email, not by SMS). The account is active and signed in now, with
+    // no workspace yet, so the client continues to onboarding.
+    await db.query("UPDATE users SET status = 'ACTIVE' WHERE id = UUID_TO_BIN(?)", [userId]);
+    return { kind: 'session', session: await issueSession(userId, null) };
   });
 
   app.post('/auth/otp/verify', limits.otpVerify, async (req) => {

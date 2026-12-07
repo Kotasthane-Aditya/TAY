@@ -2586,6 +2586,7 @@
   "This request has already been decided": "ഈ അഭ്യർത്ഥനയിൽ ഇതിനകം തീരുമാനമെടുത്തിട്ടുണ്ട്",
   "This request was already decided": "ഈ അഭ്യർത്ഥനയിൽ ഇതിനകം തീരുമാനമെടുത്തിരുന്നു",
   "This role includes admin permissions (managing people, roles or the organisation).": "ഈ റോളിൽ അഡ്മിൻ അനുമതികൾ ഉൾപ്പെടുന്നു (ആളുകൾ, റോളുകൾ അല്ലെങ്കിൽ സ്ഥാപനം കൈകാര്യം ചെയ്യൽ).",
+  "This server still asks for a verification code when creating an account. Ask your TAY admin to update the server, then try again.": "ഈ സെർവർ ഇപ്പോഴും അക്കൗണ്ട് ഉണ്ടാക്കുമ്പോൾ സ്ഥിരീകരണ കോഡ് ചോദിക്കുന്നു. നിങ്ങളുടെ TAY അഡ്മിനോട് സെർവർ അപ്‌ഡേറ്റ് ചെയ്യാൻ ആവശ്യപ്പെട്ട ശേഷം വീണ്ടും ശ്രമിക്കുക.",
   "This service is temporarily unavailable.": "ഈ സേവനം താൽക്കാലികമായി ലഭ്യമല്ല.",
   "This spreadsheet is too large to import": "ഈ സ്പ്രെഡ്ഷീറ്റ് ഇംപോർട്ട് ചെയ്യാൻ കഴിയാത്തത്ര വലുതാണ്",
   "This task has changes waiting to sync.": "ഈ ടാസ്കിലെ മാറ്റങ്ങൾ സിങ്ക് ചെയ്യാൻ കാത്തിരിക്കുന്നു.",

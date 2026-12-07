@@ -2585,6 +2585,7 @@
   "This request has already been decided": "इस अनुरोध पर पहले ही निर्णय हो चुका है",
   "This request was already decided": "इस अनुरोध पर पहले ही निर्णय हो चुका था",
   "This role includes admin permissions (managing people, roles or the organisation).": "इस भूमिका में एडमिन अनुमतियाँ शामिल हैं (लोगों, भूमिकाओं या संगठन का प्रबंधन)।",
+  "This server still asks for a verification code when creating an account. Ask your TAY admin to update the server, then try again.": "यह सर्वर अब भी खाता बनाते समय सत्यापन कोड मांगता है। अपने TAY एडमिन से सर्वर अपडेट करने को कहें, फिर दोबारा कोशिश करें।",
   "This service is temporarily unavailable.": "यह सेवा अस्थायी रूप से उपलब्ध नहीं है।",
   "This spreadsheet is too large to import": "यह स्प्रेडशीट इंपोर्ट करने के लिए बहुत बड़ी है",
   "This task has changes waiting to sync.": "इस कार्य के कुछ बदलाव सिंक होने की प्रतीक्षा में हैं।",

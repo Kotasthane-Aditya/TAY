@@ -2586,6 +2586,7 @@
   "This request has already been decided": "ఈ అభ్యర్థనపై ఇప్పటికే నిర్ణయం తీసుకోబడింది",
   "This request was already decided": "ఈ అభ్యర్థనపై ఇప్పటికే నిర్ణయం తీసుకోబడింది",
   "This role includes admin permissions (managing people, roles or the organisation).": "ఈ పాత్రలో అడ్మిన్ అనుమతులు ఉన్నాయి (వ్యక్తులను, పాత్రలను లేదా సంస్థను నిర్వహించడం).",
+  "This server still asks for a verification code when creating an account. Ask your TAY admin to update the server, then try again.": "ఈ సర్వర్ ఇంకా ఖాతా సృష్టించేటప్పుడు ధృవీకరణ కోడ్‌ను అడుగుతోంది. మీ TAY అడ్మిన్‌ను సర్వర్‌ను అప్‌డేట్ చేయమని అడిగి, మళ్లీ ప్రయత్నించండి.",
   "This service is temporarily unavailable.": "ఈ సేవ తాత్కాలికంగా అందుబాటులో లేదు.",
   "This spreadsheet is too large to import": "ఈ స్ప్రెడ్‌షీట్ దిగుమతి చేయడానికి చాలా పెద్దది",
   "This task has changes waiting to sync.": "ఈ పనిలో సింక్ కోసం వేచి ఉన్న మార్పులు ఉన్నాయి.",

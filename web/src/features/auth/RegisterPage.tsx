@@ -56,8 +56,10 @@ export default function RegisterPage() {
         toast({ kind: 'success', title: t('Welcome'), body: t('Let’s set up your workspace.') })
         navigate('/onboarding', { replace: true })
       } else {
-        // The server asked for a verification code (REQUIRE_SIGNUP_VERIFICATION): continue to the code step.
-        navigate('/verify-otp', { state: { challenge: res, purpose: 'register', email } })
+        // Creating an account never asks for a code. A server that still does is older than this app: say so instead of
+        // sending the person to a code screen (the account on that server cannot be finished from here).
+        setError(t('This server still asks for a verification code when creating an account. Ask your TAY admin to update the server, then try again.'))
+        setBusy(false)
       }
     } catch (err) {
       const { fields: ff, message } = splitError(err)

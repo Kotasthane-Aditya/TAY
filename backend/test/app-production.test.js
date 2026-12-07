@@ -55,17 +55,13 @@ test('production: no /docs, security headers, health reports email + storage', a
   await app.close();
 });
 
-test('production without an SMS provider, with sign-up verification on: register answers 503 (the code never goes to the email) without writing', async () => {
-  const { app, writes } = await prodApp({ REQUIRE_SIGNUP_VERIFICATION: 'true' });
-  const res = await app.inject({ method: 'POST', url: '/api/v1/auth/register', payload: { name: 'A', email: 'a@x.in', phone: '9876543210', password: 'Abcdefg1' } });
-  assert.equal(res.statusCode, 503);
-  assert.equal(res.json().error.code, 'SERVICE_UNAVAILABLE');
-  assert.equal(res.json().error.message, 'SMS delivery is not configured. Contact support.');
-  assert.equal(writes.length, 0);
-  // Phone-only sign-up needs SMS too; without a provider it fails fast without writing.
-  const phoneOnly = await app.inject({ method: 'POST', url: '/api/v1/auth/register', payload: { name: 'A', phone: '9876543210', password: 'Abcdefg1' } });
-  assert.equal(phoneOnly.statusCode, 503);
-  assert.equal(writes.length, 0);
+test('production without SMTP or SMS: sign-up needs no delivery (no code is ever sent), password reset still answers 503', async () => {
+  const { app } = await prodApp();
+  for (const payload of [{ name: 'A', email: 'a@x.in', phone: '9876543210', password: 'Abcdefg1' }, { name: 'A', phone: '9876543210', password: 'Abcdefg1' }]) {
+    const res = await app.inject({ method: 'POST', url: '/api/v1/auth/register', payload });
+    // (An email-less sign-up can still answer 503 on a database without migration 009; that is not about delivery.)
+    assert.ok(!/delivery is not configured/i.test(res.body), 'sign-up must not depend on email or SMS delivery: ' + res.body);
+  }
   const smsForgot = await app.inject({ method: 'POST', url: '/api/v1/auth/password/forgot', payload: { phone: '9876543210' } });
   assert.equal(smsForgot.statusCode, 503);
   assert.equal(smsForgot.json().error.message, 'SMS delivery is not configured. Contact support.');

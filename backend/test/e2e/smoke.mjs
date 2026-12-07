@@ -63,15 +63,12 @@ await step('refresh token rotation', async () => {
 });
 await step('GET /me without token → 401', () => call(null, 'GET', '/me', undefined, { expect: 401 }));
 
-// (needs the backend started with REQUIRE_SIGNUP_VERIFICATION=true: this step walks the sign-up code)
 const email = `e2e.${Date.now()}@demo.test`;
 let newUserToken;
-await step('register → OTP (devCode) → verify → onboard individual', async () => {
-  const ch = await call(null, 'POST', '/auth/register', { name: 'E2E Tester', email, phone: `+91 9${String(Date.now()).slice(-9)}`, password: 'Secure@2026' }, { expect: 200 });
-  assert(ch.devCode, 'devCode missing (EXPOSE_DEV_OTP)');
-  await call(null, 'POST', '/auth/otp/verify', { challengeId: ch.challengeId, code: '000000' }, { expect: 400 });
-  const v = await call(null, 'POST', '/auth/otp/verify', { challengeId: ch.challengeId, code: ch.devCode });
-  assert(v.kind === 'session' && !v.session.user.onboarded, 'expected un-onboarded session');
+await step('register (instant, no code) → onboard individual', async () => {
+  const v = await call(null, 'POST', '/auth/register', { name: 'E2E Tester', email, phone: `+91 9${String(Date.now()).slice(-9)}`, password: 'Secure@2026' }, { expect: 200 });
+  assert(v.kind === 'session' && !v.session.user.onboarded, 'expected an un-onboarded session straight from sign-up');
+  assert(!v.devCode && !v.challengeId, 'sign-up must not send a code');
   const ob = await call(v.session.accessToken, 'POST', '/me/onboarding', { accountType: 'individual', language: 'en-IN', timezone: 'Asia/Kolkata' });
   newUserToken = ob.session.accessToken;
   await call(newUserToken, 'POST', '/me/onboarding', { accountType: 'individual', language: 'en-IN', timezone: 'Asia/Kolkata' }, { expect: 409 });
