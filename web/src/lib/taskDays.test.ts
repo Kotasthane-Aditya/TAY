@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import type { Task } from '../types/models.ts'
-import { groupTasksByCreatedDay } from './taskDays.ts'
+import { groupTasksByCreatedDay, groupTasksByDueDay } from './taskDays.ts'
 
 const task = (id: string, createdAt: string) => ({ id, createdAt }) as unknown as Task
 const local = (y: number, m: number, d: number, h = 12) => new Date(y, m - 1, d, h).toISOString()
@@ -30,4 +30,21 @@ test('a task with an unreadable date goes last, in its own group', () => {
 
 test('no tasks, no groups', () => {
   assert.deepEqual(groupTasksByCreatedDay([]), [])
+})
+
+const due = (id: string, dueAt?: string) => ({ id, dueAt }) as unknown as Task
+
+test('by due date: earliest day first, earliest time first inside a day, no deadline last', () => {
+  const groups = groupTasksByDueDay([
+    due('none'),
+    due('fri-late', local(2026, 12, 4, 18)),
+    due('mon', local(2026, 12, 7, 9)),
+    due('fri-early', local(2026, 12, 4, 8)),
+    due('bad', 'not-a-date'),
+  ])
+  assert.deepEqual(groups.map((g) => g.key), ['2026-12-04', '2026-12-07', 'none'])
+  assert.deepEqual(ids(groups[0].tasks), ['fri-early', 'fri-late'])
+  assert.deepEqual(ids(groups[2].tasks), ['none', 'bad'])
+  assert.equal(groups[2].noDeadline, true)
+  assert.equal(groups[0].noDeadline, false)
 })

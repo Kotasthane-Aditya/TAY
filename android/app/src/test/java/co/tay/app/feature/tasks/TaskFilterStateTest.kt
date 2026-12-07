@@ -13,10 +13,10 @@ import java.time.ZoneId
 class TaskFilterStateTest {
     private val utc = ZoneId.of("UTC")
 
-    @Test fun defaultQueryWithoutKindIsMineNewestFirst() {
+    @Test fun defaultQueryWithoutKindIsMineDueDateFirst() {
         val q = TaskFilterState().toQuery(zone = utc)
         assertEquals("mine", q.scope); assertNull(q.kind) // individual accounts / no choice: nothing new is sent
-        assertEquals("-createdAt", q.sort) // newest task first; due-date sort is still one tap away
+        assertEquals("dueAt", q.sort) // earliest deadline first; newest-first is one tap away
         assertNull(q.q)
         assertTrue(q.status.isEmpty() && q.priority.isEmpty() && q.categoryId.isEmpty() && q.assigneeId.isEmpty())
         assertNull(q.dueFrom); assertNull(q.dueTo)
@@ -36,6 +36,16 @@ class TaskFilterStateTest {
         assertEquals("2026-03-01T00:00:00Z", q.dueFrom)
         assertEquals("2026-03-02T23:59:59.999Z", q.dueTo)
         assertEquals(2, q.page); assertEquals(30, q.pageSize)
+    }
+
+    @Test fun theListHidesCompletedTasksUnlessAStatusIsChosen() {
+        assertTrue(TaskFilterState().toQuery(zone = utc).status.isEmpty()) // board and calendar still see every status
+        assertEquals(listOf(TaskStatus.Pending, TaskStatus.InProgress, TaskStatus.Overdue), TaskFilterState().toQuery(zone = utc, hideCompleted = true).status)
+        val done = TaskFilterState(statuses = setOf(TaskStatus.Completed))
+        assertTrue(done.completedOnly)
+        assertEquals(listOf(TaskStatus.Completed), done.toQuery(zone = utc, hideCompleted = true).status) // the double tick
+        assertEquals(listOf(TaskStatus.Pending, TaskStatus.Completed), TaskFilterState(statuses = setOf(TaskStatus.Pending, TaskStatus.Completed)).toQuery(zone = utc, hideCompleted = true).status)
+        assertTrue(!TaskFilterState(statuses = setOf(TaskStatus.Completed, TaskStatus.Pending)).completedOnly && !TaskFilterState().completedOnly)
     }
 
     @Test fun calendarRangeReplacesDueFilter() {

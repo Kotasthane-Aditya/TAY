@@ -128,11 +128,12 @@ fun TasksContent(
     ScreenScaffold(
         title = tr("Tasks"),
         actions = {
-            // Multi-select ("double tick") lives in the top bar; it only applies to the list view.
-            if (list && state.items.isNotEmpty()) {
+            // The double tick shows the completed tasks (the list hides them); tap it again to go back to the open ones.
+            if (list) {
+                val on = state.filters.completedOnly
                 TayIconButton(
-                    if (state.selecting) Lucide.X else Lucide.CheckCheck, if (state.selecting) tr("Cancel selection") else tr("Select tasks"),
-                    { actions.setSelecting(!state.selecting) }, tint = if (state.selecting) c.brand else c.muted,
+                    Lucide.CheckCheck, if (on) tr("Back to open tasks") else tr("Show completed tasks"),
+                    actions::toggleCompleted, tint = if (on) c.brand else c.muted,
                 )
             }
         },
@@ -210,7 +211,16 @@ fun TasksHeader(state: TasksUiState, lookups: Lookups, user: User?, actions: Tas
                     if (active > 0) tr("{summary} · {n, plural, one {# filter applied} other {# filters applied}}", "summary" to countText, "n" to active) else countText,
                     style = MaterialTheme.typography.bodySmall, color = c.muted,
                 )
-                if (active > 0) TayButton(tr("Clear filters"), actions::clearFilters, variant = ButtonVariant.Ghost, size = ButtonSize.Sm)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (active > 0) TayButton(tr("Clear filters"), actions::clearFilters, variant = ButtonVariant.Ghost, size = ButtonSize.Sm)
+                    // Multi-select to complete several tasks at once: only for open tasks, in the list view.
+                    if (state.view == TaskViewMode.List && state.items.isNotEmpty() && !state.filters.completedOnly) {
+                        TayButton(
+                            if (state.selecting) tr("Cancel") else tr("Select"), { actions.setSelecting(!state.selecting) },
+                            variant = ButtonVariant.Ghost, size = ButtonSize.Sm, leadingIcon = if (state.selecting) Lucide.X else Lucide.ListChecks,
+                        )
+                    }
+                }
             }
         }
         if (state.selecting && state.view == TaskViewMode.List) {
@@ -260,8 +270,8 @@ private fun TaskListPane(
     onNewTask: () -> Unit,
 ) {
     val gridState: LazyGridState = rememberLazyGridState()
-    // Chat-style, like the dates in WhatsApp: a day heading, then that day's tasks. Newest (the default) groups by the day a task
-    // was created, latest on top; sorted by due date it groups by due day. Other sorts would repeat headings, so they stay flat.
+    // Chat-style, like the dates in WhatsApp: a day heading, then that day's tasks. Due date (the default) groups by due day, the
+    // earliest on top; Newest groups by the day a task was created. Other sorts would repeat headings, so they stay flat.
     val entries = remember(state.items, state.filters.sort) {
         when (state.filters.sort) {
             TaskSort.Newest -> TaskDateGroups.groupByCreated(state.items)
@@ -280,11 +290,19 @@ private fun TaskListPane(
                 state.isEmptyAndLoading -> item(span = { GridItemSpan(maxLineSpan) }) { SkeletonList(5) }
                 state.items.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) {
                     val filtered = state.filters.activeCount > 0
+                    // Nothing but the completed filter is on: say there is nothing completed yet, and offer the way back.
+                    val onlyCompleted = state.filters.completedOnly && state.filters.activeCount == 1
                     EmptyState(
-                        title = if (filtered) tr("No tasks match these filters") else tr("No tasks yet"),
-                        body = if (filtered) tr("Try clearing a filter or searching for something else.") else tr("Capture your first task by voice or with the form."),
+                        title = if (onlyCompleted) tr("No completed tasks yet") else if (filtered) tr("No tasks match these filters") else tr("No tasks yet"),
+                        body = if (onlyCompleted) tr("Tasks you finish will show up here.") else if (filtered) tr("Try clearing a filter or searching for something else.") else tr("Capture your first task by voice or with the form."),
                         icon = Lucide.ListChecks,
-                        action = { if (filtered) TayButton(tr("Clear filters"), actions::clearFilters, variant = ButtonVariant.Secondary) else TayButton(tr("New task"), onNewTask, leadingIcon = Lucide.Plus) },
+                        action = {
+                            when {
+                                onlyCompleted -> TayButton(tr("Back to open tasks"), actions::toggleCompleted, variant = ButtonVariant.Secondary)
+                                filtered -> TayButton(tr("Clear filters"), actions::clearFilters, variant = ButtonVariant.Secondary)
+                                else -> TayButton(tr("New task"), onNewTask, leadingIcon = Lucide.Plus)
+                            }
+                        },
                     )
                 }
                 else -> {

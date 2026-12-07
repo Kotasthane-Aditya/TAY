@@ -4,7 +4,7 @@ import { CheckCheck } from 'lucide-react'
 import type { Task, TaskStatus } from '@/types/models'
 import { Button } from '@/components/ui/primitives'
 import { cn, fmtDayHeading } from '@/lib/format'
-import { groupTasksByCreatedDay } from '@/lib/taskDays'
+import { groupTasksByCreatedDay, groupTasksByDueDay } from '@/lib/taskDays'
 import { taskCommands } from '@/store/taskStore'
 import { toast } from '@/store/uiStore'
 import { CategoryChip, DueLabel, PriorityBadge, TaskAssignees, TaskCard, TaskFlags } from './TaskBits'
@@ -38,28 +38,32 @@ function StatusSelect({ task }: { task: Task }) {
   )
 }
 
-type Entry = { kind: 'day'; key: string; date: Date } | { kind: 'task'; task: Task }
+type Entry = { kind: 'day'; key: string; date: Date; noDeadline?: boolean } | { kind: 'task'; task: Task }
+export type TaskGrouping = 'created' | 'due' | 'none'
 
 /** The centred day chip between groups, like the dates in a chat ("Today" is tinted). */
-function DayChip({ date }: { date: Date }) {
-  const today = fmtDayHeading(date) === fmtDayHeading(new Date())
+function DayChip({ date, noDeadline = false }: { date: Date; noDeadline?: boolean }) {
+  const { t } = useT()
+  const today = !noDeadline && fmtDayHeading(date) === fmtDayHeading(new Date())
   return (
     <div className="flex justify-center py-1">
-      <h3 className={cn('rounded-full px-3 py-0.5 text-xs font-medium', today ? 'bg-brand-soft text-brand-strong' : 'bg-surface-2 text-muted')}>{fmtDayHeading(date)}</h3>
+      <h3 className={cn('rounded-full px-3 py-0.5 text-xs font-medium', today ? 'bg-brand-soft text-brand-strong' : 'bg-surface-2 text-muted')}>{noDeadline ? t('No deadline') : fmtDayHeading(date)}</h3>
     </div>
   )
 }
 
 /**
- * Desktop table with bulk selection; card list on small screens. With `groupByDay` the tasks are grouped by the day they were
- * created (newest day first, newest task first), with the day shown in the middle above that day's tasks.
+ * Desktop table with bulk selection; card list on small screens. With `grouping` the tasks are grouped by the day they are due
+ * (earliest first, tasks without a deadline last) or by the day they were created (newest first), with the day shown in the
+ * middle above that day's tasks.
  */
-export function TaskListView({ tasks, groupByDay = false }: { tasks: Task[]; groupByDay?: boolean }) {
+export function TaskListView({ tasks, grouping = 'none' }: { tasks: Task[]; grouping?: TaskGrouping }) {
   const { t } = useT()
-  const entries = useMemo<Entry[]>(
-    () => (groupByDay ? groupTasksByCreatedDay(tasks).flatMap((g): Entry[] => [{ kind: 'day', key: g.key, date: g.date }, ...g.tasks.map((task): Entry => ({ kind: 'task', task }))]) : tasks.map((task): Entry => ({ kind: 'task', task }))),
-    [tasks, groupByDay],
-  )
+  const entries = useMemo<Entry[]>(() => {
+    const groups = grouping === 'due' ? groupTasksByDueDay(tasks) : grouping === 'created' ? groupTasksByCreatedDay(tasks) : undefined
+    if (!groups) return tasks.map((task): Entry => ({ kind: 'task', task }))
+    return groups.flatMap((g): Entry[] => [{ kind: 'day', key: g.key, date: g.date, noDeadline: g.noDeadline }, ...g.tasks.map((task): Entry => ({ kind: 'task', task }))])
+  }, [tasks, grouping])
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [bulkBusy, setBulkBusy] = useState(false)
 
@@ -183,7 +187,7 @@ export function TaskListView({ tasks, groupByDay = false }: { tasks: Task[]; gro
             {entries.map((entry) => entry.kind === 'day' ? (
               <tr key={`day:${entry.key}`}>
                 <td colSpan={8} className="bg-surface-2/50 px-3 py-1">
-                  <DayChip date={entry.date} />
+                  <DayChip date={entry.date} noDeadline={entry.noDeadline} />
                 </td>
               </tr>
             ) : renderRow(entry.task))}
@@ -194,8 +198,8 @@ export function TaskListView({ tasks, groupByDay = false }: { tasks: Task[]; gro
       {/* Mobile cards */}
       <ul className="space-y-1.5 md:hidden">
         {entries.map((entry) => entry.kind === 'day' ? (
-          <li key={`day:${entry.key}`} aria-label={fmtDayHeading(entry.date)}>
-            <DayChip date={entry.date} />
+          <li key={`day:${entry.key}`} aria-label={entry.noDeadline ? t('No deadline') : fmtDayHeading(entry.date)}>
+            <DayChip date={entry.date} noDeadline={entry.noDeadline} />
           </li>
         ) : renderCard(entry.task))}
       </ul>

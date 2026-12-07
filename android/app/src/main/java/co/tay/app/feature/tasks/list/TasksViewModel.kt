@@ -76,6 +76,8 @@ interface TasksActions {
     fun setMonth(month: YearMonth)
     fun setSelecting(on: Boolean)
     fun toggleSelected(id: String)
+    /** The double-tick button: show only completed tasks, or go back to the open ones. */
+    fun toggleCompleted()
     fun completeSelected()
     fun reschedule(task: Task, to: LocalDateTime)
 }
@@ -121,8 +123,9 @@ class TasksViewModel @Inject constructor(
     /** Every account has a kind (requested, else last choice, else Organizational for organisations / Individual for individual accounts). */
     private fun resolveKind(requested: TaskKind?, stored: TaskKind?): TaskKind? = TaskKind.resolve(requested, stored, me?.isBusiness == true)
 
-    private fun TaskFilterState.query(page: Int? = null, pageSize: Int? = null, calendar: Pair<java.time.LocalDate, java.time.LocalDate>? = null) =
-        toQuery(page = page, pageSize = pageSize, calendar = calendar, canViewAll = me?.can(Perm.TASK_VIEW_ALL) == true)
+    /** The list view leaves completed tasks out unless asked for; the board and calendar show every status. */
+    private fun TaskFilterState.query(page: Int? = null, pageSize: Int? = null, calendar: Pair<java.time.LocalDate, java.time.LocalDate>? = null, hideCompleted: Boolean = false) =
+        toQuery(page = page, pageSize = pageSize, calendar = calendar, canViewAll = me?.can(Perm.TASK_VIEW_ALL) == true, hideCompleted = hideCompleted)
 
     /**
      * Applies a dashboard request posted while the Tasks screen is open. Called from the screen's composition (not from
@@ -143,7 +146,7 @@ class TasksViewModel @Inject constructor(
     }
 
     private suspend fun fetch(s: TasksUiState, pageSize: Int, page: Int): AppResult<TaskList> = when (s.view) {
-        TaskViewMode.List -> repo.list(s.filters.query(page = page, pageSize = pageSize))
+        TaskViewMode.List -> repo.list(s.filters.query(page = page, pageSize = pageSize, hideCompleted = true))
         TaskViewMode.Board -> repo.listAll(s.filters.query())
         TaskViewMode.Calendar -> repo.listAll(s.filters.query(calendar = CalendarLogic.range(s.month)))
     }
@@ -198,6 +201,15 @@ class TasksViewModel @Inject constructor(
         reload()
     }
 
+    override fun toggleCompleted() {
+        _state.update {
+            val statuses = if (it.filters.completedOnly) emptySet() else setOf(TaskStatus.Completed)
+            it.copy(filters = it.filters.copy(statuses = statuses), items = emptyList(), total = 0, loadedPages = 0, selecting = false, selected = emptySet())
+        }
+        searchJob?.cancel()
+        reload()
+    }
+
     override fun clearFilters() = updateFilters { it.cleared() }
 
     override fun refresh() = reload(silent = true, refreshing = true)
@@ -209,7 +221,7 @@ class TasksViewModel @Inject constructor(
         _state.update { it.copy(loadingMore = true) }
         viewModelScope.launch {
             val next = s.loadedPages + 1
-            when (val r = repo.list(s.filters.query(page = next, pageSize = PAGE_SIZE))) {
+            when (val r = repo.list(s.filters.query(page = next, pageSize = PAGE_SIZE, hideCompleted = true))) {
                 is AppResult.Success -> _state.update {
                     val merged = (it.items + r.value.items).distinctBy { t -> t.id }
                     it.copy(items = merged, total = r.value.total.coerceAtLeast(merged.size), loadedPages = next, loadingMore = false, fromCache = it.fromCache || r.value.fromCache)

@@ -74,12 +74,21 @@ function Chip({ active, onClick, children, tone }: { active: boolean; onClick: (
   )
 }
 
-/** Newest created first: the Tasks list opens like a chat, latest at the top. */
-export const DEFAULT_SORT: Sort = '-createdAt'
+/** Earliest deadline first: the Tasks list opens by what is due next, grouped by due day like a chat. */
+export const DEFAULT_SORT: Sort = 'dueAt'
+
+/** What "no status chosen" shows in the Tasks list: everything still open. Completed work is one tap away (the double tick). */
+export const OPEN_STATUSES: TaskStatus[] = ['pending', 'in_progress', 'overdue']
+
+/** True when the list is showing completed tasks only (the double-tick button, or the Completed status chip alone). */
+export function showingCompletedOnly(sp: URLSearchParams): boolean {
+  const s = sp.getAll('status').flatMap((x) => x.split(',')).filter(Boolean)
+  return s.length === 1 && s[0] === 'completed'
+}
 
 const SORT_OPTIONS = [
-  { value: '-createdAt', label: tx('Sort: Newest first'), short: tx('Newest first') },
   { value: 'dueAt', label: tx('Sort: Due date'), short: tx('Due date') },
+  { value: '-createdAt', label: tx('Sort: Newest first'), short: tx('Newest first') },
   { value: 'priority', label: tx('Sort: Priority'), short: tx('Priority') },
   { value: '-updatedAt', label: tx('Sort: Recently updated'), short: tx('Recently updated') },
 ]

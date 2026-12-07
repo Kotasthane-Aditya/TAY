@@ -1,9 +1,9 @@
 import { useMemo } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { format, parse } from 'date-fns'
-import { CalendarDays, Columns3, List, ListChecks, Mic, Plus } from 'lucide-react'
+import { CalendarDays, CheckCheck, Columns3, List, ListChecks, Mic, Plus } from 'lucide-react'
 import { Button, EmptyState, ErrorState, PageHeader, Segmented, Skeleton } from '@/components/ui/primitives'
-import { activeFilterCount, parseTaskParams, TaskFilters } from '@/components/tasks/TaskFilters'
+import { activeFilterCount, OPEN_STATUSES, parseTaskParams, showingCompletedOnly, TaskFilters } from '@/components/tasks/TaskFilters'
 import { TaskListView } from '@/components/tasks/TaskListView'
 import { KanbanBoard } from '@/components/tasks/KanbanBoard'
 import { CalendarView, calendarRange } from '@/components/tasks/CalendarView'
@@ -44,6 +44,8 @@ export default function TasksPage() {
       q.dueFrom = from.toISOString()
       q.dueTo = to.toISOString()
     }
+    // The list shows what is still open; completed tasks appear only when asked for (double-tick button or the status filter).
+    if (view === 'list' && !q.status) q.status = OPEN_STATUSES
     return q
   }, [params, view, month, kind, canViewAll])
   const queryKey = JSON.stringify(query)
@@ -63,6 +65,13 @@ export default function TasksPage() {
   }
 
   const filtered = activeFilterCount(params) > 0
+  const completedOnly = showingCompletedOnly(params)
+  const toggleCompleted = () => {
+    const next = new URLSearchParams(params)
+    next.delete('status')
+    if (!completedOnly) next.set('status', 'completed')
+    setParams(next, { replace: true })
+  }
   const tasks = data?.items ?? []
 
   return (
@@ -88,7 +97,8 @@ export default function TasksPage() {
         loading={loading}
         hideDueRange={view === 'calendar'}
         afterSearch={
-          <div className="overflow-x-auto">
+          <div className="flex items-center gap-2">
+          <div className="min-w-0 flex-1 overflow-x-auto">
             <Segmented<View>
               label={t('Task view')}
               value={view}
@@ -99,6 +109,20 @@ export default function TasksPage() {
                 { value: 'calendar', label: t('Calendar'), icon: <CalendarDays className="h-4 w-4" aria-hidden /> },
               ]}
             />
+          </div>
+          {view === 'list' && (
+            <Button
+              variant={completedOnly ? 'primary' : 'secondary'}
+              size="sm"
+              className="h-9 shrink-0"
+              aria-pressed={completedOnly}
+              title={completedOnly ? t('Back to open tasks') : t('Show completed tasks')}
+              onClick={toggleCompleted}
+              icon={<CheckCheck className="h-4 w-4" aria-hidden />}
+            >
+              {t('Completed')}
+            </Button>
+          )}
           </div>
         }
       />
@@ -116,10 +140,13 @@ export default function TasksPage() {
       ) : !tasks.length ? (
         <EmptyState
           icon={<ListChecks className="h-5 w-5" />}
-          title={filtered ? t('No tasks match these filters') : t('No tasks yet')}
-          body={filtered ? t('Try clearing a filter or searching for something else.') : t('Capture your first task by voice or with the form.')}
+          title={completedOnly && activeFilterCount(params) === 1 ? t('No completed tasks yet') : filtered ? t('No tasks match these filters') : t('No tasks yet')}
+          body={completedOnly && activeFilterCount(params) === 1 ? t('Tasks you finish will show up here.') : filtered ? t('Try clearing a filter or searching for something else.') : t('Capture your first task by voice or with the form.')}
           action={
-            filtered ? (
+            completedOnly && activeFilterCount(params) === 1 ? (
+              <Button variant="secondary" onClick={toggleCompleted}>
+                {t('Back to open tasks')}</Button>
+            ) : filtered ? (
               <Button variant="secondary" onClick={() => setParams(kind ? new URLSearchParams({ kind }) : new URLSearchParams(), { replace: true })}>
                 {t('Clear filters')}</Button>
             ) : (
@@ -135,7 +162,7 @@ export default function TasksPage() {
       ) : view === 'kanban' ? (
         <KanbanBoard tasks={tasks} />
       ) : (
-        <TaskListView tasks={tasks} groupByDay={query.sort === '-createdAt'} />
+        <TaskListView tasks={tasks} grouping={query.sort === 'dueAt' ? 'due' : query.sort === '-createdAt' ? 'created' : 'none'} />
       )}
     </div>
   )
