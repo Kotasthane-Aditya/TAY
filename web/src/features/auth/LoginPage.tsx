@@ -81,7 +81,7 @@ export default function LoginPage() {
           spellCheck={false}
           required
           leading={<UserIcon className="h-4 w-4" />}
-          placeholder="you@company.com or 98765 43210"
+          placeholder="98765 43210 or you@company.com"
           value={identifier}
           onChange={(e) => setIdentifier(e.target.value)}
           error={fields.identifier ?? fields.email ?? fields.phone}

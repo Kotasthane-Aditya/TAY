@@ -133,7 +133,7 @@ fun LoginContent(
                 )
             }
             TayTextField(
-                state.identifier, onIdentifier, label = tr("Email or phone number"), placeholder = "you@company.com or 98765 43210", leadingIcon = Lucide.User, required = true,
+                state.identifier, onIdentifier, label = tr("Email or phone number"), placeholder = "98765 43210 or you@company.com", leadingIcon = Lucide.User, required = true,
                 error = state.fields["identifier"] ?: state.fields["email"] ?: state.fields["phone"], keyboardType = KeyboardType.Email, onImeAction = next, enabled = !state.busy,
             )
             Column {

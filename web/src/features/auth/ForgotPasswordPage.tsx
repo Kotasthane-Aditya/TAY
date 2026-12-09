@@ -47,7 +47,7 @@ export default function ForgotPasswordPage() {
           autoCapitalize="none"
           autoCorrect="off"
           spellCheck={false}
-          placeholder="you@company.com or 98765 43210"
+          placeholder="98765 43210 or you@company.com"
           leading={<UserIcon className="h-4 w-4" />}
           value={identifier}
           onChange={(e) => setIdentifier(e.target.value)}
