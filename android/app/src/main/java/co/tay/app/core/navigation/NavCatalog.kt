@@ -19,25 +19,32 @@ data class NavEntry(
     val accountTypes: List<AccountType> = emptyList(),
     val roles: List<SystemRole> = emptyList(),
     val badge: BadgeKey? = null,
+    /** Sub-items shown in a dropdown under this entry (the entry itself stays a link), like the web `NavItem.children`. */
+    val children: List<NavEntry> = emptyList(),
 )
 
 data class NavSection(val title: String?, val items: List<NavEntry>)
 
 /** Single source of truth for navigation (port of web/src/routes/nav.ts). Drawer, rail and route guards all use it. */
 object NavCatalog {
+    /** Everything that is not a main-menu item: shown in the Settings dropdown. */
+    val more = listOf(
+        NavEntry(Capture, tr("Voice assistant"), Lucide.Mic),
+        NavEntry(FollowUps, tr("Follow-ups"), Lucide.CalendarClock),
+        NavEntry(MyExtensions, tr("My extension requests"), Lucide.Hourglass, accountTypes = listOf(AccountType.Business), roles = listOf(SystemRole.Employee, SystemRole.Manager)),
+        NavEntry(Insights, tr("Productivity"), Lucide.TrendingUp),
+        NavEntry(Notifications, tr("Notifications"), Lucide.Bell, badge = BadgeKey.Notifications),
+        NavEntry(SyncCenter, tr("Offline & sync"), Lucide.RefreshCw, badge = BadgeKey.Sync),
+    )
+
     val workspace = NavSection(
         tr("My work"),
         listOf(
             NavEntry(Tasks, tr("Tasks"), Lucide.ListChecks),
             NavEntry(Dashboard, tr("Dashboard"), Lucide.LayoutDashboard),
-            NavEntry(Capture, tr("Voice assistant"), Lucide.Mic),
-            NavEntry(FollowUps, tr("Follow-ups"), Lucide.CalendarClock),
-            NavEntry(Expenses, tr("Accounts"), Lucide.Wallet),
             NavEntry(Celebrations, tr("Birthdays & anniversaries"), Lucide.Cake),
-            NavEntry(MyExtensions, tr("My extension requests"), Lucide.Hourglass, accountTypes = listOf(AccountType.Business), roles = listOf(SystemRole.Employee, SystemRole.Manager)),
-            NavEntry(Insights, tr("Productivity"), Lucide.TrendingUp),
-            NavEntry(Notifications, tr("Notifications"), Lucide.Bell, badge = BadgeKey.Notifications),
-            NavEntry(SyncCenter, tr("Offline & sync"), Lucide.RefreshCw, badge = BadgeKey.Sync),
+            // Appointments and Meetings go here (between Birthdays and Accounts) once those screens exist.
+            NavEntry(Expenses, tr("Accounts"), Lucide.Wallet),
         ),
     )
 
@@ -68,7 +75,7 @@ object NavCatalog {
         ),
     )
 
-    val account = NavSection(null, listOf(NavEntry(Settings, tr("Settings"), Lucide.Settings)))
+    val account = NavSection(null, listOf(NavEntry(Settings, tr("Settings"), Lucide.Settings, children = more)))
 
     fun visible(user: User?, e: NavEntry): Boolean {
         if (user == null) return false
@@ -80,7 +87,7 @@ object NavCatalog {
 
     fun sectionsFor(user: User?): List<NavSection> =
         (listOf(workspace) + (if (user?.canUseAdminPortal == true) admin else emptyList()) + account)
-            .map { s -> s.copy(items = s.items.filter { visible(user, it) }) }
+            .map { s -> s.copy(items = s.items.filter { visible(user, it) }.map { e -> if (e.children.isEmpty()) e else e.copy(children = e.children.filter { visible(user, it) }) }) }
             .filter { it.items.isNotEmpty() }
 
     /** Compact-window bottom bar: Home, Tasks, Capture, Notifications (the web `MOBILE_TABS`) + a "More" button. */

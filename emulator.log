@@ -1,37 +1,23 @@
 INFO         | Android emulator version 37.3.10.0 (build_id 16970787) (CL:N/A)
 INFO         | Graphics backend: gfxstream
 INFO         | Found systemPath C:\Users\aayus\AppData\Local\Android\Sdk\system-images\android-36\google_apis\x86_64\
-INFO         | Saving last run QEMU version for the AVD to 2
 INFO         | Guest usage of host flag 'VulkanVirtualQueue' will be ignored.
 INFO         | Increasing RAM size to 2560MB
-INFO         | IPv4 server found: 192.168.31.1
-INFO         | Ignore IPv6 address: 28d6:40c1:102:0:50d0:40c1:102:0
-INFO         | Ignore IPv6 address: 28d6:40c1:102:0:50d0:40c1:102:0
-INFO         | Ignore IPv6 address: 28d6:40c1:102:0:50d0:40c1:102:0
-INFO         | Ignore IPv6 address: 40dc:40c1:102:0:50d0:40c1:102:0
-INFO         | Ignore IPv6 address: 40dc:40c1:102:0:50d0:40c1:102:0
-INFO         | Ignore IPv6 address: 40dc:40c1:102:0:50d0:40c1:102:0
-INFO         | Ignore IPv6 address: 8ec:40c1:102:0:50d0:40c1:102:0
-INFO         | Ignore IPv6 address: 8ec:40c1:102:0:50d0:40c1:102:0
-INFO         | Ignore IPv6 address: 8ec:40c1:102:0:50d0:40c1:102:0
-INFO         | Ignore IPv6 address: 28f2:40c1:102:0:50d0:40c1:102:0
-INFO         | Ignore IPv6 address: 28f2:40c1:102:0:50d0:40c1:102:0
-INFO         | Ignore IPv6 address: 28f2:40c1:102:0:50d0:40c1:102:0
-INFO         | Ignore IPv6 address: 80f8:40c1:102:0:50d0:40c1:102:0
-INFO         | Ignore IPv6 address: 80f8:40c1:102:0:50d0:40c1:102:0
-INFO         | Ignore IPv6 address: 80f8:40c1:102:0:50d0:40c1:102:0
-##############################################################################
-##                        WARNING - ACTION REQUIRED                         ##
-##  Consider using the '-metrics-collection' flag to help improve the       ##
-##  emulator by sending anonymized usage data. Or use the '-no-metrics'     ##
-##  flag to bypass this warning and turn off the metrics collection.        ##
-##  In a future release this warning will turn into a one-time blocking     ##
-##  prompt to ask for explicit user input regarding metrics collection.     ##
-##                                                                          ##
-##  Please see '-help-metrics-collection' for more details. You can use     ##
-##  '-metrics-to-file' or '-metrics-to-console' flags to see what type of   ##
-##  data is being collected by emulator as part of usage statistics.        ##
-##############################################################################
+INFO         | IPv4 server found: 192.168.1.1
+INFO         | Ignore IPv6 address: a834:7109:1102:0:102f:7109:1102:0
+INFO         | Ignore IPv6 address: a834:7109:1102:0:102f:7109:1102:0
+INFO         | Ignore IPv6 address: a834:7109:1102:0:102f:7109:1102:0
+INFO         | Ignore IPv6 address: c03a:7109:1102:0:102f:7109:1102:0
+INFO         | Ignore IPv6 address: c03a:7109:1102:0:102f:7109:1102:0
+INFO         | Ignore IPv6 address: c03a:7109:1102:0:102f:7109:1102:0
+INFO         | Ignore IPv6 address: d840:7109:1102:0:102f:7109:1102:0
+INFO         | Ignore IPv6 address: d840:7109:1102:0:102f:7109:1102:0
+INFO         | Ignore IPv6 address: c84a:7109:1102:0:102f:7109:1102:0
+INFO         | Ignore IPv6 address: c84a:7109:1102:0:102f:7109:1102:0
+INFO         | Ignore IPv6 address: c84a:7109:1102:0:102f:7109:1102:0
+INFO         | Ignore IPv6 address: e850:7109:1102:0:102f:7109:1102:0
+INFO         | Ignore IPv6 address: e850:7109:1102:0:102f:7109:1102:0
+INFO         | Ignore IPv6 address: e850:7109:1102:0:102f:7109:1102:0
 INFO         | Guest GLES Driver: Auto (ext controls)
 INFO         | emuglConfig_get_vulkan_hardware_gpu_support_info: Found physical GPU 'NVIDIA GeForce RTX 3060 Laptop GPU', type: VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU, apiVersion: 1.4.312, driverVersion: 581.29
 
@@ -49,7 +35,7 @@ INFO         |   Checking: hasSufficientDiskSpace
 INFO         |      Ok: Disk space requirements to run avd: `tay_pixel` are met
 INFO         | Critical: Failed to load opengl32sw (The specified module could not be found.) (:0, )
 INFO         | Warning: Software OpenGL failed. Falling back to system OpenGL. (:0, )
-INFO         | Storing crashdata in: C:\Users\aayus\AppData\Local\Temp\\AndroidEmulator\emu-crash-37.3.10.db, detection is enabled for process: 4536
+INFO         | Storing crashdata in: C:\Users\aayus\AppData\Local\Temp\\AndroidEmulator\emu-crash-37.3.10.db, detection is enabled for process: 8968
 INFO         | Initializing gfxstream backend
 INFO         | startOpenglesRendererImpl: gpu info
 INFO         | GPU #1
@@ -117,16 +103,15 @@ Windows Hypervisor Platform accelerator is operational
 INFO         | Monitoring duration of emulator setup.
 WARNING      | The emulator now requires a signed jwt token for gRPC access! Use the -grpc flag if you really want an open unprotected grpc port
 INFO         | Using security allow list from: C:\Users\aayus\AppData\Local\Android\Sdk\emulator\lib\emulator_access.json
-INFO         | The active JSON Web Key Sets can be found here: C:\Users\aayus\AppData\Local\Temp\avd\running\4536\jwks\3cdced0a-45d4-4808-95fd-160cc0f2904d\active.jwk
-INFO         | Scanning C:\Users\aayus\AppData\Local\Temp\avd\running\4536\jwks\3cdced0a-45d4-4808-95fd-160cc0f2904d for jwk keys.
+INFO         | The active JSON Web Key Sets can be found here: C:\Users\aayus\AppData\Local\Temp\avd\running\8968\jwks\8b3e5135-dfc9-4c0c-999f-9c3bb5cb9560\active.jwk
+INFO         | Scanning C:\Users\aayus\AppData\Local\Temp\avd\running\8968\jwks\8b3e5135-dfc9-4c0c-999f-9c3bb5cb9560 for jwk keys.
 INFO         | Started GRPC server at 127.0.0.1:8554, security: Local, auth: +token
-INFO         | Advertising in: C:\Users\aayus\AppData\Local\Temp\avd\running\pid_4536.ini
-INFO         | Activated packet streamer for uwb emulation
+INFO         | Advertising in: C:\Users\aayus\AppData\Local\Temp\avd\running\pid_8968.ini
 INFO         | Activated packet streamer for bluetooth emulation
 INFO         | Successfully initialized netsim WiFi
+INFO         | Activated packet streamer for uwb emulation
 INFO         | Setting display: 0 configuration to: 1080x2400, dpi: 420x420 
 INFO         | setDisplayActiveConfig: id:0, 1080x2400
-ERROR        | Unable to connect to adb daemon on port: 5037
 INFO         | Checking system compatibility:
 INFO         |   Checking: hasCompatibleHypervisor
 INFO         |      Ok: Hypervisor compatibility to run avd: `tay_pixel` are met
@@ -138,14 +123,11 @@ INFO         |   Checking: hasSufficientDiskSpace
 INFO         |      Ok: Disk space requirements to run avd: `tay_pixel` are met
 INFO         | emulatorSetupEnvironment: Environment scene is not required
 USER_INFO    | Emulator is performing a full startup. This may take upto two minutes, or more.
-WARNING      | Failed to process .ini file C:\Users\aayus\.android\emu-update-last-check.ini for reading.
 INFO         | Warning: QMetaObject::connectSlotsByName: No matching signal for on_rgbcSensorValueWidget_valueChanged() (:0, )
 INFO         | Warning: QMetaObject::connectSlotsByName: No matching signal for on_posture_valueChanged(int) (:0, )
-INFO         | TouchpadHolder: registering via hw_xr_led agent for instance=0000020184D6AFE0
+INFO         | TouchpadHolder: registering via hw_xr_led agent for instance=0000021105649CA0
 INFO         | AVD supportsNativeGLES=1, supportsGuestAngle=1
 INFO         | Guest Angle is still unstable for API > 35.
-INFO         | Created extended window in 254.676ms
-WARNING      | Failed to process .ini file C:\Users\aayus\.android\emu-update-last-check.ini for reading.
-INFO         | Critical: UpdateLayeredWindowIndirect failed for ptDst=(1173, 121), size=(300x21), dirty=(300x21 0, 0) (A device attached to the system is not functioning.) (:0, )
-INFO         | Critical: UpdateLayeredWindowIndirect failed for ptDst=(1173, 121), size=(300x21), dirty=(300x21 0, 0) (A device attached to the system is not functioning.) (:0, )
-INFO         | Boot completed in 58701 ms
+INFO         | Created extended window in 443.27ms
+INFO         | Critical: UpdateLayeredWindowIndirect failed for ptDst=(144, 131), size=(300x21), dirty=(300x21 0, 0) (A device attached to the system is not functioning.) (:0, )
+INFO         | Boot completed in 49060 ms

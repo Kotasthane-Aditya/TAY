@@ -1,0 +1,72 @@
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preDevDebugBuild UP-TO-DATE
+> Task :app:generateDevDebugBuildConfig UP-TO-DATE
+> Task :app:generateDevDebugResValues UP-TO-DATE
+> Task :app:generateDevDebugResources UP-TO-DATE
+> Task :app:packageDevDebugResources UP-TO-DATE
+> Task :app:processDevDebugNavigationResources UP-TO-DATE
+> Task :app:parseDevDebugLocalResources UP-TO-DATE
+> Task :app:generateDevDebugRFile UP-TO-DATE
+> Task :app:javaPreCompileDevDebug UP-TO-DATE
+> Task :app:checkDevDebugAarMetadata UP-TO-DATE
+> Task :app:mapDevDebugSourceSetPaths UP-TO-DATE
+> Task :app:compileDevDebugNavigationResources UP-TO-DATE
+> Task :app:mergeDevDebugResources UP-TO-DATE
+> Task :app:createDevDebugCompatibleScreenManifests UP-TO-DATE
+> Task :app:extractDeepLinksDevDebug UP-TO-DATE
+> Task :app:processDevDebugMainManifest UP-TO-DATE
+> Task :app:processDevDebugManifest UP-TO-DATE
+> Task :app:processDevDebugManifestForPackage UP-TO-DATE
+> Task :app:processDevDebugResources UP-TO-DATE
+> Task :app:preDevDebugUnitTestBuild UP-TO-DATE
+> Task :app:generateDevDebugAssets UP-TO-DATE
+> Task :app:mergeDevDebugAssets UP-TO-DATE
+> Task :app:packageDevDebugUnitTestForUnitTest UP-TO-DATE
+> Task :app:mergeDevDebugUnitTestManifest UP-TO-DATE
+> Task :app:processDevDebugUnitTestManifest UP-TO-DATE
+> Task :app:javaPreCompileDevDebugUnitTest UP-TO-DATE
+> Task :app:kspDevDebugKotlin
+> Task :app:compileDevDebugKotlin
+> Task :app:compileDevDebugJavaWithJavac UP-TO-DATE
+> Task :app:hiltCollectClassesDevDebug
+> Task :app:hiltAggregateDepsDevDebug UP-TO-DATE
+> Task :app:hiltJavaCompileDevDebug UP-TO-DATE
+> Task :app:compressDevDebugJavaRes UP-TO-DATE
+> Task :app:bundleDevDebugClassesToCompileJar
+> Task :app:kspDevDebugUnitTestKotlin
+
+> Task :app:compileDevDebugUnitTestKotlin
+e: file:///C:/development/Tablabs/TAY/android/app/src/test/java/co/tay/app/feature/admin/tasks/AdminTasksLogicTest.kt:123:1 Syntax error: Expecting a top level declaration.
+e: file:///C:/development/Tablabs/TAY/android/app/src/test/java/co/tay/app/feature/expenses/AccountsLogicTest.kt:78:61 No value passed for parameter 'preset'.
+e: file:///C:/development/Tablabs/TAY/android/app/src/test/java/co/tay/app/feature/expenses/AccountsLogicTest.kt:78:61 No value passed for parameter 'range'.
+e: file:///C:/development/Tablabs/TAY/android/app/src/test/java/co/tay/app/feature/expenses/AccountsLogicTest.kt:78:110 No parameter with name 'phrase' found.
+e: file:///C:/development/Tablabs/TAY/android/app/src/test/java/co/tay/app/feature/expenses/AccountsLogicTest.kt:79:61 No value passed for parameter 'preset'.
+e: file:///C:/development/Tablabs/TAY/android/app/src/test/java/co/tay/app/feature/expenses/AccountsLogicTest.kt:79:61 No value passed for parameter 'range'.
+e: file:///C:/development/Tablabs/TAY/android/app/src/test/java/co/tay/app/feature/expenses/AccountsLogicTest.kt:79:111 No parameter with name 'phrase' found.
+e: file:///C:/development/Tablabs/TAY/android/app/src/test/java/co/tay/app/feature/expenses/AccountsLogicTest.kt:80:54 No value passed for parameter 'preset'.
+e: file:///C:/development/Tablabs/TAY/android/app/src/test/java/co/tay/app/feature/expenses/AccountsLogicTest.kt:80:54 No value passed for parameter 'range'.
+e: file:///C:/development/Tablabs/TAY/android/app/src/test/java/co/tay/app/feature/expenses/AccountsLogicTest.kt:80:102 No parameter with name 'phrase' found.
+
+> Task :app:compileDevDebugUnitTestKotlin FAILED
+> Task :app:transformDevDebugClassesWithAsm
+
+[Incubating] Problems report is available at: file:///C:/development/Tablabs/TAY/android/build/reports/problems/problems-report.html
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':app:compileDevDebugUnitTestKotlin' (registered by plugin 'com.android.internal.application').
+> A failure occurred while executing org.jetbrains.kotlin.compilerRunner.btapi.BuildToolsApiCompilationWork
+   > Kotlin compiler: SYNTAX
+       Kotlin compiler error
+         Syntax error: Expecting a top level declaration.
+         Location: C:/development/Tablabs/TAY/android/app/src/test/java/co/tay/app/feature/admin/tasks/AdminTasksLogicTest.kt:123
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+> Get more help at https://help.gradle.org.
+
+BUILD FAILED in 32s
+33 actionable tasks: 6 executed, 27 up-to-date

@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
-import { Bell, ChevronsLeft, CloudOff, LogOut, Menu, Mic, Moon, Plus, RefreshCw, Search, Sun, SunMoon, X } from 'lucide-react'
+import { Bell, ChevronDown, ChevronsLeft, CloudOff, LogOut, Menu, Mic, Moon, Plus, RefreshCw, Search, Sun, SunMoon, X } from 'lucide-react'
 import { useAuthStore } from '@/store/authStore'
 import { useUiStore, type ThemePref } from '@/store/uiStore'
 import { selectConflicts, selectPendingCount, selectReviewDrafts, useSyncStore } from '@/store/syncStore'
 import { useLookupStore } from '@/store/lookupStore'
 import { useTaskStore } from '@/store/taskStore'
 import { notificationApi, extensionApi, hierarchyApi } from '@/api/services'
-import { MOBILE_TABS, navFor, WORKSPACE_NAV, type NavItem } from '@/routes/nav'
+import { ALL_WORKSPACE_ITEMS, MOBILE_TABS, navFor, type NavItem } from '@/routes/nav'
 import { Avatar, Button } from '@/components/ui/primitives'
 import { cn } from '@/lib/format'
 import { PRODUCT_NAME, TayMark, TayWordmark } from '@/components/brand/TayLogo'
@@ -79,6 +79,59 @@ function NavEntry({ item, collapsed, badge, onNavigate }: { item: NavItem; colla
   )
 }
 
+function NavGroup({ item, collapsed, badges, onNavigate }: { item: NavItem; collapsed: boolean; badges: Record<string, number>; onNavigate?: () => void }) {
+  const { t } = useT()
+  const { pathname } = useLocation()
+  const children = item.children ?? []
+  const childActive = children.some((c) => (c.end ? pathname === c.to : pathname === c.to || pathname.startsWith(c.to + '/')))
+  const [open, setOpen] = useState(childActive)
+  useEffect(() => {
+    if (childActive) setOpen(true)
+  }, [childActive])
+  const Icon = item.icon
+  const hidden = children.reduce((n, c) => n + (c.badgeKey ? badges[c.badgeKey] || 0 : 0), 0)
+  if (collapsed) {
+    return (
+      <>
+        <NavEntry item={{ ...item, children: undefined }} collapsed badge={undefined} onNavigate={onNavigate} />
+        {children.map((c) => (
+          <NavEntry key={c.to} item={c} collapsed badge={c.badgeKey ? badges[c.badgeKey] : undefined} onNavigate={onNavigate} />
+        ))}
+      </>
+    )
+  }
+  return (
+    <div>
+      <div className="flex items-center gap-0.5">
+        <NavLink
+          to={item.to}
+          onClick={() => {
+            setOpen(true)
+            onNavigate?.()
+          }}
+          className={({ isActive }) => cn('flex flex-1 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors', isActive ? 'bg-brand-soft text-brand-strong' : 'text-muted hover:bg-surface-2 hover:text-fg')}
+        >
+          <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden />
+          <span className="flex-1 truncate">{t(item.label)}</span>
+          {!open && hidden > 0 && <span className="rounded-full bg-brand px-1.5 text-[11px] font-semibold text-brand-fg">{hidden > 99 ? '99+' : hidden}</span>}
+        </NavLink>
+        {children.length > 0 && (
+          <button onClick={() => setOpen(!open)} aria-expanded={open} aria-label={open ? t('Collapse') : t('More')} className="rounded-lg p-2 text-subtle hover:bg-surface-2 hover:text-fg">
+            <ChevronDown className={cn('h-4 w-4 transition-transform', open && 'rotate-180')} />
+          </button>
+        )}
+      </div>
+      {open && children.length > 0 && (
+        <div className="mt-0.5 ml-4 space-y-0.5 border-l border-border pl-2">
+          {children.map((c) => (
+            <NavEntry key={c.to} item={c} collapsed={false} badge={c.badgeKey ? badges[c.badgeKey] : undefined} onNavigate={onNavigate} />
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 function Sidebar({ mobileOpen, onClose }: { mobileOpen: boolean; onClose: () => void }) {
   const { t } = useT()
   const user = useAuthStore((s) => s.user)
@@ -131,9 +184,13 @@ function Sidebar({ mobileOpen, onClose }: { mobileOpen: boolean; onClose: () => 
             <div key={i}>
               {s.title && !collapsed && <p className="mb-1.5 px-3 text-[11px] font-semibold tracking-wider text-subtle uppercase">{t(s.title)}</p>}
               <div className="space-y-0.5">
-                {s.items.map((item) => (
-                  <NavEntry key={item.to} item={item} collapsed={collapsed} badge={item.badgeKey ? badges[item.badgeKey] : undefined} onNavigate={onClose} />
-                ))}
+                {s.items.map((item) =>
+                  item.children ? (
+                    <NavGroup key={item.to} item={item} collapsed={collapsed} badges={badges} onNavigate={onClose} />
+                  ) : (
+                    <NavEntry key={item.to} item={item} collapsed={collapsed} badge={item.badgeKey ? badges[item.badgeKey] : undefined} onNavigate={onClose} />
+                  ),
+                )}
               </div>
             </div>
           ))}
@@ -282,7 +339,7 @@ function MobileTabs() {
   const { t } = useT()
   const user = useAuthStore((s) => s.user)
   // The bar keeps its own order (Home, Tasks, ...) whatever order the sidebar lists the items in.
-  const items = WORKSPACE_NAV.items.filter((i) => MOBILE_TABS.includes(i.to)).sort((a, b) => MOBILE_TABS.indexOf(a.to) - MOBILE_TABS.indexOf(b.to))
+  const items = ALL_WORKSPACE_ITEMS.filter((i) => MOBILE_TABS.includes(i.to)).sort((a, b) => MOBILE_TABS.indexOf(a.to) - MOBILE_TABS.indexOf(b.to))
   void user
   return (
     <nav aria-label={t('Primary')} className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">

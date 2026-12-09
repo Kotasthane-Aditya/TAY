@@ -34,6 +34,12 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,6 +72,7 @@ import co.tay.app.domain.model.Organization
 import co.tay.app.domain.model.SystemRole
 import co.tay.app.domain.model.User
 import coil3.compose.AsyncImage
+import com.composables.icons.lucide.ChevronDown
 import com.composables.icons.lucide.CloudOff
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.LogOut
@@ -120,8 +127,12 @@ fun NavSidebar(
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     section.title?.let { Text(it.uppercase(), Modifier.padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall, color = c.subtle) }
                     section.items.forEach { e ->
-                        val selected = current.isRoute(e.route::class)
-                        SidebarItem(e, selected, badges.of(e.badge)) { onNavigate(e.route) }
+                        if (e.children.isNotEmpty()) {
+                            SidebarGroup(e, current, badges, onNavigate)
+                        } else {
+                            val selected = current.isRoute(e.route::class)
+                            SidebarItem(e, selected, badges.of(e.badge)) { onNavigate(e.route) }
+                        }
                     }
                 }
             }
@@ -147,6 +158,33 @@ fun NavSidebar(
             Column(Modifier.weight(1f)) {
                 Text(user.name, style = MaterialTheme.typography.labelLarge, color = c.fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(user.designationName ?: roleLabel(user.role), style = MaterialTheme.typography.bodySmall, color = c.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+/** An entry that opens its own page and also expands a dropdown of sub-items (Settings). The chevron only toggles the dropdown. */
+@Composable
+private fun SidebarGroup(e: NavEntry, current: NavDestination?, badges: Badges, onNavigate: (Any) -> Unit) {
+    val c = TayTheme.colors
+    val childActive = e.children.any { current.isRoute(it.route::class) }
+    var open by rememberSaveable { mutableStateOf(childActive) }
+    LaunchedEffect(childActive) { if (childActive) open = true }
+    val hidden = e.children.sumOf { badges.of(it.badge) }
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) {
+                SidebarItem(e, current.isRoute(e.route::class), if (open) 0 else hidden) { open = true; onNavigate(e.route) }
+            }
+            Box(
+                Modifier.size(44.dp).clip(AppShapes.control).clickable(role = Role.Button) { open = !open }
+                    .semantics { contentDescription = if (open) tr("Collapse") else tr("More") },
+                contentAlignment = Alignment.Center,
+            ) { Icon(Lucide.ChevronDown, null, Modifier.size(18.dp).rotate(if (open) 180f else 0f), tint = c.muted) }
+        }
+        if (open) {
+            Column(Modifier.padding(start = 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                e.children.forEach { child -> SidebarItem(child, current.isRoute(child.route::class), badges.of(child.badge)) { onNavigate(child.route) } }
             }
         }
     }
