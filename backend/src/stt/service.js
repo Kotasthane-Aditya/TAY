@@ -195,6 +195,28 @@ export class SttService {
           analysis = analyzeTranscript(text, requested);
         }
       }
+      // The chosen language does not match what was actually said (e.g. English selected, Hindi spoken): switch automatically
+      // instead of asking. Transcribe again with the language the text reads like and keep that result only if it really
+      // reads like it; otherwise keep the first transcript and leave the suggestion for the client to show.
+      let switchedTo;
+      if (requested !== 'auto' && analysis.suggestedLanguage) {
+        const target = analysis.suggestedLanguage;
+        retried = true;
+        try {
+          const second = await this.transcriber.transcribe({ audio, mime: info.mime, languageCode: target }, { log });
+          const secondText = clean(second.text);
+          if (secondText) {
+            const check = analyzeTranscript(secondText, target);
+            if (!check.suggestedLanguage && (target === 'en-IN' || check.hasDevanagari)) {
+              text = secondText;
+              analysis = { ...check, detectedLanguage: target, languageUncertain: false };
+              switchedTo = target;
+            }
+          }
+        } catch (error) {
+          log?.warn?.({ op: 'transcribe', code: error?.code, outcome: 'switch_failed' }, 'language switch retry failed');
+        }
+      }
       const seconds = info.durationSec ?? (Number(durationMs) > 0 ? Number(durationMs) / 1000 : 0);
       await this.store.commit(auth.userId, period, seconds);
       const response = {
@@ -202,6 +224,7 @@ export class SttService {
         language: analysis.detectedLanguage ?? (requested !== 'auto' ? requested : ''),
         ...(analysis.detectedLanguage ? { detectedLanguage: analysis.detectedLanguage } : {}),
         requestedLanguage: requested,
+        ...(switchedTo ? { switchedFrom: requested, switchedTo } : {}),
         languageUncertain: analysis.languageUncertain,
         ...(analysis.suggestedLanguage ? { suggestedLanguage: analysis.suggestedLanguage } : {}),
         possiblyIncomplete: looksIncomplete(analysis.words, info.voicedSec),

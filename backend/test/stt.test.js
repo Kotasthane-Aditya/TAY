@@ -470,13 +470,30 @@ test('romanisation guard: a retry that is still Latin (or fails) keeps the first
   assert.equal(r.statusCode, 200);
   assert.equal(r.json().transcript, romanised);
 
+  // A forced language that does not match what was said is switched automatically (one retry with the language the text reads
+  // like). A retry that is still wrong keeps the first transcript and only suggests the language.
   const forced = await build({ transcriber: fakeTranscriber(async () => ({ text: romanised })) });
   await grant(forced.app);
   const f = (await send(forced.app, { language: 'en-IN' }, makeWav())).json();
-  assert.equal(forced.transcriber.calls.length, 1);
+  assert.equal(forced.transcriber.calls.length, 2);
+  assert.equal(forced.transcriber.calls[1].languageCode, 'hi-IN');
   assert.equal(f.suggestedLanguage, 'hi-IN');
-  assert.equal(f.transcript, romanised, 'respected, not silently changed');
+  assert.equal(f.transcript, romanised, 'the retry was still Latin, so the first transcript is kept');
   for (const x of [still, failing, forced]) await x.app.close();
+});
+
+test('a forced language that is not what was spoken is switched automatically when the retry comes back in that language', async () => {
+  const hindi = 'कल क्लाइंट को फोन करना है, बहुत जरूरी है';
+  const { app, transcriber } = await build({ transcriber: fakeTranscriber(async (input) => ({ text: input.languageCode === 'hi-IN' ? hindi : 'Kal client ko phone karna hai, bahut zaroori hai.' })) });
+  await grant(app);
+  const r = (await send(app, { language: 'en-IN' }, makeWav())).json();
+  assert.equal(transcriber.calls.length, 2);
+  assert.equal(r.transcript, hindi);
+  assert.equal(r.detectedLanguage, 'hi-IN');
+  assert.equal(r.suggestedLanguage, undefined, 'nothing left to ask the user');
+  assert.equal(r.switchedFrom, 'en-IN');
+  assert.equal(r.switchedTo, 'hi-IN');
+  await app.close();
 });
 
 test('invalid audio is rejected with 422 before any provider call, any usage or any rate-limit token', async () => {
