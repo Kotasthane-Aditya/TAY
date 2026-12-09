@@ -240,7 +240,7 @@ export function QuickAddExpense({ currency, onManual }: { currency: string; onMa
             Add
           </Button>
           <Button type="button" variant="secondary" className="h-11 min-w-0 flex-1 px-3 sm:flex-none sm:px-4 max-sm:[&>svg]:hidden" icon={<PencilLine className="h-4 w-4" aria-hidden />} onClick={() => onManual()} disabled={!!busy}>
-            Manual entry
+            Add manually
           </Button>
         </div>
       </form>

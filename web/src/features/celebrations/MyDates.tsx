@@ -1,5 +1,5 @@
 // "My dates": the birthdays and anniversaries the signed-in user saved themselves (typed or spoken). Private to them.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Cake, PartyPopper, Pencil, Trash2 } from 'lucide-react'
 import type { CelebrationEntry } from '@/api/contracts'
 import { celebrationsApi } from '@/api/services'
@@ -64,7 +64,7 @@ function Group({ label, items, ...handlers }: { label: string; items: Celebratio
   )
 }
 
-export function MyDates() {
+export function MyDates({ addRequest = 0 }: { addRequest?: number } = {}) {
   const { t } = useT()
   const { data, error, loading, reload } = useAsync(() => celebrationsApi.list(), [])
   const [form, setForm] = useState<{ entry?: CelebrationEntry; prefill?: Partial<CelebrationValues> } | null>(null)
@@ -85,6 +85,11 @@ export function MyDates() {
       setDeleting(false)
     }
   }
+
+  // The page header's "Add" button asks for the manual form by bumping this counter.
+  useEffect(() => {
+    if (addRequest > 0) setForm({})
+  }, [addRequest])
 
   const groups = data ? groupEntries(data) : undefined
   const edit = (entry: CelebrationEntry) => setForm({ entry })

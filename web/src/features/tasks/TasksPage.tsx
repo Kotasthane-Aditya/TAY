@@ -76,7 +76,7 @@ export default function TasksPage() {
             <Button variant="secondary" icon={<Mic className="h-4 w-4" />} onClick={() => navigate('/app/capture')}>
               {t('Voice')}</Button>
             <Button icon={<Plus className="h-4 w-4" />} onClick={() => navigate(`/app/tasks/new?kind=${kind}`)}>
-              {t('New task')}</Button>
+              {t('Add task')}</Button>
           </>
         }
       />
@@ -125,7 +125,7 @@ export default function TasksPage() {
             ) : (
               <div className="flex gap-2">
                 <Button icon={<Plus className="h-4 w-4" />} onClick={() => navigate(`/app/tasks/new?kind=${kind}`)}>
-                  {t('New task')}</Button>
+                  {t('Add task')}</Button>
                 <Button variant="secondary" icon={<Mic className="h-4 w-4" />} onClick={() => navigate('/app/capture')}>
                   {t('Speak a task')}</Button>
               </div>

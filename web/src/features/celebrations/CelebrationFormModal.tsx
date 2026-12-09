@@ -53,7 +53,7 @@ export function CelebrationFormModal({ open, entry, prefill, onClose, onSaved }:
     <Modal
       open={open}
       onClose={() => !busy && onClose()}
-      title={entry ? t('Edit date') : t('Add a birthday or anniversary')}
+      title={entry ? t('Edit date') : t('Add birthday or anniversary')}
       description={t('Saved only for you. You get a reminder on the day.')}
       footer={
         <>
@@ -61,7 +61,7 @@ export function CelebrationFormModal({ open, entry, prefill, onClose, onSaved }:
             {t('Cancel')}
           </Button>
           <Button onClick={() => void save()} loading={busy}>
-            {entry ? t('Save changes') : t('Save')}
+            {entry ? t('Save changes') : values.kind === 'birthday' ? t('Add birthday') : t('Add anniversary')}
           </Button>
         </>
       }

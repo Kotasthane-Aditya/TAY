@@ -1,3 +1,4 @@
+Starting a Gradle Daemon (subsequent builds will be faster)
 > Task :app:preBuild UP-TO-DATE
 > Task :app:preDevDebugBuild UP-TO-DATE
 > Task :app:mergeDevDebugNativeDebugMetadata NO-SOURCE
@@ -8,23 +9,15 @@
 > Task :app:processDevDebugNavigationResources UP-TO-DATE
 > Task :app:parseDevDebugLocalResources UP-TO-DATE
 > Task :app:generateDevDebugRFile UP-TO-DATE
-> Task :app:kspDevDebugKotlin UP-TO-DATE
-> Task :app:compileDevDebugKotlin UP-TO-DATE
 > Task :app:javaPreCompileDevDebug UP-TO-DATE
-> Task :app:compileDevDebugJavaWithJavac UP-TO-DATE
 > Task :app:generateDevDebugAssets UP-TO-DATE
 > Task :app:mergeDevDebugAssets UP-TO-DATE
 > Task :app:compressDevDebugAssets UP-TO-DATE
 > Task :app:generateDevDebugGlobalSynthetics UP-TO-DATE
-> Task :app:compressDevDebugJavaRes UP-TO-DATE
-> Task :app:mergeDevDebugJavaResource UP-TO-DATE
 > Task :app:checkDevDebugDuplicateClasses UP-TO-DATE
 > Task :app:desugarDevDebugFileDependencies UP-TO-DATE
 > Task :app:mergeExtDexDevDebug UP-TO-DATE
 > Task :app:mergeLibDexDevDebug UP-TO-DATE
-> Task :app:hiltCollectClassesDevDebug UP-TO-DATE
-> Task :app:hiltAggregateDepsDevDebug UP-TO-DATE
-> Task :app:hiltJavaCompileDevDebug UP-TO-DATE
 > Task :app:checkDevDebugAarMetadata UP-TO-DATE
 > Task :app:mapDevDebugSourceSetPaths UP-TO-DATE
 > Task :app:compileDevDebugNavigationResources UP-TO-DATE
@@ -35,18 +28,32 @@
 > Task :app:processDevDebugManifest UP-TO-DATE
 > Task :app:processDevDebugManifestForPackage UP-TO-DATE
 > Task :app:processDevDebugResources UP-TO-DATE
-> Task :app:transformDevDebugClassesWithAsm UP-TO-DATE
-> Task :app:dexBuilderDevDebug UP-TO-DATE
-> Task :app:mergeProjectDexDevDebug UP-TO-DATE
 > Task :app:mergeDevDebugJniLibFolders UP-TO-DATE
 > Task :app:mergeDevDebugNativeLibs UP-TO-DATE
 > Task :app:stripDevDebugDebugSymbols UP-TO-DATE
 > Task :app:validateSigningDevDebug UP-TO-DATE
 > Task :app:writeDevDebugAppMetadata UP-TO-DATE
 > Task :app:writeDevDebugSigningConfigVersions UP-TO-DATE
-> Task :app:packageDevDebug UP-TO-DATE
-> Task :app:createDevDebugApkListingFileRedirect UP-TO-DATE
-> Task :app:assembleDevDebug UP-TO-DATE
+> Task :app:kspDevDebugKotlin
+> Task :app:compileDevDebugKotlin
+w: file:///C:/development/Tablabs/TAY/android/app/src/main/java/co/tay/app/feature/expenses/ExpensesScreen.kt:410:100 Redundant call of conversion method.
+w: file:///C:/development/Tablabs/TAY/android/app/src/main/java/co/tay/app/feature/expenses/ExpensesScreen.kt:431:197 Redundant call of conversion method.
+w: file:///C:/development/Tablabs/TAY/android/app/src/main/java/co/tay/app/feature/expenses/ExpensesScreen.kt:510:50 Unnecessary non-null assertion (!!) on a non-null receiver of type 'String'.
 
-BUILD SUCCESSFUL in 2s
-43 actionable tasks: 43 up-to-date
+> Task :app:compileDevDebugJavaWithJavac UP-TO-DATE
+> Task :app:compressDevDebugJavaRes UP-TO-DATE
+> Task :app:mergeDevDebugJavaResource UP-TO-DATE
+> Task :app:hiltCollectClassesDevDebug
+> Task :app:hiltAggregateDepsDevDebug UP-TO-DATE
+> Task :app:hiltJavaCompileDevDebug UP-TO-DATE
+> Task :app:transformDevDebugClassesWithAsm
+> Task :app:dexBuilderDevDebug
+> Task :app:mergeProjectDexDevDebug
+> Task :app:packageDevDebug
+> Task :app:createDevDebugApkListingFileRedirect UP-TO-DATE
+> Task :app:assembleDevDebug
+
+[Incubating] Problems report is available at: file:///C:/development/Tablabs/TAY/android/build/reports/problems/problems-report.html
+
+BUILD SUCCESSFUL in 2m 16s
+43 actionable tasks: 6 executed, 37 up-to-date

@@ -125,7 +125,7 @@ private fun NewTaskVoiceCard(actions: TaskFormActions, canAssign: Boolean, reset
         fieldDescription = tr("Describe a task, an expense or income, or a birthday or anniversary"), micDescription = tr("Dictate a task, an expense or income, or a date"),
         idleHint = tr("Type or say a task, an expense or income, or a birthday or anniversary, in any language. You check everything before it is saved."),
         offlineHint = tr("You're offline. Built-in rules will read it as a task; review the form before creating it."),
-        reviewHint = tr("Review the form below, then press Create task."), assigneeHints = canAssign, warnNoAssignee = false,
+        reviewHint = tr("Review the form below, then press Add task."), assigneeHints = canAssign, warnNoAssignee = false,
         fillLabel = tr("Capture"),
     )
 }
@@ -162,7 +162,7 @@ fun TaskFormContent(
     val category = lookups.categories.firstOrNull { it.id == form.categoryId }
     val needsReason = state.needsReason
 
-    ScreenScaffold(title = if (editing) tr("Edit task") else tr("New task"), onBack = onBack, actions = {
+    ScreenScaffold(title = if (editing) tr("Edit task") else tr("Add task"), onBack = onBack, actions = {
         if (!editing) TayIconButton(Lucide.Sparkles, tr("Faster: speak it"), onVoice)
     }) { padding ->
         when {
@@ -259,7 +259,7 @@ fun TaskFormContent(
                     // Actions
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         TayButton(
-                            if (editing) tr("Save changes") else tr("Create task"), { actions.save(false) }, Modifier.fillMaxWidth(), size = ButtonSize.Lg,
+                            if (editing) tr("Save changes") else tr("Add task"), { actions.save(false) }, Modifier.fillMaxWidth(), size = ButtonSize.Lg,
                             loading = state.saving == Saving.Save, enabled = !saving && !uploading,
                         )
                         if (!editing) {

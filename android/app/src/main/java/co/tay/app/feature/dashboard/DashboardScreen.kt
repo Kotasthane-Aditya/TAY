@@ -179,7 +179,7 @@ private fun QuickCapture(nav: DashboardNav) {
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TayButton(tr("Speak or type"), nav.openVoice, Modifier.weight(1f), leadingIcon = Lucide.Mic)
-                TayButton(tr("New task"), nav.newTask, Modifier.weight(1f), variant = ButtonVariant.Secondary, leadingIcon = Lucide.Plus)
+                TayButton(tr("Add task"), nav.newTask, Modifier.weight(1f), variant = ButtonVariant.Secondary, leadingIcon = Lucide.Plus)
             }
         }
     }

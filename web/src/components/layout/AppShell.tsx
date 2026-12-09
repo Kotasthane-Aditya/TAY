@@ -346,7 +346,7 @@ function MobileTabs() {
       {items.slice(0, 2).map((i) => (
         <MobileTab key={i.to} item={i} />
       ))}
-      <Link to="/app/tasks/new" className="flex flex-col items-center justify-center" aria-label={t('New task')}>
+      <Link to="/app/tasks/new" className="flex flex-col items-center justify-center" aria-label={t('Add task')}>
         <span className="-mt-5 flex h-12 w-12 items-center justify-center rounded-full bg-brand text-brand-fg shadow-[var(--shadow-pop)]">
           <Plus className="h-6 w-6" />
         </span>
@@ -400,7 +400,7 @@ export function AppShell() {
             <SyncIndicator />
             <Link to="/app/tasks/new" className="hidden sm:block">
               <Button size="sm" variant="secondary" icon={<Plus className="h-4 w-4" />}>
-                {t('New task')}</Button>
+                {t('Add task')}</Button>
             </Link>
             <ThemeToggle />
             <Link to="/app/notifications" className="relative rounded-lg p-2 text-muted hover:bg-surface-2 hover:text-fg" aria-label={badges.notifications ? t('Notifications, {count} unread', { count: badges.notifications }) : t('Notifications')}>

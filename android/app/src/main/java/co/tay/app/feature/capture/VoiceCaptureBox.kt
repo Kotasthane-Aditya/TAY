@@ -79,7 +79,7 @@ object VoiceChips {
  * The AI voice/typing box used across the app (Accounts quick-add, Assign tasks, ...): a text field with the microphone inside
  * it, the voice-language chips, the status banners and the line saying what will happen. One look, one behaviour.
  *
- * [buttons] is the owner's action row (e.g. "Add" + "Manual entry"); it sits between the status area and the hint, as everywhere.
+ * [buttons] is the owner's action row (e.g. "Add" + "Add manually"); it sits between the status area and the hint, as everywhere.
  * [busy] disables the field and the microphone while the owner is parsing or saving.
  */
 @OptIn(ExperimentalLayoutApi::class)

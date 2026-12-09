@@ -140,7 +140,7 @@ fun TasksContent(
             if (!state.selecting) {
                 ExtendedFloatingActionButton(onClick = onNewTask, containerColor = c.brand, contentColor = c.brandFg) {
                     Icon(Lucide.Plus, null, Modifier.padding(end = 0.dp))
-                    Text(tr("New task"), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelLarge)
+                    Text(tr("Add task"), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelLarge)
                 }
             }
         },

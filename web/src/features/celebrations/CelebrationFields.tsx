@@ -26,7 +26,7 @@ export function CelebrationFields({ idPrefix, values: v, onChange, errors, disab
   const months = Array.from({ length: 12 }, (_, i) => ({ value: String(i + 1), label: monthLabel(i + 1) }))
   const maxDay = v.month ? daysInMonth(Number(v.month), v.year ? Number(v.year) : undefined) : 31
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
+    <div className="grid gap-4 sm:grid-cols-2">
       <div className="sm:col-span-2">
         <Segmented<CelebrationKind>
           label={t('Occasion')}

@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import { Cake, Mail, PartyPopper, UserCog } from 'lucide-react'
+import { Cake, Mail, PartyPopper, Plus, UserCog } from 'lucide-react'
 import type { CelebrationItem } from '@/api/contracts'
 import { peopleApi } from '@/api/services'
-import { Avatar, Card, CardHeader, EmptyState, ErrorState, PageHeader, Segmented, Skeleton, Tabs } from '@/components/ui/primitives'
+import { Avatar, Button, Card, CardHeader, EmptyState, ErrorState, PageHeader, Segmented, Skeleton, Tabs } from '@/components/ui/primitives'
 import { useAsync } from '@/hooks/useAsync'
 import { cn } from '@/lib/format'
 import { hasPermission, useAuthStore, usePermission } from '@/store/authStore'
@@ -18,13 +18,19 @@ type Window = '7' | '30' | '90'
 export default function CelebrationsPage() {
   const { t } = useT()
   const canTeam = useAuthStore((s) => s.user?.accountType === 'business' && hasPermission(s.user, ['employee.manage', 'task.view_all']))
+  const [addRequest, setAddRequest] = useState(0)
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
+        actions={
+          <Button icon={<Plus className="h-4 w-4" aria-hidden />} onClick={() => setAddRequest((n) => n + 1)}>
+            {t('Add birthday or anniversary')}
+          </Button>
+        }
         title={t('Birthdays & anniversaries')}
         subtitle={canTeam ? t('Your own dates and your team’s birthdays and work anniversaries, in one place.') : t('Never miss a birthday or an anniversary: save the dates that matter to you and get a reminder on the day.')}
       />
-      <MyDates />
+      <MyDates addRequest={addRequest} />
       {canTeam && <TeamCelebrations />}
     </div>
   )

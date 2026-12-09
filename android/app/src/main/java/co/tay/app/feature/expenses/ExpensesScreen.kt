@@ -620,7 +620,7 @@ private fun QuickAddCard(
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TayButton(tr("Add"), onParse, Modifier.weight(1f), loading = state.busy == QuickBusy.Parsing, enabled = !busy && !state.isActive && !state.transcribing, leadingIcon = Lucide.Plus)
-                    TayButton(tr("Manual entry"), onManual, Modifier.weight(1f), variant = ButtonVariant.Secondary, enabled = !busy, leadingIcon = Lucide.PencilLine)
+                    TayButton(tr("Add manually"), onManual, Modifier.weight(1f), variant = ButtonVariant.Secondary, enabled = !busy, leadingIcon = Lucide.PencilLine)
                 }
             }
             state.message?.let { m ->

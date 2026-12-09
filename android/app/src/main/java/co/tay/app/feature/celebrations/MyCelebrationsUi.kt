@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -29,7 +30,8 @@ import co.tay.app.core.designsystem.components.InfoBanner
 import co.tay.app.core.designsystem.components.InlineLoader
 import co.tay.app.core.designsystem.components.SectionTitle
 import co.tay.app.core.designsystem.components.TayBadge
-import co.tay.app.core.designsystem.components.TayBottomSheet
+import co.tay.app.core.designsystem.AppDimensions
+import co.tay.app.core.designsystem.components.TayDialog
 import co.tay.app.core.designsystem.components.TayButton
 import co.tay.app.core.designsystem.components.TayCard
 import co.tay.app.core.designsystem.components.TayDivider
@@ -37,6 +39,7 @@ import co.tay.app.core.designsystem.components.TayIconButton
 import co.tay.app.core.designsystem.components.Tone
 import co.tay.app.core.i18n.tr
 import co.tay.app.data.remote.dto.MyCelebration
+import co.tay.app.feature.admin.people.CelebrationKind
 import co.tay.app.feature.admin.people.KindIcon
 import co.tay.app.feature.capture.VoiceCaptureActions
 import co.tay.app.feature.capture.VoiceCaptureBox
@@ -193,14 +196,20 @@ private fun MyDateRow(e: MyCelebration, a: MyDatesActions) {
 @Composable
 fun MyDatesDialogs(my: MyCelebrationsState, a: MyDatesActions) {
     my.editor?.let { ed ->
-        TayBottomSheet(onDismiss = { if (!ed.saving) a.closeEditor() }, title = if (ed.editingId == null) tr("Add birthday or anniversary") else tr("Edit date")) {
-            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                CelebrationFields(ed.draft, ed.visibleErrors, a.editForm, enabled = !ed.saving)
-            }
-            Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TayButton(tr("Cancel"), a.closeEditor, Modifier.weight(1f), variant = ButtonVariant.Outline, enabled = !ed.saving)
-                TayButton(tr("Save"), a.saveForm, Modifier.weight(1f), loading = ed.saving)
-            }
+        // Same dialog as the Accounts forms: title, one intro line, fields, Cancel + the action named after what is added.
+        TayDialog(
+            title = if (ed.editingId == null) tr("Add birthday or anniversary") else tr("Edit date"),
+            onDismiss = { if (!ed.saving) a.closeEditor() },
+            confirmLabel = when {
+                ed.editingId != null -> tr("Save changes")
+                ed.draft.kind == CelebrationKind.Birthday -> tr("Add birthday")
+                else -> tr("Add anniversary")
+            },
+            onConfirm = a.saveForm, loading = ed.saving,
+            modifier = Modifier.padding(16.dp).widthIn(max = AppDimensions.FormMaxWidth),
+        ) {
+            if (ed.editingId == null) Text(tr("Saved only for you. You get a reminder on the day."), style = MaterialTheme.typography.bodySmall, color = TayTheme.colors.subtle)
+            CelebrationFields(ed.draft, ed.visibleErrors, a.editForm, enabled = !ed.saving)
         }
     }
     my.deleting?.let { e ->

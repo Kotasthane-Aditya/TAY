@@ -429,7 +429,7 @@ export default function TaskFormPage() {
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader
-        title={editing ? t('Edit task') : t('New task')}
+        title={editing ? t('Edit task') : t('Add task')}
         subtitle={editing ? (task?.number ? t('{number} · {title}', { number: task.number, title: task.title }) : task?.title) : t('Fill in the details, or let the assistant do it for you.')}
         breadcrumb={
           <Link to="/app/tasks" className="hover:text-fg">
@@ -640,7 +640,7 @@ export default function TaskFormPage() {
                 {t('Save & add another')}</Button>
             )}
             <Button type="submit" loading={saving === 'save'} disabled={!!saving || uploading > 0}>
-              {editing ? t('Save changes') : t('Create task')}
+              {editing ? t('Save changes') : t('Add task')}
             </Button>
           </div>
         </Card>
