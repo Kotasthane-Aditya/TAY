@@ -124,6 +124,9 @@ fun NavSidebar(
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             TayButton(tr("Capture task"), { onNavigate(Capture) }, Modifier.fillMaxWidth(), leadingIcon = Lucide.Mic)
             NavCatalog.sectionsFor(user).forEach { section ->
+              if (section.collapsible) {
+                SidebarSectionDropdown(section, current, badges, onNavigate)
+              } else {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     section.title?.let { Text(it.uppercase(), Modifier.padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall, color = c.subtle) }
                     section.items.forEach { e ->
@@ -135,6 +138,7 @@ fun NavSidebar(
                         }
                     }
                 }
+              }
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("HELP", Modifier.padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall, color = c.subtle)
@@ -160,6 +164,29 @@ fun NavSidebar(
                 Text(user.designationName ?: roleLabel(user.role), style = MaterialTheme.typography.bodySmall, color = c.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
+    }
+}
+
+/** A titled section whose header opens and closes it (Organisation, Setup). Opens by itself while one of its pages is showing. */
+@Composable
+private fun SidebarSectionDropdown(section: NavSection, current: NavDestination?, badges: Badges, onNavigate: (Any) -> Unit) {
+    val c = TayTheme.colors
+    val active = section.items.any { current.isRoute(it.route::class) }
+    var open by rememberSaveable(section.title) { mutableStateOf(active) }
+    LaunchedEffect(active) { if (active) open = true }
+    val hidden = section.items.sumOf { badges.of(it.badge) }
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(
+            Modifier.fillMaxWidth().clip(AppShapes.control).clickable(role = Role.Button) { open = !open }
+                .semantics { contentDescription = (section.title ?: "") + ", " + (if (open) tr("Collapse") else tr("More")) }
+                .heightIn(min = 44.dp).padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text((section.title ?: "").uppercase(), Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = c.subtle)
+            if (!open && hidden > 0) TayBadge(if (hidden > 99) "99+" else "$hidden", tone = Tone.Brand)
+            Icon(Lucide.ChevronDown, null, Modifier.size(18.dp).rotate(if (open) 180f else 0f), tint = c.muted)
+        }
+        if (open) section.items.forEach { e -> SidebarItem(e, current.isRoute(e.route::class), badges.of(e.badge)) { onNavigate(e.route) } }
     }
 }
 

@@ -1,4 +1,3 @@
-Starting a Gradle Daemon (subsequent builds will be faster)
 > Task :app:preBuild UP-TO-DATE
 > Task :app:preDevDebugBuild UP-TO-DATE
 > Task :app:mergeDevDebugNativeDebugMetadata NO-SOURCE
@@ -36,10 +35,6 @@ Starting a Gradle Daemon (subsequent builds will be faster)
 > Task :app:writeDevDebugSigningConfigVersions UP-TO-DATE
 > Task :app:kspDevDebugKotlin
 > Task :app:compileDevDebugKotlin
-w: file:///C:/development/Tablabs/TAY/android/app/src/main/java/co/tay/app/feature/expenses/ExpensesScreen.kt:410:100 Redundant call of conversion method.
-w: file:///C:/development/Tablabs/TAY/android/app/src/main/java/co/tay/app/feature/expenses/ExpensesScreen.kt:431:197 Redundant call of conversion method.
-w: file:///C:/development/Tablabs/TAY/android/app/src/main/java/co/tay/app/feature/expenses/ExpensesScreen.kt:510:50 Unnecessary non-null assertion (!!) on a non-null receiver of type 'String'.
-
 > Task :app:compileDevDebugJavaWithJavac UP-TO-DATE
 > Task :app:compressDevDebugJavaRes UP-TO-DATE
 > Task :app:mergeDevDebugJavaResource UP-TO-DATE
@@ -53,7 +48,5 @@ w: file:///C:/development/Tablabs/TAY/android/app/src/main/java/co/tay/app/featu
 > Task :app:createDevDebugApkListingFileRedirect UP-TO-DATE
 > Task :app:assembleDevDebug
 
-[Incubating] Problems report is available at: file:///C:/development/Tablabs/TAY/android/build/reports/problems/problems-report.html
-
-BUILD SUCCESSFUL in 2m 16s
+BUILD SUCCESSFUL in 1m 9s
 43 actionable tasks: 6 executed, 37 up-to-date

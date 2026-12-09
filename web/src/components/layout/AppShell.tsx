@@ -7,7 +7,7 @@ import { selectConflicts, selectPendingCount, selectReviewDrafts, useSyncStore }
 import { useLookupStore } from '@/store/lookupStore'
 import { useTaskStore } from '@/store/taskStore'
 import { notificationApi, extensionApi, hierarchyApi } from '@/api/services'
-import { ALL_WORKSPACE_ITEMS, MOBILE_TABS, navFor, type NavItem } from '@/routes/nav'
+import { ALL_WORKSPACE_ITEMS, MOBILE_TABS, navFor, type NavItem, type NavSection } from '@/routes/nav'
 import { Avatar, Button } from '@/components/ui/primitives'
 import { cn } from '@/lib/format'
 import { PRODUCT_NAME, TayMark, TayWordmark } from '@/components/brand/TayLogo'
@@ -132,6 +132,38 @@ function NavGroup({ item, collapsed, badges, onNavigate }: { item: NavItem; coll
   )
 }
 
+/** A titled section whose header opens and closes it (Organisation, Setup). Opens by itself when one of its pages is showing. */
+function NavSectionDropdown({ section, badges, onNavigate }: { section: NavSection; badges: Record<string, number>; onNavigate?: () => void }) {
+  const { t } = useT()
+  const { pathname } = useLocation()
+  const active = section.items.some((i) => (i.end ? pathname === i.to : pathname === i.to || pathname.startsWith(i.to + '/')))
+  const [open, setOpen] = useState(active)
+  useEffect(() => {
+    if (active) setOpen(true)
+  }, [active])
+  const hidden = section.items.reduce((n, i) => n + (i.badgeKey ? badges[i.badgeKey] || 0 : 0), 0)
+  return (
+    <div>
+      <button
+        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+        className="mb-1.5 flex w-full items-center gap-2 rounded-lg px-3 py-1 text-[11px] font-semibold tracking-wider text-subtle uppercase hover:text-fg"
+      >
+        <span className="flex-1 text-left">{t(section.title ?? '')}</span>
+        {!open && hidden > 0 && <span className="rounded-full bg-brand px-1.5 text-[11px] font-semibold text-brand-fg normal-case">{hidden > 99 ? '99+' : hidden}</span>}
+        <ChevronDown className={cn('h-3.5 w-3.5 transition-transform', open && 'rotate-180')} aria-hidden />
+      </button>
+      {open && (
+        <div className="space-y-0.5">
+          {section.items.map((item) => (
+            <NavEntry key={item.to} item={item} collapsed={false} badge={item.badgeKey ? badges[item.badgeKey] : undefined} onNavigate={onNavigate} />
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 function Sidebar({ mobileOpen, onClose }: { mobileOpen: boolean; onClose: () => void }) {
   const { t } = useT()
   const user = useAuthStore((s) => s.user)
@@ -180,7 +212,10 @@ function Sidebar({ mobileOpen, onClose }: { mobileOpen: boolean; onClose: () => 
         </div>
 
         <nav className="scroll-thin flex-1 space-y-5 overflow-y-auto px-3 pb-4">
-          {sections.map((s, i) => (
+          {sections.map((s, i) =>
+            s.collapsible && !collapsed ? (
+              <NavSectionDropdown key={i} section={s} badges={badges} onNavigate={onClose} />
+            ) : (
             <div key={i}>
               {s.title && !collapsed && <p className="mb-1.5 px-3 text-[11px] font-semibold tracking-wider text-subtle uppercase">{t(s.title)}</p>}
               <div className="space-y-0.5">
@@ -193,7 +228,8 @@ function Sidebar({ mobileOpen, onClose }: { mobileOpen: boolean; onClose: () => 
                 )}
               </div>
             </div>
-          ))}
+            ),
+          )}
         </nav>
 
         <button onClick={toggle} className="hidden items-center gap-2 border-t border-border px-5 py-3 text-xs text-subtle hover:text-fg lg:flex" aria-label={collapsed ? t('Expand sidebar') : t('Collapse sidebar')}>

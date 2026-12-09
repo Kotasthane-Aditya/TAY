@@ -46,6 +46,8 @@ export interface NavItem {
 
 export interface NavSection {
   title?: string
+  /** The section header is a dropdown toggle (the Organisation and Setup sections). */
+  collapsible?: boolean
   items: NavItem[]
 }
 
@@ -74,6 +76,7 @@ export const WORKSPACE_NAV: NavSection = {
 export const ADMIN_NAV: NavSection[] = [
   {
     title: tx('Organisation'),
+    collapsible: true,
     items: [
       { to: '/admin', label: tx('Admin dashboard'), icon: BarChart3, perms: ['task.view_all'], end: true },
       { to: '/admin/tasks', label: tx('Task manager'), icon: ClipboardCheck, perms: ['task.view_all'] },
@@ -86,6 +89,7 @@ export const ADMIN_NAV: NavSection[] = [
   },
   {
     title: tx('Setup'),
+    collapsible: true,
     items: [
       { to: '/admin/employees', label: tx('Employees'), icon: Users, perms: ['employee.manage'] },
       { to: '/admin/teams', label: tx('Teams'), icon: UsersRound, perms: ['employee.manage'] },

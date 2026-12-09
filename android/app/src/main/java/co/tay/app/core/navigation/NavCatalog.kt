@@ -23,7 +23,8 @@ data class NavEntry(
     val children: List<NavEntry> = emptyList(),
 )
 
-data class NavSection(val title: String?, val items: List<NavEntry>)
+/** `collapsible`: the section header opens and closes it (Organisation, Setup), like the web `NavSection.collapsible`. */
+data class NavSection(val title: String?, val items: List<NavEntry>, val collapsible: Boolean = false)
 
 /** Single source of truth for navigation (port of web/src/routes/nav.ts). Drawer, rail and route guards all use it. */
 object NavCatalog {
@@ -51,7 +52,8 @@ object NavCatalog {
     val admin = listOf(
         NavSection(
             tr("Organisation"),
-            listOf(
+            collapsible = true,
+            items = listOf(
                 NavEntry(AdminDashboard, tr("Admin dashboard"), Lucide.ChartColumn, perms = listOf(Perm.TASK_VIEW_ALL)),
                 NavEntry(AdminTasks, tr("Task manager"), Lucide.ClipboardCheck, perms = listOf(Perm.TASK_VIEW_ALL)),
                 NavEntry(AdminAssign, tr("Assign tasks"), Lucide.UserPlus, perms = listOf(Perm.TASK_ASSIGN)),
@@ -63,7 +65,8 @@ object NavCatalog {
         ),
         NavSection(
             tr("Setup"),
-            listOf(
+            collapsible = true,
+            items = listOf(
                 NavEntry(AdminEmployees, tr("Employees"), Lucide.Users, perms = listOf(Perm.EMPLOYEE_MANAGE)),
                 NavEntry(AdminTeams, tr("Teams"), Lucide.UsersRound, perms = listOf(Perm.EMPLOYEE_MANAGE)),
                 NavEntry(AdminHierarchy, tr("Hierarchy & join link"), Lucide.Network, perms = listOf(Perm.ROLE_MANAGE, Perm.EMPLOYEE_MANAGE), badge = BadgeKey.JoinRequests),
