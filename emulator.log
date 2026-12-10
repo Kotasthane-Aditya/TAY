@@ -3,21 +3,22 @@ INFO         | Graphics backend: gfxstream
 INFO         | Found systemPath C:\Users\aayus\AppData\Local\Android\Sdk\system-images\android-36\google_apis\x86_64\
 INFO         | Guest usage of host flag 'VulkanVirtualQueue' will be ignored.
 INFO         | Increasing RAM size to 2560MB
-INFO         | IPv4 server found: 192.168.1.1
-INFO         | Ignore IPv6 address: a834:7109:1102:0:102f:7109:1102:0
-INFO         | Ignore IPv6 address: a834:7109:1102:0:102f:7109:1102:0
-INFO         | Ignore IPv6 address: a834:7109:1102:0:102f:7109:1102:0
-INFO         | Ignore IPv6 address: c03a:7109:1102:0:102f:7109:1102:0
-INFO         | Ignore IPv6 address: c03a:7109:1102:0:102f:7109:1102:0
-INFO         | Ignore IPv6 address: c03a:7109:1102:0:102f:7109:1102:0
-INFO         | Ignore IPv6 address: d840:7109:1102:0:102f:7109:1102:0
-INFO         | Ignore IPv6 address: d840:7109:1102:0:102f:7109:1102:0
-INFO         | Ignore IPv6 address: c84a:7109:1102:0:102f:7109:1102:0
-INFO         | Ignore IPv6 address: c84a:7109:1102:0:102f:7109:1102:0
-INFO         | Ignore IPv6 address: c84a:7109:1102:0:102f:7109:1102:0
-INFO         | Ignore IPv6 address: e850:7109:1102:0:102f:7109:1102:0
-INFO         | Ignore IPv6 address: e850:7109:1102:0:102f:7109:1102:0
-INFO         | Ignore IPv6 address: e850:7109:1102:0:102f:7109:1102:0
+INFO         | IPv4 server found: 192.168.31.1
+INFO         | Ignore IPv6 address: b85a:5902:1102:0:2055:5902:1102:0
+INFO         | Ignore IPv6 address: b85a:5902:1102:0:2055:5902:1102:0
+INFO         | Ignore IPv6 address: b85a:5902:1102:0:2055:5902:1102:0
+INFO         | Ignore IPv6 address: d060:5902:1102:0:2055:5902:1102:0
+INFO         | Ignore IPv6 address: d060:5902:1102:0:2055:5902:1102:0
+INFO         | Ignore IPv6 address: d060:5902:1102:0:2055:5902:1102:0
+INFO         | Ignore IPv6 address: 9870:5902:1102:0:2055:5902:1102:0
+INFO         | Ignore IPv6 address: 9870:5902:1102:0:2055:5902:1102:0
+INFO         | Ignore IPv6 address: 9870:5902:1102:0:2055:5902:1102:0
+INFO         | Ignore IPv6 address: b876:5902:1102:0:2055:5902:1102:0
+INFO         | Ignore IPv6 address: b876:5902:1102:0:2055:5902:1102:0
+INFO         | Ignore IPv6 address: b876:5902:1102:0:2055:5902:1102:0
+INFO         | Ignore IPv6 address: d07c:5902:1102:0:2055:5902:1102:0
+INFO         | Ignore IPv6 address: d07c:5902:1102:0:2055:5902:1102:0
+INFO         | Ignore IPv6 address: d07c:5902:1102:0:2055:5902:1102:0
 INFO         | Guest GLES Driver: Auto (ext controls)
 INFO         | emuglConfig_get_vulkan_hardware_gpu_support_info: Found physical GPU 'NVIDIA GeForce RTX 3060 Laptop GPU', type: VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU, apiVersion: 1.4.312, driverVersion: 581.29
 
@@ -35,7 +36,7 @@ INFO         |   Checking: hasSufficientDiskSpace
 INFO         |      Ok: Disk space requirements to run avd: `tay_pixel` are met
 INFO         | Critical: Failed to load opengl32sw (The specified module could not be found.) (:0, )
 INFO         | Warning: Software OpenGL failed. Falling back to system OpenGL. (:0, )
-INFO         | Storing crashdata in: C:\Users\aayus\AppData\Local\Temp\\AndroidEmulator\emu-crash-37.3.10.db, detection is enabled for process: 8968
+INFO         | Storing crashdata in: C:\Users\aayus\AppData\Local\Temp\\AndroidEmulator\emu-crash-37.3.10.db, detection is enabled for process: 12116
 INFO         | Initializing gfxstream backend
 INFO         | startOpenglesRendererImpl: gpu info
 INFO         | GPU #1
@@ -103,10 +104,10 @@ Windows Hypervisor Platform accelerator is operational
 INFO         | Monitoring duration of emulator setup.
 WARNING      | The emulator now requires a signed jwt token for gRPC access! Use the -grpc flag if you really want an open unprotected grpc port
 INFO         | Using security allow list from: C:\Users\aayus\AppData\Local\Android\Sdk\emulator\lib\emulator_access.json
-INFO         | The active JSON Web Key Sets can be found here: C:\Users\aayus\AppData\Local\Temp\avd\running\8968\jwks\8b3e5135-dfc9-4c0c-999f-9c3bb5cb9560\active.jwk
-INFO         | Scanning C:\Users\aayus\AppData\Local\Temp\avd\running\8968\jwks\8b3e5135-dfc9-4c0c-999f-9c3bb5cb9560 for jwk keys.
+INFO         | The active JSON Web Key Sets can be found here: C:\Users\aayus\AppData\Local\Temp\avd\running\12116\jwks\a4714055-d565-4f01-9ac2-16c2b03ecea2\active.jwk
+INFO         | Scanning C:\Users\aayus\AppData\Local\Temp\avd\running\12116\jwks\a4714055-d565-4f01-9ac2-16c2b03ecea2 for jwk keys.
 INFO         | Started GRPC server at 127.0.0.1:8554, security: Local, auth: +token
-INFO         | Advertising in: C:\Users\aayus\AppData\Local\Temp\avd\running\pid_8968.ini
+INFO         | Advertising in: C:\Users\aayus\AppData\Local\Temp\avd\running\pid_12116.ini
 INFO         | Activated packet streamer for bluetooth emulation
 INFO         | Successfully initialized netsim WiFi
 INFO         | Activated packet streamer for uwb emulation
@@ -125,9 +126,9 @@ INFO         | emulatorSetupEnvironment: Environment scene is not required
 USER_INFO    | Emulator is performing a full startup. This may take upto two minutes, or more.
 INFO         | Warning: QMetaObject::connectSlotsByName: No matching signal for on_rgbcSensorValueWidget_valueChanged() (:0, )
 INFO         | Warning: QMetaObject::connectSlotsByName: No matching signal for on_posture_valueChanged(int) (:0, )
-INFO         | TouchpadHolder: registering via hw_xr_led agent for instance=0000021105649CA0
+INFO         | TouchpadHolder: registering via hw_xr_led agent for instance=00000211BE0CD860
 INFO         | AVD supportsNativeGLES=1, supportsGuestAngle=1
 INFO         | Guest Angle is still unstable for API > 35.
-INFO         | Created extended window in 443.27ms
+INFO         | Created extended window in 213.622ms
 INFO         | Critical: UpdateLayeredWindowIndirect failed for ptDst=(144, 131), size=(300x21), dirty=(300x21 0, 0) (A device attached to the system is not functioning.) (:0, )
-INFO         | Boot completed in 49060 ms
+INFO         | Boot completed in 22809 ms

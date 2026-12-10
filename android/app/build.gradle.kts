@@ -14,6 +14,15 @@ val keystoreProps = Properties().apply {
     if (f.exists()) f.inputStream().use { load(it) }
 }
 
+// Every build gets its own number and name, so a new APK is never mistaken for an older one (same version code = the phone
+// treats it as the version it already has, and "app-prod-debug.apk" looks the same every time). The number is the commit count,
+// so it only ever goes up; the file name carries it: tay-<flavor>-<buildType>-v<number>.apk.
+fun gitOutput(vararg args: String): String? = runCatching {
+    providers.exec { commandLine("git", *args); isIgnoreExitValue = true }.standardOutput.asText.get().trim().ifEmpty { null }
+}.getOrNull()
+val buildNumber = gitOutput("rev-list", "--count", "HEAD")?.toIntOrNull() ?: 1
+val buildHash = gitOutput("rev-parse", "--short", "HEAD") ?: "local"
+
 fun apiUrl(property: String, fallback: String): String =
     (providers.gradleProperty(property).orNull ?: fallback).let { if (it.endsWith("/")) it else "$it/" }
 
@@ -26,8 +35,8 @@ android {
         applicationId = "in.co.tay.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = buildNumber
+        versionName = "1.0.0+$buildHash"
         testInstrumentationRunner = "co.tay.app.HiltTestRunner"
         vectorDrawables.useSupportLibrary = true
     }
@@ -187,4 +196,12 @@ dependencies {
     androidTestImplementation(libs.kotlinx.coroutines.test)
     kspAndroidTest(libs.hilt.compiler)
     debugImplementation(libs.compose.ui.test.manifest)
+}
+
+androidComponents {
+    onVariants { variant ->
+        variant.outputs.forEach { output ->
+            output.outputFileName.set("tay-${variant.name}-v${buildNumber}.apk")
+        }
+    }
 }

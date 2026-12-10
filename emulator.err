@@ -1,6 +1,6 @@
-netsim I 12-09 10:31:08.362 netsimd.rs:525 - netsim startup
-netsim I 12-09 10:31:08.365 netsimd.rs:535 - Artifacts: "C:\\Users\\aayus\\AppData\\Local\\Temp\\netsimd"
-netsim I 12-09 10:31:08.365 netsimd.rs:537 - Args {
+netsim I 12-09 15:25:57.469 netsimd.rs:525 - netsim startup
+netsim I 12-09 15:25:57.471 netsimd.rs:535 - Artifacts: "C:\\Users\\aayus\\AppData\\Local\\Temp\\netsimd"
+netsim I 12-09 15:25:57.471 netsimd.rs:537 - Args {
     fd_startup_str: None,
     connector_instance: None,
     instance: None,
@@ -22,7 +22,7 @@ netsim I 12-09 10:31:08.365 netsimd.rs:537 - Args {
     tcp_port: None,
     ws_port: None,
     host_dns: Some(
-        "192.168.1.1",
+        "192.168.31.1,2409:4090:208b:29:fe38:6aff:fe17:cb35",
     ),
     forward_host_mdns: false,
     test_beacons: false,
@@ -37,4 +37,4 @@ netsim I 12-09 10:31:08.365 netsimd.rs:537 - Args {
         wifi_mode: None,
     },
 }
-netsim I 12-09 10:31:08.366 netsimd.rs:555 - Netsim Version: 1.0.29+P143620227, OS: windows, Arch: x86_64
+netsim I 12-09 15:25:57.471 netsimd.rs:555 - Netsim Version: 1.0.29+P143620227, OS: windows, Arch: x86_64

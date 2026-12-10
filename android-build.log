@@ -1,52 +1,52 @@
 > Task :app:preBuild UP-TO-DATE
-> Task :app:preDevDebugBuild UP-TO-DATE
-> Task :app:mergeDevDebugNativeDebugMetadata NO-SOURCE
-> Task :app:generateDevDebugBuildConfig UP-TO-DATE
-> Task :app:generateDevDebugResValues UP-TO-DATE
-> Task :app:generateDevDebugResources UP-TO-DATE
-> Task :app:packageDevDebugResources UP-TO-DATE
-> Task :app:processDevDebugNavigationResources UP-TO-DATE
-> Task :app:parseDevDebugLocalResources UP-TO-DATE
-> Task :app:generateDevDebugRFile UP-TO-DATE
-> Task :app:javaPreCompileDevDebug UP-TO-DATE
-> Task :app:generateDevDebugAssets UP-TO-DATE
-> Task :app:mergeDevDebugAssets UP-TO-DATE
-> Task :app:compressDevDebugAssets UP-TO-DATE
-> Task :app:generateDevDebugGlobalSynthetics UP-TO-DATE
-> Task :app:checkDevDebugDuplicateClasses UP-TO-DATE
-> Task :app:desugarDevDebugFileDependencies UP-TO-DATE
-> Task :app:mergeExtDexDevDebug UP-TO-DATE
-> Task :app:mergeLibDexDevDebug UP-TO-DATE
-> Task :app:checkDevDebugAarMetadata UP-TO-DATE
-> Task :app:mapDevDebugSourceSetPaths UP-TO-DATE
-> Task :app:compileDevDebugNavigationResources UP-TO-DATE
-> Task :app:mergeDevDebugResources UP-TO-DATE
-> Task :app:createDevDebugCompatibleScreenManifests UP-TO-DATE
-> Task :app:extractDeepLinksDevDebug UP-TO-DATE
-> Task :app:processDevDebugMainManifest UP-TO-DATE
-> Task :app:processDevDebugManifest UP-TO-DATE
-> Task :app:processDevDebugManifestForPackage UP-TO-DATE
-> Task :app:processDevDebugResources UP-TO-DATE
-> Task :app:mergeDevDebugJniLibFolders UP-TO-DATE
-> Task :app:mergeDevDebugNativeLibs UP-TO-DATE
-> Task :app:stripDevDebugDebugSymbols UP-TO-DATE
-> Task :app:validateSigningDevDebug UP-TO-DATE
-> Task :app:writeDevDebugAppMetadata UP-TO-DATE
-> Task :app:writeDevDebugSigningConfigVersions UP-TO-DATE
-> Task :app:kspDevDebugKotlin
-> Task :app:compileDevDebugKotlin
-> Task :app:compileDevDebugJavaWithJavac UP-TO-DATE
-> Task :app:compressDevDebugJavaRes UP-TO-DATE
-> Task :app:mergeDevDebugJavaResource UP-TO-DATE
-> Task :app:hiltCollectClassesDevDebug
-> Task :app:hiltAggregateDepsDevDebug UP-TO-DATE
-> Task :app:hiltJavaCompileDevDebug UP-TO-DATE
-> Task :app:transformDevDebugClassesWithAsm
-> Task :app:dexBuilderDevDebug
-> Task :app:mergeProjectDexDevDebug
-> Task :app:packageDevDebug
-> Task :app:createDevDebugApkListingFileRedirect UP-TO-DATE
-> Task :app:assembleDevDebug
+> Task :app:preProdDebugBuild UP-TO-DATE
+> Task :app:mergeProdDebugNativeDebugMetadata NO-SOURCE
+> Task :app:generateProdDebugBuildConfig UP-TO-DATE
+> Task :app:generateProdDebugResValues UP-TO-DATE
+> Task :app:generateProdDebugResources UP-TO-DATE
+> Task :app:packageProdDebugResources UP-TO-DATE
+> Task :app:processProdDebugNavigationResources UP-TO-DATE
+> Task :app:parseProdDebugLocalResources UP-TO-DATE
+> Task :app:generateProdDebugRFile UP-TO-DATE
+> Task :app:kspProdDebugKotlin UP-TO-DATE
+> Task :app:compileProdDebugKotlin UP-TO-DATE
+> Task :app:javaPreCompileProdDebug UP-TO-DATE
+> Task :app:compileProdDebugJavaWithJavac UP-TO-DATE
+> Task :app:generateProdDebugAssets UP-TO-DATE
+> Task :app:mergeProdDebugAssets UP-TO-DATE
+> Task :app:compressProdDebugAssets UP-TO-DATE
+> Task :app:generateProdDebugGlobalSynthetics UP-TO-DATE
+> Task :app:checkProdDebugDuplicateClasses UP-TO-DATE
+> Task :app:desugarProdDebugFileDependencies UP-TO-DATE
+> Task :app:mergeExtDexProdDebug UP-TO-DATE
+> Task :app:mergeLibDexProdDebug UP-TO-DATE
+> Task :app:compressProdDebugJavaRes UP-TO-DATE
+> Task :app:mergeProdDebugJavaResource UP-TO-DATE
+> Task :app:hiltCollectClassesProdDebug UP-TO-DATE
+> Task :app:hiltAggregateDepsProdDebug UP-TO-DATE
+> Task :app:hiltJavaCompileProdDebug UP-TO-DATE
+> Task :app:checkProdDebugAarMetadata UP-TO-DATE
+> Task :app:mapProdDebugSourceSetPaths UP-TO-DATE
+> Task :app:compileProdDebugNavigationResources UP-TO-DATE
+> Task :app:mergeProdDebugResources UP-TO-DATE
+> Task :app:createProdDebugCompatibleScreenManifests UP-TO-DATE
+> Task :app:extractDeepLinksProdDebug UP-TO-DATE
+> Task :app:processProdDebugMainManifest UP-TO-DATE
+> Task :app:processProdDebugManifest UP-TO-DATE
+> Task :app:processProdDebugManifestForPackage UP-TO-DATE
+> Task :app:processProdDebugResources UP-TO-DATE
+> Task :app:transformProdDebugClassesWithAsm UP-TO-DATE
+> Task :app:dexBuilderProdDebug UP-TO-DATE
+> Task :app:mergeProjectDexProdDebug UP-TO-DATE
+> Task :app:mergeProdDebugJniLibFolders UP-TO-DATE
+> Task :app:mergeProdDebugNativeLibs UP-TO-DATE
+> Task :app:stripProdDebugDebugSymbols UP-TO-DATE
+> Task :app:validateSigningProdDebug UP-TO-DATE
+> Task :app:writeProdDebugAppMetadata UP-TO-DATE
+> Task :app:writeProdDebugSigningConfigVersions UP-TO-DATE
+> Task :app:packageProdDebug
+> Task :app:createProdDebugApkListingFileRedirect UP-TO-DATE
+> Task :app:assembleProdDebug
 
-BUILD SUCCESSFUL in 1m 9s
-43 actionable tasks: 6 executed, 37 up-to-date
+BUILD SUCCESSFUL in 4s
+43 actionable tasks: 1 executed, 42 up-to-date
