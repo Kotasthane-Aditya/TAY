@@ -10,7 +10,10 @@
 //    The marker lists come from the author's knowledge, not from a native-speaker review: they are conservative on purpose
 //    (a language is only reported when at least two distinct markers agree and the other language has none).
 
-export const SERVER_LANGUAGES = ['auto', 'en-IN', 'hi-IN', 'mr-IN'];
+export const SERVER_LANGUAGES = [
+  'auto', 'en-IN', 'hi-IN', 'mr-IN', 'gu-IN', 'bn-IN', 'kn-IN', 'ml-IN', 'od-IN', 'pa-IN', 'ta-IN', 'te-IN',
+  'as-IN', 'ur-IN', 'ne-IN', 'kok-IN', 'ks-IN', 'sd-IN', 'sa-IN', 'sat-IN', 'mni-IN', 'brx-IN', 'mai-IN', 'doi-IN',
+];
 
 /** Returns { ok:true, value } or { ok:false }. */
 export function normalizeLanguage(raw) {
@@ -20,6 +23,8 @@ export function normalizeLanguage(raw) {
   if (base === 'en') return { ok: true, value: 'en-IN' };
   if (base === 'hi') return { ok: true, value: 'hi-IN' };
   if (base === 'mr') return { ok: true, value: 'mr-IN' };
+  const supported = new Set(SERVER_LANGUAGES.filter((v) => v !== 'auto'));
+  if (supported.has(v)) return { ok: true, value: v };
   return { ok: false };
 }
 

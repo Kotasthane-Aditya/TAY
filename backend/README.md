@@ -135,7 +135,7 @@ See `docs/04-API-SERVICE-CONTRACTS.md` §17a for the endpoints.
 
 Deployment artefacts live in `../deploy/` (Nginx, systemd units, production env template, deploy scripts, IAM policy, CloudFront SPA error pages). Notes on non-obvious details: `docs/DEPLOY-AWS.md`.
 
-- **Fail-fast config.** With `NODE_ENV=production` the API refuses to start when `JWT_SECRET` is missing/default/shorter than 32 chars, `FIELD_ENCRYPTION_KEY_BASE64` is missing or the all-zero dev key, MySQL settings are missing, `CORS_ORIGINS` is empty, or `STORAGE_DRIVER=s3` lacks `S3_BUCKET`/`AWS_REGION`. It warns about non-https `API_PUBLIC_URL`/`APP_URL`, localhost CORS origins and a missing `SMTP_HOST`. `devCode` is never returned in production.
+- **Fail-fast config.** With `NODE_ENV=production` the API refuses to start when `JWT_SECRET` is missing/default/shorter than 32 chars, `FIELD_ENCRYPTION_KEY_BASE64` is missing or the all-zero dev key, MySQL settings are missing, `CORS_ORIGINS` is empty, `TRUST_PROXY` is missing/invalid, or `STORAGE_DRIVER=s3` lacks `S3_BUCKET`/`AWS_REGION`. It warns about non-https `API_PUBLIC_URL`/`APP_URL`, localhost CORS origins and a missing `SMTP_HOST`. `devCode` is never returned in production.
 - **Hardening.** `@fastify/helmet` (no CSP for the JSON API; HSTS in production; `Cross-Origin-Resource-Policy: cross-origin` so the web app can embed files). `@fastify/rate-limit`: 300 req/min per IP globally; login 10/min per IP+email; register, password forgot, OTP resend and join-link POST 5/min per IP; OTP verify 10/min per IP. A 429 is `{ error: { code: 'RATE_LIMITED', message, requestId } }`. Limits are per process (in memory). Swagger UI `/docs` only outside production or with `ENABLE_API_DOCS=true`. JSON logs at `LOG_LEVEL`, with authorization/cookies/passwords/tokens/OTP codes redacted and join-link tokens and file signatures stripped from logged URLs.
 - **Email (SMTP, e.g. Amazon SES).** OTPs (sign-up, password reset), join request received / approved / declined, and a welcome email for employees added by an admin (they set a password through `${APP_URL}/forgot-password`; outside production such accounts keep the `Demo@1234` password). Without SMTP, development logs the OTP and returns `devCode`; production answers 503 `SERVICE_UNAVAILABLE` on OTP endpoints. A failed OTP send also answers 503 and leaves no usable challenge. `/health` reports `email.configured` and `storage.driver`.
 - **Storage.** `STORAGE_DRIVER=s3` stores uploads in a private bucket (SSE AES256, key `${S3_PREFIX}<id>`) using the EC2 instance role; attachment URLs are presigned GETs (1 h).
@@ -148,7 +148,7 @@ Deployment artefacts live in `../deploy/` (Nginx, systemd units, production env 
 |---|---|---|
 | `LOG_LEVEL` | `info` | pino level |
 | `HOST` | `0.0.0.0` | listen address (`127.0.0.1` behind Nginx) |
-| `TRUST_PROXY` | `true` | proxy trust; a number = hop count |
+| `TRUST_PROXY` | `false` | trusted proxy hop count (e.g. `1` for one Nginx proxy); `false` ignores forwarded IP headers, and `true` is rejected |
 | `APP_URL` | `https://tay.co.in` in production, else the first CORS origin | links and logo in emails |
 | `ENABLE_API_DOCS` | `false` | Swagger UI in production |
 | `MYSQL_SSL` / `MYSQL_SSL_CA` / `MYSQL_POOL_SIZE` | off / – / 20 | `rds` = verify with the Amazon RDS CA bundled in mysql2 |

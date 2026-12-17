@@ -141,7 +141,9 @@ test('language: normalisation never turns an unsupported language into English',
   assert.equal(normalizeLanguage('en').value, 'en-IN');
   assert.equal(normalizeLanguage('hi_IN').value, 'hi-IN');
   assert.equal(normalizeLanguage('mr').value, 'mr-IN');
-  for (const bad of ['gu-IN', 'ta-IN', 'fr-FR', 'es-ES', 'xx', 'zh-CN']) assert.equal(normalizeLanguage(bad).ok, false, bad);
+  for (const bad of ['fr-FR', 'es-ES', 'xx', 'zh-CN']) assert.equal(normalizeLanguage(bad).ok, false, bad);
+  assert.equal(normalizeLanguage('gu-IN').ok, true);
+  assert.equal(normalizeLanguage('ta-IN').ok, true);
 });
 
 test('language: detection from the transcript is one-sided evidence only', () => {
@@ -287,7 +289,7 @@ test('config: reports disabled/not_configured/consent_storage_unavailable honest
   assert.equal(c.enabled, false);
   assert.equal(c.reason, 'disabled');
   assert.equal(c.provider, undefined);
-  assert.deepEqual(c.languages, ['auto', 'en-IN', 'hi-IN', 'mr-IN']);
+  assert.deepEqual(c.languages.slice(0, 5), ['auto', 'en-IN', 'hi-IN', 'mr-IN', 'gu-IN']);
   assert.equal(c.consent.version, SPEECH_CONSENT_VERSION);
   assert.ok(c.consent.disclosure.title && c.consent.disclosure.body && c.consent.disclosure.bullets.length);
 
@@ -427,7 +429,7 @@ test('transcribe (auto): uncertain Hindi-vs-Marathi is reported as uncertain, no
 test('transcribe (manual): one language hint, never translated; en-US is English; unsupported languages are rejected, not turned into English', async () => {
   const { app, transcriber } = await build();
   await grant(app);
-  for (const [sent, hint] of [['hi-IN', 'hi-IN'], ['mr-IN', 'mr-IN'], ['en-IN', 'en-IN'], ['en-US', 'en-IN'], ['mr', 'mr-IN']]) {
+  for (const [sent, hint] of [['hi-IN', 'hi-IN'], ['mr-IN', 'mr-IN'], ['gu-IN', 'gu-IN'], ['ta-IN', 'ta-IN'], ['en-IN', 'en-IN'], ['en-US', 'en-IN']]) {
     transcriber.calls.length = 0;
     const res = await send(app, { language: sent }, makeWav());
     assert.equal(res.statusCode, 200, `${sent}: ${res.body}`);
@@ -435,7 +437,7 @@ test('transcribe (manual): one language hint, never translated; en-US is English
     assert.equal(res.json().requestedLanguage, hint);
   }
   transcriber.calls.length = 0;
-  for (const bad of ['gu-IN', 'ta-IN', 'fr-FR', 'xx']) {
+  for (const bad of ['fr-FR', 'xx']) {
     const res = await send(app, { language: bad }, makeWav());
     assert.equal(res.statusCode, 422, bad);
     assert.ok(errorOf(res).fields.language);

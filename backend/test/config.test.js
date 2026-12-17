@@ -14,6 +14,7 @@ const strong = {
   CORS_ORIGINS: 'https://tay.co.in',
   API_PUBLIC_URL: 'https://api.tay.co.in',
   APP_URL: 'https://tay.co.in',
+  TRUST_PROXY: '1',
   SMTP_HOST: 'email-smtp.ap-south-1.amazonaws.com',
   SMS_PROVIDER: 'msg91',
 };
@@ -42,6 +43,8 @@ test('production fails fast on weak or missing secrets', () => {
     [{ FIELD_ENCRYPTION_KEY_BASE64: Buffer.alloc(32).toString('base64') }, /all-zero/],
     [{ FIELD_ENCRYPTION_KEY_BASE64: 'abcd' }, /32 bytes/],
     [{ MYSQL_PASSWORD: '' }, /MySQL settings missing: MYSQL_PASSWORD/],
+    [{ TRUST_PROXY: undefined }, /TRUST_PROXY must be set explicitly/],
+    [{ TRUST_PROXY: 'true' }, /TRUST_PROXY must be false or a non-negative integer/],
     [{ CORS_ORIGINS: ' , ' }, /CORS_ORIGINS is empty/],
     [{ STORAGE_DRIVER: 's3' }, /S3_BUCKET/],
   ]) {
@@ -68,12 +71,20 @@ test('exposeDevOtp can never be enabled in production; docs are opt-in', () => {
 test('development defaults are unchanged', () => {
   const cfg = config({ NODE_ENV: 'development' });
   assert.equal(cfg.isProduction, false);
+  assert.equal(cfg.trustProxy, false);
   assert.equal(cfg.exposeDevOtp, true);
   assert.equal(cfg.enableApiDocs, true);
   assert.equal(cfg.rateLimit.enabled, true);
   assert.equal(cfg.storage.driver, 'local');
   assert.equal(config({ RATE_LIMIT_ENABLED: 'false' }).rateLimit.enabled, false);
   assert.equal(config({ SMTP_PORT: '465' }).mail.secure, true);
+});
+
+test('proxy trust must be disabled or configured with an explicit hop count', () => {
+  assert.equal(config({ TRUST_PROXY: 'false' }).trustProxy, false);
+  assert.equal(config({ TRUST_PROXY: '1' }).trustProxy, 1);
+  assert.equal(config({ TRUST_PROXY: '2' }).trustProxy, 2);
+  assert.throws(() => config({ TRUST_PROXY: 'true' }), /TRUST_PROXY must be false or a non-negative integer/);
 });
 
 test('production warns when no SMS provider is configured, and reads the provider settings', () => {

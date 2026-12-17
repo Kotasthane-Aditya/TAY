@@ -118,6 +118,7 @@ export const aiApi = {
   parseCelebration: (b: C.ParseCelebrationRequest) => http.post<C.ParseCelebrationResponse>('/ai/parse-celebration', b),
   /** Reports which fields the user corrected, for accuracy KPIs and model tuning (TM-046/TM-081). */
   feedback: (b: { extractionId: string; candidateId: string; corrections: string[]; accepted: boolean }) => http.post<{ ok: true }>('/ai/feedback', b),
+  bulkCreateEntries: (b: { entries: unknown[]; idempotencyKey?: string }) => http.post<{ created: number; failed: number; results: { index: number; type: string; ok: boolean; id?: string; created?: boolean; errors?: string[] }[] }>('/ai/entries/bulk-create', b),
 }
 
 /**

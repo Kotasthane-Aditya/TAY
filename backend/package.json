@@ -21,6 +21,7 @@
     "contract:check": "node src/scripts/contract-check.js",
     "job": "node src/scripts/run-job.js",
     "test:e2e": "node test/e2e/smoke.mjs",
+    "sarvam:smoke": "node scripts/sarvam-smoke.js",
     "db:seed:demo": "node src/scripts/seed-demo.js",
     "db:export-sql": "node src/scripts/export-sql.js --out ../deploy/database/tay_database.sql"
   },
@@ -45,6 +46,7 @@
     "mysql2": "^3.12.0",
     "nodemailer": "^10.1.1",
     "pino": "^9.6.0",
+    "sarvamai": "^1.1.23",
     "uuid": "^11.0.5",
     "zod": "^3.24.2"
   }

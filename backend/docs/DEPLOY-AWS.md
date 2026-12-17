@@ -78,7 +78,10 @@
 
 ## EC2 / Nginx / systemd
 
-- The API binds to `127.0.0.1:3000` (`HOST`). Nginx terminates TLS and **overwrites** `X-Forwarded-For` with
+- The API binds to `127.0.0.1:3000` (`HOST`). Set `TRUST_PROXY=1` for the supplied single-Nginx proxy setup;
+  production startup requires this setting explicitly. The API does not trust forwarded IP headers by default,
+  and `TRUST_PROXY=true` is rejected because it trusts client-supplied forwarding chains. Nginx terminates TLS
+  and **overwrites** `X-Forwarded-For` with
   `$remote_addr`, so clients can't spoof their IP for rate limits. With an ALB in front, switch to
   `$proxy_add_x_forwarded_for` and set `TRUST_PROXY=2`.
 - Rate limits are kept in memory per process. With more than one instance, each instance has its own budget;

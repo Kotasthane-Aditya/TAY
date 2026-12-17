@@ -21,6 +21,14 @@ const int = (value, fallback) => {
 };
 const list = (value) => String(value ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 const isLocal = (url) => /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/i.test(url);
+const noProxyTrust = new Set(['false', 'no', 'off']);
+
+function parseTrustProxy(value) {
+  const raw = String(value ?? '').trim().toLowerCase();
+  if (!raw || noProxyTrust.has(raw)) return false;
+  if (/^(0|[1-9]\d*)$/.test(raw) && Number.isSafeInteger(Number(raw))) return Number(raw);
+  throw new Error('TRUST_PROXY must be false or a non-negative integer hop count');
+}
 
 /**
  * Production safety checks. Returns { errors, warnings }; config() throws on errors when NODE_ENV=production.
@@ -41,6 +49,15 @@ export function validateProductionEnv(env) {
 
   const missingMysql = MYSQL_REQUIRED.filter((k) => !env[k]);
   if (missingMysql.length) errors.push(`MySQL settings missing: ${missingMysql.join(', ')}`);
+
+  if (!String(env.TRUST_PROXY ?? '').trim()) errors.push('TRUST_PROXY must be set explicitly in production');
+  else {
+    try {
+      parseTrustProxy(env.TRUST_PROXY);
+    } catch (error) {
+      errors.push(error.message);
+    }
+  }
 
   const cors = list(env.CORS_ORIGINS);
   if (!cors.length) errors.push('CORS_ORIGINS is empty (set it to the web app origin, e.g. https://tay.co.in)');
@@ -80,8 +97,8 @@ export function config(env = process.env) {
     warnings,
     port,
     host: env.HOST || '0.0.0.0',
-    // Behind Nginx/ALB. true = trust X-Forwarded-For (Nginx overwrites it with the client IP); a number = proxy hop count.
-    trustProxy: /^\d+$/.test(env.TRUST_PROXY ?? '') ? Number(env.TRUST_PROXY) : true,
+    // Forwarded client IPs are untrusted unless the exact number of proxy hops is configured.
+    trustProxy: parseTrustProxy(env.TRUST_PROXY),
     logLevel: (env.LOG_LEVEL || 'info').trim().toLowerCase(),
     mysql: {
       host: env.MYSQL_HOST || 'localhost',
@@ -166,6 +183,8 @@ export function config(env = process.env) {
     // using GEMINI_API_KEY (read from the environment only). The numeric limits are safeguards, not Google quotas.
     stt: {
       provider: (env.STT_PROVIDER || 'none').trim().toLowerCase(),
+      sarvamApiKey: (env.SARVAM_API_KEY || '').trim(),
+      sarvamModel: (env.SARVAM_STT_MODEL || '').trim() || 'saaras:v4',
       geminiApiKey: (env.GEMINI_API_KEY || '').trim(),
       model: (env.STT_GEMINI_MODEL || '').trim() || 'gemini-3.5-transcribe',
       // Interactions API revision header; empty omits it.

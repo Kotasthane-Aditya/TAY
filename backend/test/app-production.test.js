@@ -16,7 +16,7 @@ async function prodApp(extraEnv = {}) {
     JWT_SECRET: crypto.randomBytes(48).toString('base64'),
     FIELD_ENCRYPTION_KEY_BASE64: crypto.randomBytes(32).toString('base64'),
     MYSQL_HOST: 'h', MYSQL_DATABASE: 'd', MYSQL_USER: 'u', MYSQL_PASSWORD: 'p',
-    CORS_ORIGINS: 'https://tay.co.in', API_PUBLIC_URL: 'https://api.tay.co.in', APP_URL: 'https://tay.co.in',
+    CORS_ORIGINS: 'https://tay.co.in', API_PUBLIC_URL: 'https://api.tay.co.in', APP_URL: 'https://tay.co.in', TRUST_PROXY: '1',
     ...extraEnv,
   });
   const writes = [];

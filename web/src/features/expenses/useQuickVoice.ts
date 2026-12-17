@@ -54,13 +54,14 @@ export function useQuickVoice({ setText, profileLanguage, what = 'the expense' }
   const [info, setInfo] = useState<string>()
   const [announce, setAnnounce] = useState('')
   const [interim, setInterim] = useState('')
-  const [consentOpen, setConsentOpen] = useState<'start' | 'retry' | null>(null)
+  const [consentOpen, setConsentOpen] = useState<'start' | 'retry' | 'upload' | null>(null)
   const [usedVoice, setUsedVoice] = useState(false)
   const [detectedLanguage, setDetectedLanguage] = useState<string>()
   const [captureMode, setCaptureMode] = useState<Capture>('on-device')
   const [hasRecording, setHasRecording] = useState(false)
   const lastHint = useRef<string>(AUTO)
   const retained = useRef<Retained | undefined>(undefined)
+  const pendingUpload = useRef<File | undefined>(undefined)
   const stopping = useRef(false)
   const limitTimer = useRef<number | null>(null)
   const stopRef = useRef<(reason?: 'limit') => Promise<void>>(async () => {})
@@ -144,6 +145,57 @@ export function useQuickVoice({ setText, profileLanguage, what = 'the expense' }
     [setText, failWith],
   )
 
+  const transcribeUploadedFile = useCallback(
+    async (file: File, hint: string) => {
+      setFailure(undefined)
+      setNotice(undefined)
+      setTranscribing(true)
+      try {
+        const out = await aiApi.transcribe(file, hint, 0)
+        const text = (out.transcript ?? '').trim()
+        if (!text) {
+          setFailure({ message: noSpeechMessage(what), canRetry: false })
+          return
+        }
+        setText((prev) => mergeTranscript(prev, undefined, text).slice(0, MAX_TEXT))
+        setUsedVoice(true)
+        setDetectedLanguage(out.detectedLanguage || (hint !== AUTO ? (serverLanguage(hint) ?? undefined) : undefined) || undefined)
+        const requested = out.requestedLanguage || hint
+        const suggested = out.suggestedLanguage && serverLanguage(out.suggestedLanguage) !== serverLanguage(out.detectedLanguage || requested) ? out.suggestedLanguage : undefined
+        setNotice({ detected: out.detectedLanguage, uncertain: !!out.languageUncertain, suggested, incomplete: !!out.possiblyIncomplete })
+        setAnnounce('Audio converted to text. Review the transcript before capture.')
+      } catch (error) {
+        failWith(error)
+      } finally {
+        setTranscribing(false)
+        pendingUpload.current = undefined
+      }
+    },
+    [setText, failWith, what],
+  )
+
+  const transcribeUpload = useCallback(
+    async (file: File) => {
+      if (!connectivity.isOnline()) {
+        setFailure({ message: offlineTranscribeMessage(what), canRetry: true })
+        return
+      }
+      if (plan.mode === 'consent-needed') {
+        pendingUpload.current = file
+        lastHint.current = voiceLanguage
+        setConsentOpen('upload')
+        return
+      }
+      if (plan.mode !== 'server') {
+        setFailure({ message: consentDeclinedMessage(what), canRetry: false })
+        return
+      }
+      lastHint.current = voiceLanguage
+      await transcribeUploadedFile(file, voiceLanguage)
+    },
+    [plan.mode, voiceLanguage, transcribeUploadedFile, what],
+  )
+
   const begin = useCallback(
     async (cm: Capture) => {
       setCaptureMode(cm)
@@ -223,14 +275,16 @@ export function useQuickVoice({ setText, profileLanguage, what = 'the expense' }
     const intent = consentOpen
     setConsentOpen(null)
     if (intent === 'retry') void transcribeRecording(lastHint.current)
+    else if (intent === 'upload' && pendingUpload.current) void transcribeUploadedFile(pendingUpload.current, lastHint.current)
     else void begin('server')
   }
 
   const declineConsent = () => {
     const intent = consentOpen
     setConsentOpen(null)
+    pendingUpload.current = undefined
     voice().setConsentDeclined(true)
-    if (intent === 'retry') setFailure({ message: consentDeclinedMessage(what), canRetry: false })
+    if (intent === 'retry' || intent === 'upload') setFailure({ message: consentDeclinedMessage(what), canRetry: false })
     setAnnounce('Voice transcription is off. You can dictate on this device by choosing a language.')
   }
 
@@ -238,6 +292,7 @@ export function useQuickVoice({ setText, profileLanguage, what = 'the expense' }
   const reset = () => {
     recorder.reset()
     retained.current = undefined
+    pendingUpload.current = undefined
     setHasRecording(false)
     setUsedVoice(false)
     setDetectedLanguage(undefined)
@@ -270,6 +325,7 @@ export function useQuickVoice({ setText, profileLanguage, what = 'the expense' }
     /** Language to send with /ai/parse-expense. */
     parseLanguage: parseLanguage({ usedVoice, detectedLanguage, selected: voiceLanguage, profile: profileLanguage }),
     onMicClick,
+    transcribeUpload,
     allowConsent,
     declineConsent,
     retry: () => void transcribeRecording(lastHint.current),

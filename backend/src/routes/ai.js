@@ -4,6 +4,8 @@ import { z } from 'zod';
 import { AiIntakeService } from '../ai/service.js';
 import { fail, parse, validate } from '../http/errors.js';
 import { isValidTimezone } from '../lib/timezone.js';
+import { createTask } from '../domain/taskCommands.js';
+import { newId } from '../lib/ids.js';
 
 const EDITABLE_FIELDS = ['title', 'description', 'dueAt', 'categoryId', 'tags', 'priority', 'followUp', 'assigneeIds'];
 
@@ -45,6 +47,30 @@ const feedbackSchema = z.object({
   candidateId: z.string().min(1, 'Required').max(64),
   corrections: z.array(z.enum(EDITABLE_FIELDS)).max(EDITABLE_FIELDS.length).default([]),
   accepted: z.boolean(),
+});
+
+const bulkEntrySchema = z.object({
+  clientId: z.string().trim().min(1).max(80).optional(),
+  type: z.enum(['TASK', 'EXPENSE', 'INCOME', 'BIRTHDAY', 'ANNIVERSARY', 'REMINDER', 'EVENT', 'MEETING', 'NOTE']),
+  title: z.string().trim().max(500).optional(),
+  name: z.string().trim().max(200).optional(),
+  description: z.string().trim().max(5000).nullish(),
+  date: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  time: z.string().trim().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
+  timezone: z.string().trim().max(64).optional(),
+  recurrence: z.string().trim().max(200).nullish(),
+  amount: z.number().finite().positive().optional(),
+  currency: z.string().trim().regex(/^[A-Z]{3}$/).optional(),
+  category: z.string().trim().max(100).optional(),
+  month: z.number().int().min(1).max(12).optional(),
+  day: z.number().int().min(1).max(31).optional(),
+  year: z.number().int().min(1).optional(),
+  requiresClarification: z.boolean().optional(),
+});
+
+const bulkCreateSchema = z.object({
+  entries: z.array(bulkEntrySchema).min(1).max(100),
+  idempotencyKey: z.string().trim().min(1).max(80).optional(),
 });
 
 export default async function aiRoutes(app, { db, cipher, aiProvider }) {
@@ -114,5 +140,94 @@ export default async function aiRoutes(app, { db, cipher, aiProvider }) {
   app.post('/ai/feedback', auth, async (req) => {
     const b = parse(feedbackSchema, req.body);
     return service.feedback(req.auth, b);
+  });
+
+  app.post('/ai/entries/bulk-create', auth, async (req) => {
+    const b = parse(bulkCreateSchema, req.body);
+    const authContext = req.auth;
+    const orgId = authContext.requireOrg();
+    const results = [];
+    let created = 0;
+    let failed = 0;
+
+    for (const [index, entry] of b.entries.entries()) {
+      const result = { index, type: entry.type, ok: false };
+      if (entry.requiresClarification) {
+        failed++;
+        results.push({ ...result, errors: ['Clarification is required before this entry can be saved'] });
+        continue;
+      }
+      try {
+        if (['TASK', 'REMINDER', 'EVENT', 'MEETING', 'NOTE'].includes(entry.type)) {
+          const title = (entry.title || entry.description || '').trim();
+          if (!title) throw Object.assign(new Error('Title is required'), { fields: { title: 'Title is required' } });
+          const dueAt = entry.date ? `${entry.date}${entry.time ? `T${entry.time}:00` : 'T00:00:00'}` : undefined;
+          const { task, created: wasCreated } = await createTask({ db, cipher, queues: undefined, storage: undefined, aiProvider }, authContext, {
+            title,
+            description: entry.description || undefined,
+            priority: 'medium',
+            dueAt,
+            source: 'voice',
+            kind: 'individual',
+            clientId: (entry.clientId || b.idempotencyKey) ? `${b.idempotencyKey || ''}:${entry.clientId || index}` : undefined,
+          }, { requestId: req.id });
+          created += wasCreated ? 1 : 0;
+          results.push({ ...result, ok: true, id: task.id, created: wasCreated });
+          continue;
+        }
+
+        if (entry.type === 'EXPENSE' || entry.type === 'INCOME') {
+          if (!entry.amount || !entry.description || !entry.date) throw Object.assign(new Error('Amount, description and date are required'), { fields: { amount: 'Amount is required', description: 'Description is required', date: 'Date is required' } });
+          const type = entry.type === 'INCOME' ? 'income' : 'expense';
+          const [columns] = await db.query("SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'expenses'");
+          if (!columns.length) throw Object.assign(new Error('Accounts are not available'), { code: 'FEATURE_UNAVAILABLE' });
+          const [typeColumns] = await db.query("SELECT column_name FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'expenses' AND column_name IN ('entry_type','ownership')");
+          const names = new Set(typeColumns.map((r) => r.column_name));
+          const id = newId();
+          const clientId = entry.clientId || (b.idempotencyKey ? `${b.idempotencyKey}:${index}` : `${req.id}:${index}`);
+          const [dup] = await db.query('SELECT BIN_TO_UUID(id) id FROM expenses WHERE organization_id = UUID_TO_BIN(?) AND user_id = UUID_TO_BIN(?) AND client_id = ? LIMIT 1', [orgId, authContext.userId, clientId]);
+          if (dup[0]) {
+            results.push({ ...result, ok: true, id: dup[0].id, created: false });
+            continue;
+          }
+          await db.query(
+            `INSERT INTO expenses (id, organization_id, user_id, ${names.has('entry_type') ? 'entry_type, ' : ''}${names.has('ownership') ? 'ownership, ' : ''}amount, currency, category, description, spent_on, source, client_id)
+             VALUES (UUID_TO_BIN(?), UUID_TO_BIN(?), UUID_TO_BIN(?), ${names.has('entry_type') ? '?, ' : ''}${names.has('ownership') ? '?, ' : ''}?, ?, ?, ?, ?, 'voice', ?)`,
+            [id, orgId, authContext.userId, ...(names.has('entry_type') ? [type] : []), ...(names.has('ownership') ? [authContext.accountType === 'business' ? 'ORGANIZATIONAL' : 'PERSONAL'] : []),
+              entry.amount.toFixed(2), entry.currency || 'INR', entry.category || 'other', entry.description, entry.date, clientId],
+          );
+          created++;
+          results.push({ ...result, ok: true, id, created: true });
+          continue;
+        }
+
+        if (entry.type === 'BIRTHDAY' || entry.type === 'ANNIVERSARY') {
+          const name = (entry.name || entry.title || '').trim();
+          if (!name || (!entry.month || !entry.day)) throw Object.assign(new Error('Name and date are required'), { fields: { name: 'Name is required', date: 'Month and day are required' } });
+          const id = newId();
+          const kind = entry.type === 'BIRTHDAY' ? 'BIRTHDAY' : 'ANNIVERSARY';
+          const [dup] = await db.query(
+            'SELECT BIN_TO_UUID(id) id FROM personal_celebrations WHERE user_id = UUID_TO_BIN(?) AND kind = ? AND event_month = ? AND event_day = ? AND LOWER(name) = LOWER(?) LIMIT 1',
+            [authContext.userId, kind, entry.month, entry.day, name],
+          );
+          if (dup[0]) {
+            results.push({ ...result, ok: true, id: dup[0].id, created: false });
+            continue;
+          }
+          await db.query(
+            'INSERT INTO personal_celebrations (id, user_id, kind, name, event_month, event_day, event_year, note, source) VALUES (UUID_TO_BIN(?), UUID_TO_BIN(?), ?, ?, ?, ?, ?, ?, ?)',
+            [id, authContext.userId, kind, name, entry.month, entry.day, entry.year ?? null, entry.description ?? null, 'VOICE'],
+          );
+          created++;
+          results.push({ ...result, ok: true, id, created: true });
+          continue;
+        }
+        throw new Error(`Unsupported entry type: ${entry.type}`);
+      } catch (error) {
+        failed++;
+        results.push({ ...result, errors: [error.fields ? Object.values(error.fields).join('; ') : error.message || 'Could not save this entry'] });
+      }
+    }
+    return { created, failed, results };
   });
 }

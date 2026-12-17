@@ -12,6 +12,7 @@ import { fail } from '../http/errors.js';
 import { AudioError, inspectAudio } from './audio.js';
 import { SPEECH_CONSENT_VERSION, SPEECH_DISCLOSURE } from './consent.js';
 import { GeminiTranscriber, SttError } from './gemini-transcribe.js';
+import { SarvamTranscriber, SarvamSttError } from './sarvam-transcribe.js';
 import { analyzeTranscript, looksIncomplete, normalizeLanguage, SERVER_LANGUAGES } from './language.js';
 import { DbSpeechStore, periodOf } from './store.js';
 
@@ -40,7 +41,7 @@ export class SttService {
 
   /** { enabled, reason } where reason ∈ disabled | not_configured | consent_storage_unavailable */
   async status() {
-    if (this.cfg.provider !== 'gemini') return { enabled: false, reason: 'disabled' };
+    if (!['sarvam', 'gemini'].includes(this.cfg.provider)) return { enabled: false, reason: 'disabled' };
     if (!this.transcriber) return { enabled: false, reason: 'not_configured' };
     if (!(await this.store.ready())) return { enabled: false, reason: 'consent_storage_unavailable' };
     return { enabled: true, reason: null };
@@ -169,7 +170,12 @@ export class SttService {
     let retried = false;
     try {
       const languageCode = requested === 'auto' ? undefined : requested;
-      let { text } = await this.transcriber.transcribe({ audio, mime: info.mime, languageCode }, { log });
+      let { text } = await this.transcriber.transcribe({
+        audio,
+        mime: info.mime,
+        languageCode,
+        durationSec: info.durationSec,
+      }, { log });
       text = clean(text);
       if (!text) {
         log?.info?.({ op: 'transcribe', client, requested, outcome: 'no_speech', bytes: info.bytes }, 'no speech recognised');
@@ -182,7 +188,7 @@ export class SttService {
       if (requested === 'auto' && (analysis.romanizedIndic || analysis.suspectRomanized)) {
         const hints = analysis.romanizedIndic ? [analysis.romanizedIndic] : ['mr-IN', 'hi-IN'];
         retried = true;
-        const attempts = await Promise.allSettled(hints.map((h) => this.transcriber.transcribe({ audio, mime: info.mime, languageCode: h }, { log })));
+        const attempts = await Promise.allSettled(hints.map((h) => this.transcriber.transcribe({ audio, mime: info.mime, languageCode: h, durationSec: info.durationSec }, { log })));
         const usable = attempts
           .map((r, i) => ({ hint: hints[i], text: r.status === 'fulfilled' ? clean(r.value.text) : '' }))
           .filter((c) => c.text && /\p{Script=Devanagari}/u.test(c.text))
@@ -217,7 +223,7 @@ export class SttService {
       }, 'transcribed');
       return response;
     } catch (error) {
-      if (error instanceof SttError) {
+      if (error instanceof SttError || error instanceof SarvamSttError) {
         // Not the user's fault: give the request back so a provider outage does not eat the monthly allowance.
         await this.store.refund(auth.userId, period).catch(() => {});
         log?.warn?.({ op: 'transcribe', client, requested, outcome: 'provider_error', code: error.code, status: error.status, latencyMs: Date.now() - started }, 'transcribe failed');
@@ -235,7 +241,9 @@ export class SttService {
 export function createSttService({ config, db, logger, fetch, store }) {
   const cfg = config.stt;
   const transcriber =
-    cfg.provider === 'gemini' && cfg.geminiApiKey
+    cfg.provider === 'sarvam' && cfg.sarvamApiKey
+      ? new SarvamTranscriber({ apiKey: cfg.sarvamApiKey, model: cfg.sarvamModel, timeoutMs: cfg.timeoutMs, fetch, logger })
+      : cfg.provider === 'gemini' && cfg.geminiApiKey
       ? new GeminiTranscriber({ apiKey: cfg.geminiApiKey, model: cfg.model, apiRevision: cfg.apiRevision, timeoutMs: cfg.timeoutMs, fetch, logger })
       : undefined;
   return new SttService({ cfg, store: store ?? new DbSpeechStore(db, { logger }), transcriber, log: logger });

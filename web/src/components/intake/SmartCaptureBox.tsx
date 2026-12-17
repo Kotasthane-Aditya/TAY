@@ -4,7 +4,7 @@
 // add and the Assign page. Plain English like the other voice surfaces (see i18n/exclude.json).
 import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { AlertCircle, Mic, Sparkles, Square } from 'lucide-react'
+import { AlertCircle, Mic, Paperclip, Sparkles, Square } from 'lucide-react'
 import type * as C from '@/api/contracts'
 import { ApiError } from '@/api/http'
 import { aiApi } from '@/api/services'
@@ -44,9 +44,11 @@ export function SmartCaptureBox({ onFill }: { onFill: (fill: SmartFill) => void 
   const categories = useLookupStore((s) => s.categories)
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
+  const [uploadBusy, setUploadBusy] = useState(false)
   const [message, setMessage] = useState<string>()
   const [result, setResult] = useState<{ counts: CaptureCounts; filled: string[]; basicRules: boolean }>()
   const inputRef = useRef<HTMLInputElement>(null)
+  const fileRef = useRef<HTMLInputElement>(null)
 
   const v = useQuickVoice({ setText, profileLanguage: user?.language, what: 'the task' })
   const { voiceLanguage } = v
@@ -134,7 +136,7 @@ export function SmartCaptureBox({ onFill }: { onFill: (fill: SmartFill) => void 
               setText(e.target.value)
               setMessage(undefined)
             }}
-            placeholder="e.g. Spent 450 on a cab, report due Friday"
+            placeholder="Type or speak what you want to add..."
             autoComplete="off"
             maxLength={500}
             onKeyDown={(e) => {
@@ -170,6 +172,38 @@ export function SmartCaptureBox({ onFill }: { onFill: (fill: SmartFill) => void 
           </button>
         </div>
         <div className="flex gap-2">
+          <input
+            ref={fileRef}
+            type="file"
+            accept="audio/*,.m4a,.amr,.opus,.webm,.ogg,.wav,.mp3,.aac,.flac,.aiff,.wma"
+            className="hidden"
+            onChange={async (e) => {
+              const file = e.target.files?.[0]
+              e.target.value = ''
+              if (!file) return
+              setUploadBusy(true)
+              setMessage(undefined)
+              try {
+                await v.transcribeUpload(file)
+                setResult(undefined)
+              } catch (err) {
+                setMessage((err as Error)?.message || 'The audio could not be uploaded. Try a supported audio format or type instead.')
+              } finally {
+                setUploadBusy(false)
+              }
+            }}
+          />
+          <Button
+            type="button"
+            variant="secondary"
+            className="h-11 w-11 px-0"
+            disabled={busy || uploadBusy || v.active || v.transcribing}
+            onClick={() => fileRef.current?.click()}
+            icon={<Paperclip className="h-4 w-4" aria-hidden />}
+            title="Upload an audio file"
+          >
+            <span className="sr-only">Upload audio</span>
+          </Button>
           <select
             aria-label="Voice language"
             value={voiceLanguage}
