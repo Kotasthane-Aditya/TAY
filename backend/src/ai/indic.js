@@ -58,7 +58,7 @@ const spanOf = (N, a, b) => [N.map[a], N.map[b - 1] + 1];
 /** Longest text scanned for dates / amounts (keeps pathological number-word input cheap). Real sentences are far shorter. */
 const MAX_SCAN = 1500;
 const DEVANAGARI = /[ऀ-ॿ]/;
-const ROMAN = /(?<![a-z])(?:aaj|parso|parson|udya|parva|subah|shaam|dopahar|raat|baje|vajta|vajata|jaldi|turant|zaroori|zaruri)(?![a-z])/i;
+const ROMAN = /(?<![a-z])(?:aaj|parso|parson|udya|parva|subah|shaam|dopahar|raat|baje|vajta|vajata|jaldi|turant|zaroori|zaruri|din(?:on|o)?\s+(?:ke\s+baad|baad|me)|divasani|divsani)(?![a-z])/i;
 /** True when the text is (partly) Devanagari or contains unambiguous romanised Hindi/Marathi time words. */
 export const hasIndic = (text) => DEVANAGARI.test(text) || ROMAN.test(text);
 
@@ -177,7 +177,7 @@ export function parseIndicAmount(text) {
 
 const PAST = rx(`${L}(?:होतो|होती|होते|होतं|होता|केला|केली|केले|केलं|गेलो|गेले|गेली|गेला|आलो|आला|आली|भेटलो|भेटले|भेटली|झाला|झाली|झाले|झालं|दिला|दिली|दिले|दिलं|घेतला|घेतली|घेतले|घेतलं|बोललो|पाहिलं|पाहिले|पाठवला|पाठवली|पाठवले|खर्च\\s+केले|खर्च\\s+झाले|थी|था|थे|थीं|किया|किए|गया|गई|गयी|गए|गये|आया|आए|आये|मिला|मिली|मिले|दिया|खरीदा|खरीदी|भेजा|बोला|हुआ|हुई|हुए|बताया|खाया|चुकाया|चुकाए|tha|thi|kiya|gaya|gayi|aaya|mila|diya|hua|was|were|did|had|went|met|spent|paid|called)${R}`, 'u');
 const FUTURE_INFINITIVES = 'करना|रखना|जाना|देना|लेना|भेजना|मिलना|बुलाना|बताना|आना|भरना|खरीदना|चुकाना|पूछना|बनाना|देखना|बोलना|लिखना|पढ़ना|सुनना|चलना|निकलना|पहुंचना|पहुँचना';
-const FUTURE = rx(`${L}(?:ठेव|ठेवा|पाहिजे|पाहिजेत|हवे|हवी|हवं|भेटू|जाईन|करेन|करीन|करू|येईन|देईन|घेईन|भेटेन|पाठवा|पाठव|करा|बोलवा|बोलव|द्या|घ्या|आणा|आण|बघा|बघू|लागेल|लागतील|असेल|होईल|होतील|चाहिए|चाहिये|होगा|होगी|होंगे|पड़ेगा|करो|रखो|भेजो|करें|कीजिए|कीजिये|दीजिए|${FUTURE_INFINITIVES}|will|shall|karna|rakhna|jana|dena|lena|karo|rakho|hoga|chahiye|need to|have to|must|should|remind)${R}|ाय(?:चं|चे|ची|चा)${R}|(?:ुंगा|ुंगी|ेगा|ेगी|ेंगे|ेंगी)${R}`, 'u');
+const FUTURE = rx(`${L}(?:ठेव|ठेवा|पाहिजे|पाहिजेत|हवे|हवी|हवं|भेटू|जाईन|करेन|करीन|करू|येईन|देईन|घेईन|भेटेन|पाठवा|पाठव|करा|बोलवा|बोलव|द्या|घ्या|आणा|आण|बघा|बघू|लागेल|लागतील|असेल|होईल|होतील|चाहिए|चाहिये|होगा|होगी|होंगे|पड़ेगा|करो|रखो|भेजो|करें|कीजिए|कीजिये|दीजिए|${FUTURE_INFINITIVES}|जाणार|करणार|देणार|घेणार|आणणार|बोलणार|होणार|येणार|पाहणार|भेटणार|will|shall|karna|rakhna|jana|dena|lena|karo|rakho|hoga|chahiye|need to|have to|must|should|remind)${R}|ाय(?:चं|चे|ची|चा)${R}|(?:ुंगा|ुंगी|ेगा|ेगी|ेंगे|ेंगी)${R}`, 'u');
 
 /** 'past' | 'future' | null (no evidence or conflicting evidence). */
 export function tenseOf(text) {
@@ -217,6 +217,7 @@ const DAY_PATTERNS = [
   { re: rx(`${L}(?:आज|आजच|aaj)${R}${TAIL}`), kind: 'today' },
   { re: rx(`${L}(?:उद्या|उद्याच|udya)${R}${TAIL}`), kind: 'tomorrow' },
   { re: rx(`${L}(?:काल|kaal)${R}${TAIL}`), kind: 'yesterday' },
+  { re: rx(`${L}(${NUMEXPR})\\s*(?:दिवस(?:ांनंतर|ानंतर|ांनी|ा?नी|ा?त|ा?ंत)|दिन(?:ों|ो)?(?:\\s+के)?\\s+(?:बाद|में)|days?\\s+(?:later|after|from\\s+now)|divasani|divsani|din(?:on|o)?\\s+(?:ke\\s+baad|baad|me))${R}`), kind: 'relative-days' },
   { re: rx(`${L}(?:कल|kal)${R}${TAIL}`), kind: 'amb1' },
   { re: rx(`${L}(?:परवा|परसों|परसो|parva|parso|parson)${R}${TAIL}`), kind: 'amb2' },
   // 15 तारखेला · 15 तारीख को · पंधरा तारखेला · 15 ऑक्टोबर
@@ -241,7 +242,7 @@ const CLOCKS = [
   // संध्याकाळी 5 · evening 6 (no "वाजता"; the part of day is its own span)
   { re: rx(`(?<=${PART_ANY}\\s+)(?:(\\d{1,2})[:.](\\d{2})|(${NUMEXPR}))(?![\\p{N}])`, 'gu'), afterPart: true },
   // 17:30 · at 5
-  { re: rx('(?<![\\p{N}:.,])(?:at\\s+(\\d{1,2})(?![\\d:])|(\\d{1,2}):(\\d{2})(?![\\d:]))', 'gu'), plain: true },
+  { re: rx('(?<![\\p{N}:.,])(?:at\\s+(\\d{1,2})(?![\\d:])|(\\d{1,2}):(\\d{2})(?![\\d:]))(?:-?ला)?', 'gu'), plain: true },
 ];
 
 function findClock(N, blocked) {
@@ -322,6 +323,10 @@ function scan(text) {
   return { day, clock, part, N };
 }
 
+export function hasIndicDayPhrase(text) {
+  return !!scan(String(text ?? ''))?.day;
+}
+
 // ---------------------------------------------------------------------------
 // Resolution
 
@@ -333,6 +338,10 @@ function resolveDay(d, wallRef, ref, mode, tense) {
     case 'today': return { day: today, conf: 0.8 };
     case 'tomorrow': return { day: wallAddDays(today, 1), conf: 0.8 };
     case 'yesterday': return { day: wallAddDays(today, -1), conf: 0.8, past: true };
+    case 'relative-days': {
+      const days = evalNumber(d.m[1]).value;
+      return Number.isInteger(days) && days > 0 && days <= 365 ? { day: wallAddDays(today, days), conf: 0.88 } : null;
+    }
     case 'now': return { instant: ref, conf: 0.7 };
     case 'amb1':
     case 'amb2': {

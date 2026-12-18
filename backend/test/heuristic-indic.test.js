@@ -76,6 +76,16 @@ test('the exact example sentences', async () => {
 test('2. relative-date vocabulary: Marathi and Hindi', async () => {
   assert.equal((await dl('आज बैठक ठेव')).value, at('2026-10-07'));
   assert.equal((await dl('उद्या बैठक ठेव')).value, at('2026-10-08'));
+  for (const text of ['3 दिवसांनी रिपोर्ट पाठव', 'तीन दिवसांनी रिपोर्ट पाठव', '3 दिवसानंतर रिपोर्ट पाठव', '3 दिन बाद रिपोर्ट भेजना', '3 din baad report bhejna']) {
+    assert.equal((await dl(text, { language: 'mr-IN' })).value, at('2026-10-10'), text);
+  }
+  const twoDaysLater = await one('मला 2 दिवसानंतर dentist-ची appointment घ्यायची आहे', { language: 'mr-IN' });
+  assert.equal(twoDaysLater.deadline.value, at('2026-10-09'));
+  assert.equal(twoDaysLater.actionItem.value, 'मला dentist-ची appointment घ्यायची आहे');
+  assert.equal((await dl('4 दिवसांनी dentist appointment book करायची आहे')).value, at('2026-10-11'));
+  assert.equal((await dl('3 दिवसांनी सकाळी 10 वाजता dentist appointment book करायची आहे')).value, at('2026-10-10', '10:00'));
+  assert.equal((await dl('0 दिवसांनी रिपोर्ट पाठव')).value, undefined);
+  assert.equal((await dl('366 दिवसांनी रिपोर्ट पाठव')).value, undefined);
   assert.equal((await dl('कल बैठक रखना')).value, at('2026-10-08'));
   assert.equal((await dl('परसों मीटिंग रखनी है')).value, at('2026-10-09'));
   assert.equal((await dl('परवा बैठक ठेव')).value, at('2026-10-09'));
@@ -378,6 +388,36 @@ test('9. task splitting on । and Indic connectors', async () => {
   const res4 = await run('रमेश और सुरेश को कल फोन करना है', { multi: true });
   assert.equal(res4.candidates.length, 1);
   assert.equal(res4.candidates[0].actionItem.value, 'रमेश और सुरेश को फोन करना है');
+  const spokenList = await run(
+    'आज रात्री 7:00 वाजता मला एका मैत्रिणीला call करायचा आहे. उद्या सकाळी 10:00 वाजता. मला मुलाच्या शाळेत जायचे आहे. कपडे dry cleaning-ला टाकायचे आहेत आणि परत hair salon-मध्ये जायचे आहे. मला मुलाच्या teacher-ला भेटायला जायचे आहे. 3 दिवसांनी मला dentist-कडे appointment book करायची आहे.',
+    { multi: true, language: 'mr-IN' },
+  );
+  assert.equal(spokenList.candidates.length, 6);
+  assert.deepEqual(spokenList.candidates.map((c) => c.deadline.value), [
+    at('2026-10-07', '19:00'),
+    at('2026-10-08', '10:00'),
+    undefined,
+    undefined,
+    undefined,
+    at('2026-10-10'),
+  ]);
+  assert.deepEqual(spokenList.candidates.map((c) => c.actionItem.value), [
+    'मला एका मैत्रिणीला call करायचा आहे',
+    'मला मुलाच्या शाळेत जायचे आहे',
+    'कपडे dry cleaning-ला टाकायचे आहेत',
+    'परत hair salon-मध्ये जायचे आहे',
+    'मला मुलाच्या teacher-ला भेटायला जायचे आहे',
+    'मला dentist-कडे appointment book करायची आहे',
+  ]);
+  const fragmentedDictation = await run(
+    'मला आज संध्याकाळी client-सोबत meeting schedule करायची आहे. उद्या सकाळी. 7:30-ला योगाला जायचे आहे. नंतर मैत्रिणीसोबत दुपारी Chand Bibi-ला जाणार आहे आणि तिथून घेऊन मला काही parcel आणायचे आहे.',
+    { multi: true, language: 'mr-IN' },
+  );
+  assert.equal(fragmentedDictation.candidates.length, 4);
+  assert.equal(fragmentedDictation.candidates[1].deadline.value, at('2026-10-08', '07:30'));
+  assert.equal(fragmentedDictation.candidates[1].actionItem.value, 'योगाला जायचे आहे');
+  assert.match(fragmentedDictation.candidates[2].actionItem.value, /Chand Bibi-ला जाणार आहे/);
+  assert.match(fragmentedDictation.candidates[3].actionItem.value, /parcel आणायचे आहे/);
   // small talk in Hindi / Marathi is discarded
   const talk = await run('उद्या बैठक ठेव. धन्यवाद', { multi: true });
   assert.equal(talk.candidates.length, 1);

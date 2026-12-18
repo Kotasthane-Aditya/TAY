@@ -7,6 +7,7 @@ import { ProviderBadge } from '@/components/intake/ProviderBadge'
 import { CelebrationDraftCard, celebrationDraftPrefix } from '@/components/intake/CelebrationDraftCard'
 import { celebrationFieldId, dayMonthLabel } from '@/features/celebrations/CelebrationFields'
 import { draftIssues, type CelebrationField } from '@/lib/celebrations'
+import { cn } from '@/lib/format'
 import { fmtMoney } from '@/lib/money'
 import { OWNERSHIP_LABEL } from '@/lib/accounts'
 import { captureCounts, countsSummary, DESTINATION_LABEL, destinationOf, destinationPath, moneyKind, sharedOwnership, singleDestination, type CaptureCounts, type CaptureKind, type Destination } from '@/lib/smartCapture'
@@ -286,6 +287,35 @@ export default function ReviewExtractionPage() {
   const transcriptPanel = (
     <TranscriptPanel transcript={transcript} candidates={candidates} discardedText={extraction?.discardedText} activeId={activeId} onActivate={setActiveId} />
   )
+  const taskOverview = (
+    <ol className="space-y-1">
+      {candidates.map((candidate, i) => (
+        <li key={candidate.candidateId}>
+          <button
+            type="button"
+            aria-current={activeId === candidate.candidateId ? 'true' : undefined}
+            title={candidate.title}
+            onClick={() => {
+              setActiveId(candidate.candidateId)
+              document.getElementById(candidateFieldId(candidate.candidateId, 'card'))?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+            }}
+            className={cn(
+              'flex w-full items-start gap-2 rounded-md p-2 text-left hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-brand',
+              activeId === candidate.candidateId && 'bg-brand-soft',
+            )}
+          >
+            <CandidateMarker index={i} />
+            <span className="min-w-0 flex-1">
+              <span className="block line-clamp-2 text-sm font-medium text-fg">{candidate.title || 'Untitled task'}</span>
+              <span className="block truncate text-xs text-subtle">
+                {candidate.dueAt ? `Deadline: ${candidate.original.deadline.phrase || 'detected'}` : 'No deadline detected'}
+              </span>
+            </span>
+          </button>
+        </li>
+      ))}
+    </ol>
+  )
 
   return (
     <div className="flex flex-col gap-5">
@@ -318,6 +348,15 @@ export default function ReviewExtractionPage() {
       </div>
 
       <div className="grid gap-5 lg:grid-cols-3">
+        {n > 0 && (
+          <details className="group rounded-[var(--radius-card)] border border-border bg-surface shadow-[var(--shadow-card)] lg:hidden">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-semibold text-fg [&::-webkit-details-marker]:hidden">
+              All {n} extracted tasks
+              <ChevronDown className="h-4 w-4 text-subtle transition-transform group-open:rotate-180" aria-hidden />
+            </summary>
+            <div className="border-t border-border px-3 py-2">{taskOverview}</div>
+          </details>
+        )}
         {/* Transcript: collapsible on mobile, sticky column on desktop */}
         <details className="group rounded-[var(--radius-card)] border border-border bg-surface shadow-[var(--shadow-card)] lg:hidden">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-semibold text-fg [&::-webkit-details-marker]:hidden">
@@ -327,9 +366,15 @@ export default function ReviewExtractionPage() {
           <div className="border-t border-border px-4 py-3">{transcriptPanel}</div>
         </details>
         <aside className="hidden lg:col-span-1 lg:block" aria-label="Transcript">
-          <Card className="sticky top-4">
+          <Card className="sticky top-4 flex max-h-[calc(100vh-6rem)] flex-col overflow-hidden">
+            {n > 0 && (
+              <section className="shrink-0 border-b border-border px-4 pt-4 pb-2" aria-label="All extracted tasks">
+                <h2 className="mb-2 text-sm font-semibold text-fg">All {n} tasks</h2>
+                <div className="scroll-thin max-h-60 overflow-y-auto">{taskOverview}</div>
+              </section>
+            )}
             <CardHeader title="Transcript" subtitle="Highlights show where each task came from" />
-            <div className="scroll-thin max-h-[calc(100vh-10rem)] overflow-y-auto px-5 py-4">{transcriptPanel}</div>
+            <div className="scroll-thin min-h-0 flex-1 overflow-y-auto px-5 py-4">{transcriptPanel}</div>
           </Card>
         </aside>
 

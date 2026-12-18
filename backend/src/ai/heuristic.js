@@ -19,7 +19,7 @@ import {
 } from './money.js';
 import {
   INDIC_CATEGORY_KEYWORDS, INDIC_EXPENSE_NOISE, INDIC_FILLER, INDIC_PAYMENT_METHODS, INDIC_SMALL_TALK, INDIC_SPLIT,
-  digitsToAscii, hasIndic, indicExpenseCategory, indicExpenseCue, indicPriority, indicSpentOn, isFutureObligation,
+  digitsToAscii, hasIndic, hasIndicDayPhrase, indicExpenseCategory, indicExpenseCue, indicPriority, indicSpentOn, isFutureObligation,
   parseIndicAmount, removePhrases, resolveIndicDeadline,
 } from './indic.js';
 
@@ -240,6 +240,43 @@ function extractAction(sentence, deadlineText, followCue, extraStrips = []) {
   return { value: capitalise(t || clean(sentence)), confidence: Math.round(confidence * 100) / 100 };
 }
 
+function hasClearAction(text) {
+  return STANDALONE_START.test(text.trim()) || isFutureObligation(text);
+}
+
+function isDeadlineOnlyPart(text, ref, tz, language) {
+  const { strip, value } = resolveDeadline(text, ref, tz, language);
+  return !!value && !!strip && extractAction(text, strip).value === extractAction(text).value;
+}
+
+function hasExplicitDay(text, ref, tz, language) {
+  if (hasIndicDayPhrase(text)) return true;
+  return parserFor(language).parse(
+    text,
+    { instant: ref, timezone: tzOffsetMinutes(tz, ref) },
+    { forwardDate: true },
+  ).some((result) => result.start.isCertain('day'));
+}
+
+function joinDeadlineFragments(parts, ref, tz, language) {
+  const joined = [];
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i];
+    const next = parts[i + 1];
+    const nextHasDeadline = next && !!resolveDeadline(next, ref, tz, language).value;
+    if (
+      next &&
+      isDeadlineOnlyPart(part, ref, tz, language) &&
+      (!nextHasDeadline || !hasExplicitDay(next, ref, tz, language)) &&
+      hasClearAction(next)
+    ) {
+      joined.push(`${part} ${next}`);
+      i++;
+    } else joined.push(part);
+  }
+  return joined;
+}
+
 export class HeuristicAiProvider {
   constructor() {
     this.name = 'heuristic';
@@ -262,7 +299,10 @@ export class HeuristicAiProvider {
     const celebrationCtx = celebrationContext(ref, tz, language);
     // One utterance can hold several different things ("paid 450 for the cab, received 20000 from a client, wish Priya on her birthday 14 Feb
     // and submit the GST report by Friday"): after the sentence split, clauses that are money or a birthday are cut apart from their neighbours.
-    const parts = (multi ? String(text).split(SPLITTERS) : [String(text)])
+    const segments = (multi ? String(text).split(SPLITTERS) : [String(text)])
+      .map((s) => s?.trim())
+      .filter(Boolean);
+    const parts = joinDeadlineFragments(segments, ref, tz, language)
       .flatMap((s) => splitClauses(s?.trim() ?? '', celebrationCtx))
       .map((s) => s?.trim())
       .filter((s) => !!s && s.length > 3);
@@ -648,7 +688,7 @@ function splitClauses(text, celebrationCtx) {
   pieces.push({ text: text.slice(from), next: '' });
   const classify = (t) => (t.trim().length < 4 ? 'plain' : moneyKind(t) ? 'money' : celebrationsFrom(t, celebrationCtx).length ? 'celebration' : 'plain');
   const kinds = pieces.map((p) => classify(p.text));
-  if (kinds.every((k) => k === 'plain')) return [text];
+  if (kinds.every((k) => k === 'plain') && !pieces.some((p, i) => i > 0 && hasClearAction(pieces[i - 1].text) && hasClearAction(p.text))) return [text];
 
   const groups = [{ text: pieces[0].text, kind: kinds[0] }];
   for (let i = 1; i < pieces.length; i++) {
@@ -660,7 +700,7 @@ function splitClauses(text, celebrationCtx) {
     if (kind !== 'plain' && g.kind !== 'plain') split = true;
     else if (kind !== 'plain') split = isLatinText(p) ? STANDALONE_START.test(p.trim()) && STANDALONE_START.test(g.text.trim()) : words(g.text) >= 3;
     else if (g.kind !== 'plain') split = isLatinText(p) ? STANDALONE_START.test(p.trim()) : words(p) >= 3;
-    else split = false;
+    else split = hasClearAction(g.text) && hasClearAction(p.trim());
     if (split) groups.push({ text: p, kind });
     else {
       g.text += sep + p;

@@ -2,7 +2,7 @@
 // a birthday or an anniversary. One task alone fills the form below (review it, press Save); anything else goes to the review
 // screen first, so the user always checks before something is saved. Same one-line box and voice pipeline as the Accounts quick
 // add and the Assign page. Plain English like the other voice surfaces (see i18n/exclude.json).
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { AlertCircle, Mic, Paperclip, Sparkles, Square } from 'lucide-react'
 import type * as C from '@/api/contracts'
@@ -47,13 +47,20 @@ export function SmartCaptureBox({ onFill }: { onFill: (fill: SmartFill) => void 
   const [uploadBusy, setUploadBusy] = useState(false)
   const [message, setMessage] = useState<string>()
   const [result, setResult] = useState<{ counts: CaptureCounts; filled: string[]; basicRules: boolean }>()
-  const inputRef = useRef<HTMLInputElement>(null)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
 
   const v = useQuickVoice({ setText, profileLanguage: user?.language, what: 'the task' })
   const { voiceLanguage } = v
   const micTitle = v.micBlock === 'checking' ? 'Checking voice input…' : v.micBlock === 'auto' ? AUTO_NEEDS_SERVER_MESSAGE : v.micBlock ? 'Voice input isn’t available here' : undefined
   const micDisabled = !v.active && (!!v.micBlock || v.transcribing)
+
+  useEffect(() => {
+    const field = inputRef.current
+    if (!field) return
+    field.style.height = 'auto'
+    field.style.height = `${Math.max(field.scrollHeight, 44)}px`
+  }, [text])
 
   async function capture() {
     const said = text.trim()
@@ -123,14 +130,15 @@ export function SmartCaptureBox({ onFill }: { onFill: (fill: SmartFill) => void 
   return (
     <Card className="mb-4 p-3 sm:p-4" data-testid="smart-capture">
       {/* A div, not a <form>: the New task form sits right below and Enter must not submit it. */}
-      <div className="flex flex-col gap-2 sm:flex-row">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
         <label htmlFor="smart-capture-input" className="sr-only">
           Tell the assistant what to capture
         </label>
         <div className="relative flex-1">
-          <input
+          <textarea
             ref={inputRef}
             id="smart-capture-input"
+            rows={1}
             value={text}
             onChange={(e) => {
               setText(e.target.value)
@@ -140,19 +148,19 @@ export function SmartCaptureBox({ onFill }: { onFill: (fill: SmartFill) => void 
             autoComplete="off"
             maxLength={500}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') {
+              if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault()
                 if (!busy && !v.active && !v.transcribing) void capture()
               }
             }}
             aria-describedby="smart-capture-hint"
             className={cn(
-              'h-11 w-full rounded-lg border border-border bg-surface pl-3 text-sm text-fg placeholder:text-subtle focus:border-brand focus:ring-2 focus:ring-brand-soft focus:outline-none',
+              'min-h-11 w-full resize-none overflow-y-hidden rounded-lg border border-border bg-surface py-2.5 pl-3 text-sm leading-5 text-fg placeholder:text-subtle focus:border-brand focus:ring-2 focus:ring-brand-soft focus:outline-none',
               v.recording ? 'pr-24' : 'pr-12',
             )}
           />
           {v.recording && (
-            <span className="absolute top-1/2 right-11 -translate-y-1/2 font-mono text-xs text-danger tabular-nums" aria-label={`Recording ${mmss(v.elapsedMs)}`}>
+            <span className="absolute top-2 right-11 font-mono text-xs text-danger tabular-nums" aria-label={`Recording ${mmss(v.elapsedMs)}`}>
               {mmss(v.elapsedMs)}
             </span>
           )}
@@ -164,7 +172,7 @@ export function SmartCaptureBox({ onFill }: { onFill: (fill: SmartFill) => void 
             aria-label={v.recording ? 'Stop recording' : v.dictating ? 'Stop dictation' : v.transcribing ? 'Transcribing' : 'Dictate'}
             title={micTitle}
             className={cn(
-              'absolute top-1/2 right-1.5 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-50',
+              'absolute top-1.5 right-1.5 inline-flex h-8 w-8 items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-50',
               v.active ? 'animate-pulse bg-danger text-white' : 'text-muted hover:bg-surface-2 hover:text-fg',
             )}
           >

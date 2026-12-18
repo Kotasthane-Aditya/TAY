@@ -76,12 +76,14 @@ export function classifyLogin(raw) {
 const loginFieldKey = (b) => (b.identifier !== undefined ? 'identifier' : b.email !== undefined ? 'email' : 'phone');
 
 /** Accounts whose stored phone (free text) has these last 10 digits, oldest first. `extraWhere` narrows it (e.g. to ACTIVE). */
+export const phoneKeySqlPattern = (key) => `${[...key].join('[^0-9]*')}[^0-9]*$`;
+
 async function usersByPhoneKey(db, key, extraWhere = '') {
   const [rows] = await db.query(
     `SELECT BIN_TO_UUID(id) id, password_hash, status FROM users
-      WHERE phone IS NOT NULL AND RIGHT(REGEXP_REPLACE(phone, '[^0-9]', ''), 10) = ? ${extraWhere}
+      WHERE phone IS NOT NULL AND phone REGEXP ? ${extraWhere}
       ORDER BY created_at LIMIT 5`,
-    [key],
+    [phoneKeySqlPattern(key)],
   );
   return rows;
 }
