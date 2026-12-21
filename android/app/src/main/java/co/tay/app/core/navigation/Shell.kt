@@ -24,6 +24,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -34,9 +35,15 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -67,6 +74,7 @@ import co.tay.app.domain.model.SystemRole
 import co.tay.app.domain.model.User
 import coil3.compose.AsyncImage
 import com.composables.icons.lucide.CloudOff
+import com.composables.icons.lucide.ChevronDown
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.LogOut
 import com.composables.icons.lucide.Menu
@@ -105,6 +113,12 @@ fun NavSidebar(
     modifier: Modifier = Modifier,
 ) {
     val c = TayTheme.colors
+    val settingsRouteActive = current.isRoute(Settings::class)
+    val settingsChildActive = NavCatalog.settingsChildren.any { current.isRoute(it.route::class) }
+    var settingsExpanded by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(settingsChildActive) {
+        if (settingsChildActive) settingsExpanded = true
+    }
     Column(modifier.fillMaxHeight().background(c.surface).windowInsetsPadding(WindowInsets.systemBars)) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             BrandMark(org)
@@ -120,8 +134,45 @@ fun NavSidebar(
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     section.title?.let { Text(it.uppercase(), Modifier.padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall, color = c.subtle) }
                     section.items.forEach { e ->
-                        val selected = current.isRoute(e.route::class)
-                        SidebarItem(e, selected, badges.of(e.badge)) { onNavigate(e.route) }
+                        if (e.route is Settings) {
+                            Row(
+                                Modifier.fillMaxWidth().clip(AppShapes.control)
+                                    .background(if (settingsRouteActive) c.brandSoftOpaque else androidx.compose.ui.graphics.Color.Transparent)
+                                    .heightIn(min = 44.dp).padding(start = 12.dp, end = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(e.icon, null, Modifier.size(18.dp), tint = if (settingsRouteActive) c.brandStrong else c.muted)
+                                Text(
+                                    e.label,
+                                    Modifier.weight(1f).clickable(role = Role.Tab, onClick = { onNavigate(e.route) }).padding(start = 12.dp),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (settingsRouteActive) c.brandStrong else c.muted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                IconButton(onClick = { settingsExpanded = !settingsExpanded }, modifier = Modifier.size(36.dp)) {
+                                    Icon(
+                                        Lucide.ChevronDown,
+                                        contentDescription = if (settingsExpanded) tr("Collapse settings menu") else tr("Expand settings menu"),
+                                        modifier = Modifier.size(18.dp).rotate(if (settingsExpanded) 180f else 0f),
+                                        tint = c.muted,
+                                    )
+                                }
+                            }
+                            if (settingsExpanded) {
+                                NavCatalog.settingsChildren.filter { NavCatalog.visible(user, it) }.forEach { child ->
+                                    SidebarItem(
+                                        child,
+                                        current.isRoute(child.route::class),
+                                        badges.of(child.badge),
+                                        nested = true,
+                                    ) { onNavigate(child.route) }
+                                }
+                            }
+                        } else {
+                            val selected = current.isRoute(e.route::class)
+                            SidebarItem(e, selected, badges.of(e.badge)) { onNavigate(e.route) }
+                        }
                     }
                 }
             }
@@ -153,10 +204,10 @@ fun NavSidebar(
 }
 
 @Composable
-private fun SidebarItem(e: NavEntry, selected: Boolean, badge: Int, onClick: () -> Unit) {
+private fun SidebarItem(e: NavEntry, selected: Boolean, badge: Int, nested: Boolean = false, onClick: () -> Unit) {
     val c = TayTheme.colors
     Row(
-        Modifier.fillMaxWidth().clip(AppShapes.control)
+        Modifier.fillMaxWidth().padding(start = if (nested) 20.dp else 0.dp).clip(AppShapes.control)
             .background(if (selected) c.brandSoftOpaque else androidx.compose.ui.graphics.Color.Transparent)
             .clickable(role = Role.Tab, onClick = onClick)
             .semantics { this.selected = selected }

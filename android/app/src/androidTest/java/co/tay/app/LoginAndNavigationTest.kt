@@ -61,6 +61,20 @@ class LoginAndNavigationTest : TayUiTest() {
         compose.onNodeWithText("Onboarding kit for October joiners").assertIsDisplayed()
     }
 
+    @Test fun settingsDestinationsStayHiddenUntilTheSettingsGroupIsExpanded() {
+        signIn()
+        waitForText("Good", substring = true)
+        compose.onNode(hasContentDescription("Open navigation menu")).performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Voice assistant").assertIsNotDisplayed()
+        compose.onNode(hasContentDescription("Expand settings menu")).performScrollTo().performClick()
+        compose.onNodeWithText("Voice assistant").assertIsDisplayed()
+
+        compose.onNode(hasContentDescription("Collapse settings menu")).performClick()
+        compose.onNodeWithText("Voice assistant").assertIsNotDisplayed()
+    }
+
     @Test fun signOutReturnsToLoginAndClearsTheSession() {
         signIn()
         waitForText("Good", substring = true)
