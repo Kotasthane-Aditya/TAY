@@ -3,7 +3,6 @@ import { Link, useNavigate } from 'react-router'
 import { AlertCircle, AlertTriangle, Cake, CheckCircle2, ChevronDown, CloudOff, HandCoins, ListChecks, Mic, PencilLine, Sparkles, Trash2, Wallet } from 'lucide-react'
 import { ExpenseDraftCard } from '@/components/expenses/ExpenseDraftCard'
 import { expenseDraftIssues, expenseFieldId } from '@/components/expenses/expenseDraft'
-import { ProviderBadge } from '@/components/intake/ProviderBadge'
 import { CelebrationDraftCard, celebrationDraftPrefix } from '@/components/intake/CelebrationDraftCard'
 import { celebrationFieldId, dayMonthLabel } from '@/features/celebrations/CelebrationFields'
 import { draftIssues, type CelebrationField } from '@/lib/celebrations'
@@ -11,7 +10,6 @@ import { cn } from '@/lib/format'
 import { fmtMoney } from '@/lib/money'
 import { OWNERSHIP_LABEL } from '@/lib/accounts'
 import { captureCounts, countsSummary, DESTINATION_LABEL, destinationOf, destinationPath, moneyKind, sharedOwnership, singleDestination, type CaptureCounts, type CaptureKind, type Destination } from '@/lib/smartCapture'
-import { CaptureChips } from '@/components/intake/CaptureChips'
 import { KindBadge } from '@/components/intake/KindSwitcher'
 import { CandidateCard, candidateFieldId } from '@/components/intake/CandidateCard'
 import { CandidateMarker } from '@/components/intake/highlight'
@@ -320,31 +318,16 @@ export default function ReviewExtractionPage() {
   return (
     <div className="flex flex-col gap-5">
       {/* Header */}
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-        <div className="min-w-0">
-          <h1 className="text-xl font-semibold tracking-tight text-fg sm:text-2xl">Review what the assistant understood</h1>
-          <p className="mt-1 text-sm text-muted">
-            {countsSummary(foundCounts)} found · nothing is saved until you confirm
-          </p>
-          <CaptureChips counts={foundCounts} className="mt-2" />
-          {extraction && (
-            <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-subtle">
-              <ProviderBadge provider={extraction.provider ?? 'heuristic'} />
-              Model {extraction.modelVersion} · Prompt {extraction.promptVersion} · {extraction.latencyMs} ms
-            </p>
-          )}
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button variant="secondary" size="sm" icon={<Sparkles className="h-4 w-4" aria-hidden />} onClick={() => store().acceptAll()} disabled={saving}>
-            Accept all suggestions
-          </Button>
-          <Button variant="ghost" size="sm" icon={<PencilLine className="h-4 w-4" aria-hidden />} onClick={editTranscript} disabled={saving}>
-            Edit transcript
-          </Button>
-          <Button variant="ghost" size="sm" className="text-danger hover:text-danger" icon={<Trash2 className="h-4 w-4" aria-hidden />} onClick={() => setConfirmDiscard(true)} disabled={saving}>
-            Discard
-          </Button>
-        </div>
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <Button variant="secondary" size="sm" icon={<Sparkles className="h-4 w-4" aria-hidden />} onClick={() => store().acceptAll()} disabled={saving}>
+          Accept all suggestions
+        </Button>
+        <Button variant="ghost" size="sm" icon={<PencilLine className="h-4 w-4" aria-hidden />} onClick={editTranscript} disabled={saving}>
+          Edit transcript
+        </Button>
+        <Button variant="ghost" size="sm" className="text-danger hover:text-danger" icon={<Trash2 className="h-4 w-4" aria-hidden />} onClick={() => setConfirmDiscard(true)} disabled={saving}>
+          Discard
+        </Button>
       </div>
 
       <div className="grid gap-5 lg:grid-cols-3">

@@ -332,17 +332,7 @@ private fun SavedRow(title: String) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Header(state: ReviewUiState, payload: ReviewPayload, actions: ReviewActions) {
-    val c = TayTheme.colors
-    val e = payload.extraction
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(
-            "We found ${detailedSummary(state.candidates.size, state.expenses.kinds(), state.celebrations.size)} in ${if (payload.source == CaptureSource.Voice) "what you said" else "your text"}. Check each one (you can change what it is), then save. Nothing is saved until you confirm.",
-            style = MaterialTheme.typography.bodyMedium, color = c.muted,
-        )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-            ProviderBadge(e.provider ?: "heuristic")
-            Text("Model ${e.modelVersion} · Prompt ${e.promptVersion} · ${e.latencyMs} ms", style = MaterialTheme.typography.bodySmall, color = c.subtle)
-        }
         if (payload.draftId != null && payload.capturedAt != null) {
             InfoBanner("Captured offline on ${Format.date(payload.capturedAt, withTime = true)}. The assistant extracted these when you reconnected.", icon = Lucide.CloudOff)
         }

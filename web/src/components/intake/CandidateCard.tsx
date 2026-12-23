@@ -1,6 +1,7 @@
-import { useId, type ReactNode } from 'react'
-import { AlertTriangle, RotateCcw, Sparkles } from 'lucide-react'
-import { Badge, ConfidencePill, Input, Segmented, Select, Switch, Textarea } from '@/components/ui/primitives'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { AlertTriangle, CalendarClock, Check, ChevronDown, Pencil, RotateCcw, Sparkles, Trash2, X } from 'lucide-react'
+import { Badge, Button, ConfidencePill, Input, Segmented, Select, Switch, Textarea } from '@/components/ui/primitives'
+import { DueLabel, StatusBadge, TaskAssignees } from '@/components/tasks/TaskBits'
 import { cn, fromLocalInput, toLocalInput } from '@/lib/format'
 import { usePermission, useAuthStore } from '@/store/authStore'
 import { useT } from '@/i18n'
@@ -102,7 +103,28 @@ export function CandidateCard({ draft: c, index, total, active, onActivate, onKi
   const { t } = useT()
   // Individual accounts have no one to assign to; they choose which list the task goes to instead.
   const chooseKind = useAuthStore((s) => s.user?.accountType !== 'business')
+  const meId = useAuthStore((s) => s.user?.id)
+  const [editing, setEditing] = useState(false)
+  const [quickField, setQuickField] = useState<'deadline' | 'assignee' | null>(null)
+  const [prioOpen, setPrioOpen] = useState(false)
+  const prioRef = useRef<HTMLDivElement>(null)
   const uid = useId()
+
+  useEffect(() => {
+    if (!prioOpen) return
+    const onDown = (e: MouseEvent) => {
+      if (prioRef.current && !prioRef.current.contains(e.target as Node)) setPrioOpen(false)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPrioOpen(false)
+    }
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [prioOpen])
   const o = c.original
   const color = candidateColor(index)
   const edited = (f: EditableField) => c.corrections.includes(f)
@@ -125,6 +147,158 @@ export function CandidateCard({ draft: c, index, total, active, onActivate, onKi
   ]
   const followUpAfterDeadline = c.followUpEnabled && c.followUpDueAt && c.dueAt && new Date(c.followUpDueAt) >= new Date(c.dueAt)
   const titleMissing = c.include && !c.title.trim()
+  const compactAssignees = c.assigneeIds.length ? c.assigneeIds : meId ? [meId] : []
+
+  if (!editing) {
+    return (
+      <article
+        id={candidateFieldId(c.candidateId, 'card')}
+        aria-labelledby={`${uid}-heading`}
+        onMouseEnter={() => onActivate?.(c.candidateId)}
+        onMouseLeave={() => onActivate?.(undefined)}
+        onFocus={() => onActivate?.(c.candidateId)}
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) onActivate?.(undefined)
+        }}
+        className={cn('scroll-mt-24 rounded-[var(--radius-card)] border bg-surface p-4 shadow-[var(--shadow-card)] transition-[box-shadow,border-color]', active ? 'border-transparent ring-2' : 'border-border', !c.include && 'opacity-50')}
+        style={{ ['--tw-ring-color' as string]: color.solid }}
+      >
+        <div className="flex items-start justify-between gap-3">
+          <h2 id={`${uid}-heading`} className="min-w-0 truncate text-sm font-semibold text-fg">
+            {c.title.trim() || t('Untitled task')}
+          </h2>
+          <div ref={prioRef} className="relative shrink-0">
+            <button
+              type="button"
+              aria-haspopup="listbox"
+              aria-expanded={prioOpen}
+              aria-label={t('Priority')}
+              onClick={() => setPrioOpen((o) => !o)}
+              className={cn(
+                'inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-xs font-medium transition-colors focus:ring-2 focus:ring-brand-soft focus:outline-none',
+                c.priority === 'high'
+                  ? 'border-danger/30 bg-danger-soft text-danger'
+                  : c.priority === 'medium'
+                    ? 'border-warning/30 bg-warning-soft text-warning'
+                    : 'border-border bg-surface-2 text-muted',
+              )}
+            >
+              {t(PRIORITY_OPTIONS.find((p) => p.value === c.priority)?.label ?? 'Medium')}
+              <ChevronDown className={cn('h-3 w-3 transition-transform', prioOpen && 'rotate-180')} aria-hidden />
+            </button>
+            {prioOpen && (
+              <div
+                role="listbox"
+                aria-label={t('Priority')}
+                className="absolute right-0 z-20 mt-1.5 min-w-[120px] rounded-lg border border-border bg-surface p-1 shadow-lg"
+              >
+                {PRIORITY_OPTIONS.map((p) => {
+                  const selected = p.value === c.priority
+                  return (
+                    <button
+                      key={p.value}
+                      type="button"
+                      role="option"
+                      aria-selected={selected}
+                      onClick={() => {
+                        set({ priority: p.value }, 'priority')
+                        setPrioOpen(false)
+                      }}
+                      className={cn(
+                        'flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-xs font-medium transition-colors hover:bg-surface-2',
+                        p.value === 'high' ? 'text-danger' : p.value === 'medium' ? 'text-warning' : 'text-fg',
+                        selected && 'bg-surface-2',
+                      )}
+                    >
+                      <span>{t(p.label)}</span>
+                      {selected && <Check className="h-3.5 w-3.5 shrink-0" aria-hidden />}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => setQuickField((f) => (f === 'deadline' ? null : 'deadline'))}
+            className={cn(
+              'inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors focus:ring-2 focus:ring-brand-soft focus:outline-none',
+              quickField === 'deadline'
+                ? 'border-brand bg-brand-soft text-brand-strong'
+                : 'border-border bg-surface-2 text-fg hover:border-brand/50',
+            )}
+            title={t('Change deadline')}
+          >
+            {c.dueAt ? (
+              <DueLabel task={{ dueAt: c.dueAt, status: 'pending' }} />
+            ) : (
+              <>
+                <CalendarClock className="h-3.5 w-3.5 text-muted" aria-hidden />
+                <span>{t('No deadline')}</span>
+              </>
+            )}
+            <ChevronDown className={cn('h-3 w-3 text-subtle transition-transform', quickField === 'deadline' && 'rotate-180')} aria-hidden />
+          </button>
+          <div className="flex items-center gap-2">
+            {canAssign ? (
+              <button
+                type="button"
+                onClick={() => setQuickField((f) => (f === 'assignee' ? null : 'assignee'))}
+                className="inline-flex items-center rounded-full p-0.5 transition-colors hover:bg-surface-2 focus:ring-2 focus:ring-brand-soft focus:outline-none"
+                title={t('Change assignee')}
+                aria-label={t('Change assignee')}
+              >
+                <TaskAssignees ids={compactAssignees} />
+              </button>
+            ) : (
+              <TaskAssignees ids={compactAssignees} />
+            )}
+            <StatusBadge status="pending" />
+          </div>
+        </div>
+        {quickField === 'deadline' && (
+          <div className="mt-3 rounded-lg border border-border bg-surface-2 p-3">
+            <DeadlineField
+              id={`${uid}-quick-deadline`}
+              value={c.dueAt}
+              phrase={o.deadline.phrase}
+              detected={!!o.deadline.value}
+              ambiguous={o.deadline.ambiguous}
+              confirmed={c.deadlineConfirmed}
+              alternatives={o.deadline.alternatives}
+              onChange={(iso, via) => {
+                const patch = { dueAt: iso, deadlineConfirmed: true }
+                if (via === 'alternative' && iso === o.deadline.value) update(c.candidateId, patch)
+                else set(patch, 'dueAt')
+              }}
+            />
+          </div>
+        )}
+        {quickField === 'assignee' && canAssign && (
+          <div className="mt-3 rounded-lg border border-border bg-surface-2 p-3">
+            <AssigneePicker id={`${uid}-quick-assignees`} label="Assignee" hint="Defaults to you" value={c.assigneeIds} onChange={(assigneeIds) => set({ assigneeIds }, 'assigneeIds')} />
+          </div>
+        )}
+        {!c.include && <p className="mt-2 text-xs text-subtle">{t('Discarded — this task won’t be saved.')}</p>}
+        <div className="mt-3 flex items-center gap-2 border-t border-border pt-3">
+          <Button type="button" variant="secondary" size="sm" icon={<Pencil className="h-3.5 w-3.5" aria-hidden />} onClick={() => { if (!c.include) update(c.candidateId, { include: true }); setQuickField(null); setEditing(true) }}>
+            {t('Edit')}
+          </Button>
+          {c.include ? (
+            <Button type="button" variant="ghost" size="sm" className="text-danger hover:text-danger" icon={<Trash2 className="h-3.5 w-3.5" aria-hidden />} onClick={() => update(c.candidateId, { include: false })}>
+              {t('Discard')}
+            </Button>
+          ) : (
+            <Button type="button" variant="ghost" size="sm" icon={<RotateCcw className="h-3.5 w-3.5" aria-hidden />} onClick={() => update(c.candidateId, { include: true })}>
+              {t('Restore')}
+            </Button>
+          )}
+        </div>
+      </article>
+    )
+  }
 
   return (
     <article
@@ -145,16 +319,21 @@ export function CandidateCard({ draft: c, index, total, active, onActivate, onKi
           Task {index + 1} of {total}
           {onKindChange && <KindSwitcher kind="task" onChange={onKindChange} />}
         </h2>
-        <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-fg">
-          <input
-            type="checkbox"
-            checked={c.include}
-            onChange={(e) => update(c.candidateId, { include: e.target.checked })}
-            className="h-4 w-4 accent-[var(--brand)]"
-            aria-describedby={`${uid}-heading`}
-          />
-          Include
-        </label>
+        <div className="flex items-center gap-3">
+          <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-fg">
+            <input
+              type="checkbox"
+              checked={c.include}
+              onChange={(e) => update(c.candidateId, { include: e.target.checked })}
+              className="h-4 w-4 accent-[var(--brand)]"
+              aria-describedby={`${uid}-heading`}
+            />
+            Include
+          </label>
+          <Button type="button" variant="ghost" size="sm" icon={<X className="h-4 w-4" aria-hidden />} onClick={() => setEditing(false)}>
+            {t('Close')}
+          </Button>
+        </div>
       </header>
 
       <div className={cn('flex flex-col gap-4 p-4 transition-opacity sm:p-5', !c.include && 'opacity-50')} aria-disabled={!c.include || undefined}>
@@ -287,6 +466,11 @@ export function CandidateCard({ draft: c, index, total, active, onActivate, onKi
         {canAssign && (
           <AssigneePicker id={ids.assignees} label="Assignee" hint="Defaults to you" value={c.assigneeIds} onChange={(assigneeIds) => set({ assigneeIds }, 'assigneeIds')} />
         )}
+        <div className="flex justify-end border-t border-border pt-3">
+          <Button type="button" variant="secondary" size="sm" onClick={() => setEditing(false)}>
+            {t('Close')}
+          </Button>
+        </div>
       </div>
     </article>
   )

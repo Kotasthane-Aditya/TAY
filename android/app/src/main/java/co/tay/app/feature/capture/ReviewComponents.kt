@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -28,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +46,7 @@ import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -52,8 +56,20 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import co.tay.app.core.designsystem.AppShapes
 import co.tay.app.core.designsystem.TayTheme
+import co.tay.app.core.designsystem.components.AvatarPerson
+import co.tay.app.core.designsystem.components.AvatarStack
 import co.tay.app.core.designsystem.components.ButtonSize
 import co.tay.app.core.designsystem.components.ButtonVariant
+import co.tay.app.core.designsystem.components.PriorityBadge
+import co.tay.app.core.designsystem.components.StatusBadge
+import co.tay.app.core.designsystem.components.TayDivider
+import co.tay.app.domain.model.TaskStatus
+import com.composables.icons.lucide.CalendarClock
+import com.composables.icons.lucide.ChevronDown
+import com.composables.icons.lucide.Pencil
+import com.composables.icons.lucide.RotateCcw
+import com.composables.icons.lucide.Trash2
+import com.composables.icons.lucide.X
 import co.tay.app.core.designsystem.components.DateTimeField
 import co.tay.app.core.designsystem.components.InfoBanner
 import co.tay.app.core.designsystem.components.Option
@@ -301,6 +317,124 @@ fun CandidateCard(
     val fieldsEnabled = !disabled && draft.include
     val titleMissing = draft.include && draft.title.isBlank()
     val now = remember { Instant.now() }
+    var editing by rememberSaveable(draft.candidateId) { mutableStateOf(false) }
+    var quickField by rememberSaveable(draft.candidateId) { mutableStateOf<String?>(null) }
+    var prioMenu by remember { mutableStateOf(false) }
+
+    if (!editing) {
+        val assignees = draft.assigneeIds.mapNotNull { id -> people.firstOrNull { it.id == id } }.map { AvatarPerson(it.name, it.avatarColor) }
+        Column(
+            modifier.fillMaxWidth().clip(AppShapes.card).background(c.surface).border(if (active) 2.dp else 1.dp, borderColor, AppShapes.card)
+                .padding(16.dp).alpha(if (draft.include) 1f else 0.5f),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
+                Text(
+                    draft.title.trim().ifBlank { "Untitled task" },
+                    style = MaterialTheme.typography.titleSmall,
+                    color = c.fg,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Box {
+                    Box(Modifier.clip(AppShapes.chip).clickable(enabled = !disabled) { prioMenu = true }) {
+                        PriorityBadge(draft.priority)
+                    }
+                    DropdownMenu(expanded = prioMenu, onDismissRequest = { prioMenu = false }) {
+                        Priority.entries.forEach { p ->
+                            DropdownMenuItem(
+                                text = { Text(p.label) },
+                                onClick = {
+                                    prioMenu = false
+                                    onEdit(EditableField.Priority) { it.copy(priority = p) }
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.clip(AppShapes.chip)
+                        .background(if (quickField == "deadline") c.brandSoft else c.surface2)
+                        .border(1.dp, if (quickField == "deadline") c.brand else c.border, AppShapes.chip)
+                        .clickable(enabled = !disabled) { quickField = if (quickField == "deadline") null else "deadline" }
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Lucide.CalendarClock, null, Modifier.size(14.dp), tint = if (draft.dueAt != null) c.fg else c.muted)
+                    Text(
+                        if (draft.dueAt != null) Format.date(draft.dueAt, withTime = true) else "No deadline",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (draft.dueAt != null) c.fg else c.muted,
+                    )
+                    Icon(Lucide.ChevronDown, null, Modifier.size(13.dp), tint = c.subtle)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (canAssign) {
+                        Box(
+                            Modifier.clip(CircleShape).clickable(enabled = !disabled) { quickField = if (quickField == "assignee") null else "assignee" }.padding(2.dp),
+                        ) {
+                            if (assignees.isNotEmpty()) AvatarStack(assignees)
+                            else Text("Assign", style = MaterialTheme.typography.labelMedium, color = c.brand)
+                        }
+                    } else if (assignees.isNotEmpty()) {
+                        AvatarStack(assignees)
+                    }
+                    StatusBadge(TaskStatus.Pending)
+                }
+            }
+            if (quickField == "deadline") {
+                Box(Modifier.fillMaxWidth().clip(AppShapes.card).background(c.surface2).padding(12.dp)) {
+                    DeadlineEditor(draft, onPickAlternative, onSetDeadline, onChipDeadline, enabled = !disabled)
+                }
+            }
+            if (quickField == "assignee" && canAssign) {
+                TayPickerField(
+                    options = people.map { Option(it.id, it.name, hint = it.email.ifBlank { null }) },
+                    selected = draft.assigneeIds.toSet(),
+                    onChange = { s -> onEdit(EditableField.AssigneeIds) { it.copy(assigneeIds = s.toList()) } },
+                    placeholder = "Defaults to you",
+                    sheetTitle = "Assign to",
+                    enabled = !disabled,
+                )
+            }
+            if (!draft.include) Text("Discarded — this task won't be saved.", style = MaterialTheme.typography.bodySmall, color = c.subtle)
+            TayDivider()
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                TayButton(
+                    "Edit",
+                    { if (!draft.include) onEdit(null) { it.copy(include = true) }; quickField = null; editing = true },
+                    variant = ButtonVariant.Secondary,
+                    size = ButtonSize.Sm,
+                    enabled = !disabled,
+                    leadingIcon = Lucide.Pencil,
+                )
+                if (draft.include) {
+                    TayButton(
+                        "Discard",
+                        { onEdit(null) { it.copy(include = false) } },
+                        variant = ButtonVariant.Ghost,
+                        size = ButtonSize.Sm,
+                        enabled = !disabled,
+                        leadingIcon = Lucide.Trash2,
+                    )
+                } else {
+                    TayButton(
+                        "Restore",
+                        { onEdit(null) { it.copy(include = true) } },
+                        variant = ButtonVariant.Ghost,
+                        size = ButtonSize.Sm,
+                        enabled = !disabled,
+                        leadingIcon = Lucide.RotateCcw,
+                    )
+                }
+            }
+        }
+        return
+    }
 
     Column(modifier.fillMaxWidth().clip(AppShapes.card).background(c.surface).border(if (active) 2.dp else 1.dp, borderColor, AppShapes.card)) {
         Row(
@@ -314,7 +448,10 @@ fun CandidateCard(
                     if (attention) Text("Please check", style = MaterialTheme.typography.labelMedium, color = c.warning)
                 }
             }
-            TayCheckboxRow(draft.include, { v -> onEdit(null) { it.copy(include = v) } }, "Include", Modifier.widthIn(max = 140.dp), enabled = !disabled)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TayCheckboxRow(draft.include, { v -> onEdit(null) { it.copy(include = v) } }, "Include", Modifier.widthIn(max = 120.dp), enabled = !disabled)
+                TayButton("Close", { editing = false }, variant = ButtonVariant.Ghost, size = ButtonSize.Sm, leadingIcon = Lucide.X)
+            }
         }
         Column(Modifier.fillMaxWidth().padding(16.dp).alpha(if (draft.include) 1f else 0.5f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             if (!draft.include) Text("Excluded. This task won't be saved.", style = MaterialTheme.typography.bodySmall, color = c.subtle)
@@ -381,6 +518,10 @@ fun CandidateCard(
                         placeholder = "Defaults to you", sheetTitle = "Assign to", enabled = fieldsEnabled, error = serverErrors["assigneeIds"],
                     )
                 }
+            }
+            TayDivider()
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TayButton("Close", { editing = false }, variant = ButtonVariant.Secondary, size = ButtonSize.Sm)
             }
         }
     }
