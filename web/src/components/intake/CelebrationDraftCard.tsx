@@ -2,7 +2,6 @@
 // Saved under "My dates" (Birthdays & anniversaries), not as a task. Part of the AI review screen (plain English, see i18n/exclude.json).
 import { useId } from 'react'
 import { Sparkles } from 'lucide-react'
-import { KindSwitcher } from '@/components/intake/KindSwitcher'
 import { Badge } from '@/components/ui/primitives'
 import type { CaptureKind } from '@/lib/smartCapture'
 import { cn } from '@/lib/format'
@@ -23,7 +22,7 @@ interface Props {
 
 export const celebrationDraftPrefix = (candidateId: string) => `cel-${candidateId}`
 
-export function CelebrationDraftCard({ draft: d, index, total, onChange, disabled, showErrors, onKindChange }: Props) {
+export function CelebrationDraftCard({ draft: d, index, total, onChange, disabled, showErrors }: Props) {
   const uid = useId()
   const md = draftMonthDay(d)
   const errors = d.include && showErrors ? draftIssues(d) : undefined
@@ -38,7 +37,6 @@ export function CelebrationDraftCard({ draft: d, index, total, onChange, disable
             {md ? ` · ${dayMonthLabel(md.month, md.day)}` : ''}
             {total > 1 ? ` (${index + 1} of ${total})` : ''}
           </span>
-          {onKindChange && <KindSwitcher kind={d.kind} onChange={onKindChange} disabled={disabled} />}
           <span className="inline-flex items-center gap-1 text-xs font-normal text-brand-strong">
             <Sparkles className="h-3.5 w-3.5" aria-hidden />
             <span className="sr-only sm:not-sr-only">AI suggested</span>

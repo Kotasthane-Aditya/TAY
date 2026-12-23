@@ -4,11 +4,16 @@ import type * as C from './contracts'
 import { onlyType, withEntryType } from '@/lib/accounts'
 import type {
   AppNotification,
+  Appointment,
+  AppointmentStatus,
   Category,
   Designation,
   EntryType,
   Expense,
   ExtensionRequest,
+  Meeting,
+  MeetingMode,
+  MeetingStatus,
   FollowUp,
   NotificationRule,
   OrgInvite,
@@ -213,4 +218,42 @@ export const notificationApi = {
 
 export const supportApi = {
   createTicket: (b: { name: string; email: string; subject: string; message: string }) => http.post<{ id: string; reference: string }>('/support/tickets', b),
+}
+
+export interface UpsertMeetingBody {
+  title: string
+  agenda?: string | null
+  mode: MeetingMode
+  meetingLink?: string | null
+  location?: string | null
+  participants: string[]
+  startAt: string
+  endAt: string
+  status?: MeetingStatus
+  notes?: string | null
+}
+
+export const meetingsApi = {
+  list: (params?: { status?: string; q?: string }) => http.get<{ items: Meeting[] }>('/meetings', params),
+  create: (b: UpsertMeetingBody) => http.post<Meeting>('/meetings', b),
+  update: (id: string, b: Partial<UpsertMeetingBody>) => http.patch<Meeting>(`/meetings/${id}`, b),
+  remove: (id: string) => http.delete<{ ok: true }>(`/meetings/${id}`),
+}
+
+export interface UpsertAppointmentBody {
+  title: string
+  withPerson: string
+  contactInfo?: string | null
+  venue?: string | null
+  scheduledAt: string
+  durationMinutes: number
+  status?: AppointmentStatus
+  notes?: string | null
+}
+
+export const appointmentsApi = {
+  list: (params?: { status?: string; q?: string }) => http.get<{ items: Appointment[] }>('/appointments', params),
+  create: (b: UpsertAppointmentBody) => http.post<Appointment>('/appointments', b),
+  update: (id: string, b: Partial<UpsertAppointmentBody>) => http.patch<Appointment>(`/appointments/${id}`, b),
+  remove: (id: string) => http.delete<{ ok: true }>(`/appointments/${id}`),
 }

@@ -37,6 +37,8 @@ import kotlin.reflect.KClass
 @Serializable data object Capture
 @Serializable data object CaptureReview
 @Serializable data object FollowUps
+@Serializable data object Meetings
+@Serializable data object Appointments
 @Serializable data object Expenses
 /** "Birthdays & anniversaries": every account sees its own dates; business admins also see the team. Web `/app/celebrations`. */
 @Serializable data object Celebrations

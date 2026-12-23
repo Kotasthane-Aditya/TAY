@@ -2,12 +2,11 @@
 import { useId } from 'react'
 import { Sparkles, Trash2 } from 'lucide-react'
 import { expenseDraftIssues, expenseFieldId, type ExpenseDraft, type ExpenseField } from './expenseDraft'
-import { KindSwitcher } from '@/components/intake/KindSwitcher'
 import { Badge, ConfidencePill, Input, Segmented, Select } from '@/components/ui/primitives'
 import { OWNERSHIPS } from '@/lib/accounts'
 import { cn } from '@/lib/format'
 import { currencySymbol, todayYmd } from '@/lib/money'
-import { moneyKind, switchMoneyType, type CaptureKind } from '@/lib/smartCapture'
+import { switchMoneyType, type CaptureKind } from '@/lib/smartCapture'
 import type { EntryCategory, EntryType, Ownership } from '@/types/models'
 import { CategoryIcon } from './CategoryIcon'
 import { categoryOptions } from './categoryMeta'
@@ -31,7 +30,7 @@ interface Props {
   onKindChange?: (kind: CaptureKind) => void
 }
 
-export function ExpenseDraftCard({ draft: d, index, total, onChange, mode = 'include', onRemove, errors, disabled, showErrors, onKindChange }: Props) {
+export function ExpenseDraftCard({ draft: d, index, total, onChange, mode = 'include', onRemove, errors, disabled, showErrors }: Props) {
   const uid = useId()
   const o = d.original
   const local = d.include && showErrors ? expenseDraftIssues(d) : {}
@@ -49,7 +48,6 @@ export function ExpenseDraftCard({ draft: d, index, total, onChange, mode = 'inc
           <span className="truncate">
             {noun} {total > 1 ? `${index + 1} of ${total}` : ''}
           </span>
-          {onKindChange && <KindSwitcher kind={moneyKind(d.type)} onChange={onKindChange} disabled={disabled} />}
           <span className="inline-flex items-center gap-1 text-xs font-normal text-brand-strong">
             <Sparkles className="h-3.5 w-3.5" aria-hidden />
             <span className="sr-only sm:not-sr-only">AI suggested</span>

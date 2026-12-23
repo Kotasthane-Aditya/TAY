@@ -30,6 +30,8 @@ object NavCatalog {
         listOf(
             NavEntry(Tasks, tr("Tasks"), Lucide.ListChecks),
             NavEntry(Dashboard, tr("Dashboard"), Lucide.LayoutDashboard),
+            NavEntry(Meetings, tr("Meetings"), Lucide.Video),
+            NavEntry(Appointments, tr("Appointments"), Lucide.CalendarCheck),
             NavEntry(Expenses, tr("Accounts"), Lucide.Wallet),
             NavEntry(Celebrations, tr("Birthdays & anniversaries"), Lucide.Cake),
             NavEntry(MyExtensions, tr("My extension requests"), Lucide.Hourglass, accountTypes = listOf(AccountType.Business), roles = listOf(SystemRole.Employee, SystemRole.Manager)),

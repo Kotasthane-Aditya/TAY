@@ -78,4 +78,6 @@ object NetworkModule {
     @Provides @Singleton fun hierarchyApi(r: Retrofit): HierarchyApi = r.create(HierarchyApi::class.java)
     @Provides @Singleton fun notificationApi(r: Retrofit): NotificationApi = r.create(NotificationApi::class.java)
     @Provides @Singleton fun preferencesApi(r: Retrofit): PreferencesApi = r.create(PreferencesApi::class.java)
+    @Provides @Singleton fun meetingsApi(r: Retrofit): MeetingsApi = r.create(MeetingsApi::class.java)
+    @Provides @Singleton fun appointmentsApi(r: Retrofit): AppointmentsApi = r.create(AppointmentsApi::class.java)
 }

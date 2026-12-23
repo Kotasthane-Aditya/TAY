@@ -7,12 +7,14 @@ import co.tay.app.feature.admin.org.adminOrgGraph
 import co.tay.app.feature.admin.people.adminPeopleGraph
 import co.tay.app.feature.admin.reports.adminReportsGraph
 import co.tay.app.feature.admin.tasks.adminTasksGraph
+import co.tay.app.feature.appointments.appointmentsGraph
 import co.tay.app.feature.auth.authGraph
 import co.tay.app.feature.capture.captureGraph
 import co.tay.app.feature.celebrations.celebrationsGraph
 import co.tay.app.feature.dashboard.dashboardGraph
 import co.tay.app.feature.expenses.expensesGraph
 import co.tay.app.feature.join.joinGraph
+import co.tay.app.feature.meetings.meetingsGraph
 import co.tay.app.feature.notifications.notificationsGraph
 import co.tay.app.feature.settings.settingsGraph
 import co.tay.app.feature.staticpages.staticGraph
@@ -32,6 +34,8 @@ fun NavGraphBuilder.registerFeatureGraphs(nav: NavHostController) {
     captureGraph(nav)
     expensesGraph(nav)
     celebrationsGraph(nav)
+    meetingsGraph(nav)
+    appointmentsGraph(nav)
     syncGraph(nav)
     notificationsGraph(nav)
     settingsGraph(nav)

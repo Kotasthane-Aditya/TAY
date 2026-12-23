@@ -850,3 +850,71 @@ object CelebrationCandidateSerializer : kotlinx.serialization.KSerializer<Celebr
         )
     }
 }
+
+@Serializable
+data class MeetingDto(
+    val id: String,
+    val userId: String = "",
+    val orgId: String? = null,
+    val title: String = "",
+    val agenda: String = "",
+    val mode: String = "online",
+    val meetingLink: String? = null,
+    val location: String? = null,
+    val participants: List<String> = emptyList(),
+    val startAt: String = "",
+    val endAt: String = "",
+    val status: String = "scheduled",
+    val notes: String = "",
+    val createdAt: String = "",
+    val updatedAt: String = "",
+)
+
+@Serializable
+data class MeetingsResponse(val items: List<MeetingDto> = emptyList())
+
+@Serializable
+data class UpsertMeetingRequest(
+    val title: String,
+    val agenda: String? = null,
+    val mode: String = "online",
+    val meetingLink: String? = null,
+    val location: String? = null,
+    val participants: List<String> = emptyList(),
+    val startAt: String,
+    val endAt: String,
+    val status: String? = null,
+    val notes: String? = null,
+)
+
+@Serializable
+data class AppointmentDto(
+    val id: String,
+    val userId: String = "",
+    val orgId: String? = null,
+    val title: String = "",
+    val withPerson: String = "",
+    val contactInfo: String? = null,
+    val venue: String? = null,
+    val scheduledAt: String = "",
+    val durationMinutes: Int = 30,
+    val status: String = "pending",
+    val notes: String = "",
+    val createdAt: String = "",
+    val updatedAt: String = "",
+)
+
+@Serializable
+data class AppointmentsResponse(val items: List<AppointmentDto> = emptyList())
+
+@Serializable
+data class UpsertAppointmentRequest(
+    val title: String,
+    val withPerson: String,
+    val contactInfo: String? = null,
+    val venue: String? = null,
+    val scheduledAt: String,
+    val durationMinutes: Int = 30,
+    val status: String? = null,
+    val notes: String? = null,
+)

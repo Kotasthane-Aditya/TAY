@@ -6,10 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -54,10 +52,8 @@ import co.tay.app.core.designsystem.components.EmptyState
 import co.tay.app.core.designsystem.components.SkeletonList
 import co.tay.app.core.designsystem.components.TaskCard
 import co.tay.app.core.designsystem.components.TayButton
-import co.tay.app.core.designsystem.components.TayIconButton
 import co.tay.app.core.i18n.I18n
 import co.tay.app.core.i18n.tr
-import co.tay.app.core.utilities.Format
 import co.tay.app.domain.model.Task
 import co.tay.app.domain.model.TaskKind
 import co.tay.app.domain.model.TaskStatus
@@ -66,13 +62,9 @@ import co.tay.app.feature.tasks.components.Lookups
 import co.tay.app.feature.tasks.components.RescheduleDialog
 import co.tay.app.feature.tasks.logic.CalendarLogic
 import com.composables.icons.lucide.CalendarDays
-import com.composables.icons.lucide.ChevronLeft
-import com.composables.icons.lucide.ChevronRight
-import com.composables.icons.lucide.Clock
 import com.composables.icons.lucide.Lucide
 import java.time.LocalDate
 import java.time.YearMonth
-import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 
@@ -90,7 +82,6 @@ fun TaskCalendarPane(
     var selected by rememberSaveable { mutableStateOf(today) }
     var rescheduling by remember { mutableStateOf<Task?>(null) }
     val month = state.month
-    val locale = I18n.formatLocale()
     val days = remember(month) { CalendarLogic.stripDays(month) }
     val dayTasks = remember(state.items, selected, today) { CalendarLogic.tasksForDay(state.items, selected, today) }
     val daysWithTasks = remember(state.items, days, today) {
@@ -105,34 +96,6 @@ fun TaskCalendarPane(
         ) {
             item { header() }
             item {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(selected.format(DateTimeFormatter.ofPattern("MMMM yyyy", locale)), style = MaterialTheme.typography.titleMedium, color = TayTheme.colors.fg)
-                        Text(
-                            if (dayTasks.size == 1) tr("1 task") else tr("{count} tasks", "count" to dayTasks.size),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TayTheme.colors.subtle,
-                        )
-                    }
-                    TayIconButton(Lucide.ChevronLeft, tr("Previous month"), {
-                        val prev = month.minusMonths(1)
-                        actions.setMonth(prev)
-                        selected = prev.atDay(1)
-                    })
-                    TayButton(
-                        tr("Today"),
-                        { selected = today; actions.setMonth(YearMonth.from(today)) },
-                        variant = if (selected == today) ButtonVariant.Primary else ButtonVariant.Secondary,
-                        size = ButtonSize.Sm,
-                    )
-                    TayIconButton(Lucide.ChevronRight, tr("Next month"), {
-                        val next = month.plusMonths(1)
-                        actions.setMonth(next)
-                        selected = next.atDay(1)
-                    })
-                }
-            }
-            item {
                 ScrollableDateStrip(
                     days = days,
                     selected = selected,
@@ -145,14 +108,6 @@ fun TaskCalendarPane(
                     },
                 )
             }
-            item {
-                val dateLabel = selected.format(DateTimeFormatter.ofPattern("EEEE, d MMM", locale))
-                Text(
-                    if (selected == today) tr("Today · {date}", "date" to dateLabel) else dateLabel,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = TayTheme.colors.fg,
-                )
-            }
             when {
                 state.isEmptyAndLoading -> item { SkeletonList(3) }
                 dayTasks.isEmpty() -> item {
@@ -163,16 +118,7 @@ fun TaskCalendarPane(
                     )
                 }
                 else -> items(dayTasks.size, key = { "cal-${dayTasks[it].id}" }) { i ->
-                    val t = dayTasks[i]
-                    TimelineTaskRow(
-                        task = t,
-                        lookups = lookups,
-                        user = user,
-                        state = state,
-                        showConnector = i < dayTasks.lastIndex,
-                        onOpen = onOpenTask,
-                        onReschedule = { rescheduling = it },
-                    )
+                    CalendarTaskItem(dayTasks[i], lookups, user, state, onOpenTask) { rescheduling = it }
                 }
             }
         }
@@ -277,41 +223,6 @@ private fun ScrollableDateStrip(
                         ),
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun TimelineTaskRow(
-    task: Task,
-    lookups: Lookups,
-    user: User?,
-    state: TasksUiState,
-    showConnector: Boolean,
-    onOpen: (String) -> Unit,
-    onReschedule: (Task) -> Unit,
-) {
-    val c = TayTheme.colors
-    val zone = ZoneId.systemDefault()
-    val timeLabel = remember(task.dueAt) {
-        Format.parse(task.dueAt)?.withZoneSameInstant(zone)
-            ?.format(DateTimeFormatter.ofPattern("hh:mm a", I18n.formatLocale()))
-            ?.lowercase()
-            ?: tr("Anytime")
-    }
-
-    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Column(Modifier.width(64.dp).fillMaxHeight().padding(top = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                Icon(Lucide.Clock, null, Modifier.size(11.dp), tint = c.subtle)
-                Text(timeLabel, style = MaterialTheme.typography.labelSmall, color = c.muted, maxLines = 1)
-            }
-            if (showConnector) {
-                Box(Modifier.padding(top = 6.dp).width(1.5.dp).weight(1f).background(c.border))
-            }
-        }
-        Box(Modifier.weight(1f)) {
-            CalendarTaskItem(task, lookups, user, state, onOpen, onReschedule)
         }
     }
 }

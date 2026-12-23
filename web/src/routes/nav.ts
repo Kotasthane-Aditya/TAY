@@ -4,6 +4,7 @@ import {
   BellRing,
   Building2,
   Cake,
+  CalendarCheck2,
   CalendarClock,
   ClipboardCheck,
   FileSpreadsheet,
@@ -21,6 +22,7 @@ import {
   UserPlus,
   Users,
   UsersRound,
+  Video,
   Wallet,
 } from 'lucide-react'
 import type { Permission, User } from '@/types/models'
@@ -55,6 +57,8 @@ export const WORKSPACE_NAV: NavSection = {
     { to: '/app', label: tx('Dashboard'), icon: LayoutDashboard, end: true },
     { to: '/app/capture', label: tx('Voice assistant'), icon: Mic },
     { to: '/app/follow-ups', label: tx('Follow-ups'), icon: CalendarClock },
+    { to: '/app/meetings', label: tx('Meetings'), icon: Video },
+    { to: '/app/appointments', label: tx('Appointments'), icon: CalendarCheck2 },
     { to: '/app/celebrations', label: tx('Birthdays & anniversaries'), icon: Cake, hideWithPerms: ['employee.manage', 'task.view_all'] },
     { to: '/app/accounts', label: tx('Accounts'), icon: Wallet },
     { to: '/app/extensions', label: tx('My extension requests'), icon: Hourglass, accountTypes: ['business'], roles: ['employee', 'manager'] },

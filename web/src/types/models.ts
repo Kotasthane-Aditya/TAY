@@ -341,3 +341,42 @@ export interface SupportTicket {
   message: string
   createdAt: string
 }
+
+export type MeetingMode = 'online' | 'in_person'
+export type MeetingStatus = 'scheduled' | 'in_progress' | 'completed' | 'cancelled'
+
+export interface Meeting {
+  id: string
+  userId: string
+  orgId?: string
+  title: string
+  agenda: string
+  mode: MeetingMode
+  meetingLink?: string
+  location?: string
+  participants: string[]
+  startAt: string
+  endAt: string
+  status: MeetingStatus
+  notes: string
+  createdAt: string
+  updatedAt: string
+}
+
+export type AppointmentStatus = 'pending' | 'confirmed' | 'completed' | 'cancelled'
+
+export interface Appointment {
+  id: string
+  userId: string
+  orgId?: string
+  title: string
+  withPerson: string
+  contactInfo?: string
+  venue?: string
+  scheduledAt: string
+  durationMinutes: number
+  status: AppointmentStatus
+  notes: string
+  createdAt: string
+  updatedAt: string
+}

@@ -13,7 +13,6 @@ import type { Priority } from '@/types/models'
 import { AssigneePicker } from './AssigneePicker'
 import { DeadlineField } from './DeadlineField'
 import { candidateColor, CandidateMarker } from './highlight'
-import { KindSwitcher } from './KindSwitcher'
 import { TagInput } from './TagInput'
 
 export const PRIORITY_OPTIONS: { value: Priority; label: string }[] = [
@@ -96,7 +95,7 @@ export interface CandidateCardProps {
   onKindChange?: (kind: CaptureKind) => void
 }
 
-export function CandidateCard({ draft: c, index, total, active, onActivate, onKindChange }: CandidateCardProps) {
+export function CandidateCard({ draft: c, index, total, active, onActivate }: CandidateCardProps) {
   const update = useIntakeStore((s) => s.updateCandidate)
   const categories = useLookupStore((s) => s.categories)
   const canAssign = usePermission('task.assign')
@@ -317,7 +316,6 @@ export function CandidateCard({ draft: c, index, total, active, onActivate, onKi
         <h2 id={`${uid}-heading`} className="flex items-center gap-2 text-sm font-semibold text-fg">
           <CandidateMarker index={index} />
           Task {index + 1} of {total}
-          {onKindChange && <KindSwitcher kind="task" onChange={onKindChange} />}
         </h2>
         <div className="flex items-center gap-3">
           <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-fg">

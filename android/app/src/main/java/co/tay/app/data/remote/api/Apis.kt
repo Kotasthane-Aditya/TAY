@@ -234,3 +234,17 @@ interface NotificationApi {
     @POST("notifications/{id}/read") suspend fun read(@Path("id") id: String): OkResponse
     @POST("notifications/read-all") suspend fun readAll(): OkResponse
 }
+
+interface MeetingsApi {
+    @GET("meetings") suspend fun list(): MeetingsResponse
+    @POST("meetings") suspend fun create(@Body body: UpsertMeetingRequest): MeetingDto
+    @PATCH("meetings/{id}") suspend fun update(@Path("id") id: String, @Body body: JsonObject): MeetingDto
+    @DELETE("meetings/{id}") suspend fun remove(@Path("id") id: String): OkResponse
+}
+
+interface AppointmentsApi {
+    @GET("appointments") suspend fun list(): AppointmentsResponse
+    @POST("appointments") suspend fun create(@Body body: UpsertAppointmentRequest): AppointmentDto
+    @PATCH("appointments/{id}") suspend fun update(@Path("id") id: String, @Body body: JsonObject): AppointmentDto
+    @DELETE("appointments/{id}") suspend fun remove(@Path("id") id: String): OkResponse
+}

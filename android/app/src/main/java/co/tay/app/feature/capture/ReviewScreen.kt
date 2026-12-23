@@ -262,17 +262,14 @@ private fun ReviewBody(state: ReviewUiState, actions: ReviewActions, padding: Pa
                         is ReviewRow.Task -> {
                             val cd = row.c
                             if (cd.savedTaskId != null) SavedRow(cd.title.trim().ifBlank { "Task ${row.index + 1}" })
-                            else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                              KindBar(ItemKind.Task, { actions.changeKind(cd.candidateId, it) }, enabled = !state.saving)
-                              CandidateCard(
+                            else CandidateCard(
                                 draft = cd, index = row.index, total = state.candidates.size, active = activeId == cd.candidateId,
                                 categories = state.categories, people = state.people, canAssign = state.canAssign, showKind = state.showKind,
                                 serverErrors = state.taskErrors[cd.candidateId].orEmpty(), sourceQuote = cd.candidateId !in sourceMatched, disabled = state.saving,
                                 onEdit = { f, ch -> actions.editCandidate(cd.candidateId, f, ch) }, onReset = { actions.reset(cd.candidateId, it) },
                                 onPickAlternative = { actions.pickAlternative(cd.candidateId, it) }, onSetDeadline = { actions.setDeadline(cd.candidateId, it) },
                                 onChipDeadline = { actions.chipDeadline(cd.candidateId, it) },
-                              )
-                            }
+                            )
                         }
                         ReviewRow.ExpensesTitle -> Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -284,13 +281,10 @@ private fun ReviewBody(state: ReviewUiState, actions: ReviewActions, padding: Pa
                         is ReviewRow.Expense -> {
                             val x = row.x
                             if (state.savedExpenses.any { it.candidateId == x.candidateId }) SavedRow(x.description.ifBlank { "${if (x.type == EntryType.Income) "Income" else "Expense"} ${row.index + 1}" })
-                            else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                KindBar(ReviewKinds.kindOf(x), { actions.changeKind(x.candidateId, it) }, enabled = !state.saving)
-                                ExpenseDraftCard(
-                                    x, row.index, state.expenses.size, onEdit = { f, ch -> actions.editExpense(x.candidateId, f, ch) }, mode = DraftCardMode.Include,
-                                    serverErrors = state.expenseErrors[x.candidateId].orEmpty(), disabled = state.saving, showErrors = state.showErrors, showOwnership = true,
-                                )
-                            }
+                            else ExpenseDraftCard(
+                                x, row.index, state.expenses.size, onEdit = { f, ch -> actions.editExpense(x.candidateId, f, ch) }, mode = DraftCardMode.Include,
+                                serverErrors = state.expenseErrors[x.candidateId].orEmpty(), disabled = state.saving, showErrors = state.showErrors, showOwnership = true,
+                            )
                         }
                         ReviewRow.CelebrationsTitle -> Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -302,13 +296,10 @@ private fun ReviewBody(state: ReviewUiState, actions: ReviewActions, padding: Pa
                         is ReviewRow.Celebration -> {
                             val d = row.d
                             if (state.savedCelebrations.any { it.candidateId == d.candidateId }) SavedRow(d.name.trim().ifBlank { "Date ${row.index + 1}" })
-                            else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                KindBar(ReviewKinds.kindOf(d), { actions.changeKind(d.candidateId, it) }, enabled = !state.saving)
-                                CelebrationDraftCard(
-                                    d, row.index, state.celebrations.size, onChange = { ch -> actions.editCelebration(d.candidateId, ch) }, mode = CelebrationCardMode.Include,
-                                    serverErrors = state.celebrationErrors[d.candidateId].orEmpty(), disabled = state.saving, showErrors = state.showErrors,
-                                )
-                            }
+                            else CelebrationDraftCard(
+                                d, row.index, state.celebrations.size, onChange = { ch -> actions.editCelebration(d.candidateId, ch) }, mode = CelebrationCardMode.Include,
+                                serverErrors = state.celebrationErrors[d.candidateId].orEmpty(), disabled = state.saving, showErrors = state.showErrors,
+                            )
                         }
                     }
                 }
