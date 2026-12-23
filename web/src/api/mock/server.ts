@@ -885,14 +885,15 @@ route('POST', '/ai/feedback', () => ({ ok: true }))
 route('GET', '/dashboard/personal', ({ user }) => {
   const mine = visibleTasks(user).map(refreshStatus).filter((t) => t.assigneeIds.includes(user.id) || t.createdBy === user.id)
   const open = mine.filter((t) => t.status !== 'completed')
+  const todayStart = startOfDay(new Date()).toISOString()
   const todayEnd = endOfDay(new Date()).toISOString()
   const weekEnd = endOfDay(subDays(new Date(), -7)).toISOString()
   const byDue = (a: Task, b: Task) => (a.dueAt ?? '').localeCompare(b.dueAt ?? '')
   return {
-    today: open.filter((t) => t.status !== 'overdue' && t.dueAt && t.dueAt <= todayEnd).sort(byDue),
+    today: open.filter((t) => t.status !== 'overdue' && t.dueAt && t.dueAt >= todayStart && t.dueAt <= todayEnd).sort(byDue),
     upcoming: open.filter((t) => t.dueAt && t.dueAt > todayEnd && t.dueAt <= weekEnd).sort(byDue),
     overdue: open.filter((t) => t.status === 'overdue').sort(byDue),
-    followUps: mine.filter((t) => t.followUp && t.followUp.status !== 'done').map((t) => ({ ...t.followUp!, taskTitle: t.title })),
+    followUps: open.filter((t) => t.followUp && t.followUp.status !== 'done').map((t) => ({ ...t.followUp!, taskTitle: t.title })),
     stats: stats(mine),
   } satisfies C.PersonalDashboardResponse
 })

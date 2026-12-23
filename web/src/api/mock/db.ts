@@ -290,6 +290,7 @@ function seed(): MockDB {
     ['Payroll variance check', 'cat_hr', 'medium', -5, 'completed', ['u_emp1'], { completedAt: iso(subDays(now, 4)) }],
     ['Accessibility review of checkout', 'cat_web', 'medium', 2, 'in_progress', ['u_emp3']],
     ['Draft vendor NDA template', 'cat_ops', 'low', 7, 'pending', ['u_emp4']],
+    ['Finalize sprint review deck', 'cat_web', 'high', 0, 'in_progress', ['u_emp1'], { tags: ['planning'] }],
   ]
   const personalSpecs: Spec[] = [
     ['Pay electricity bill', 'cat_pers', 'high', 0, 'pending', ['u_ind'], { tags: ['bill'] }],

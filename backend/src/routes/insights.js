@@ -81,14 +81,15 @@ export default async function insightRoutes(app, deps) {
     const now = new Date();
     const mine = await loadTasks(deps, auth, { where: [MINE_SQL], params: [auth.userId, auth.userId], ignoreVisibility: true });
     const open = mine.filter((t) => t.status !== 'completed');
+    const todayStart = fromWall(wallStartOfDay(toWall(now, tz)), tz).getTime();
     const todayEnd = fromWall(wallEndOfDay(toWall(now, tz)), tz).getTime();
     const weekEnd = fromWall(wallEndOfDay(wallAddDays(toWall(now, tz), 7)), tz).getTime();
     const byDue = (a, b) => (a.dueAt ?? '').localeCompare(b.dueAt ?? '');
     return {
-      today: open.filter((t) => t.status !== 'overdue' && t.dueAt && ms(t.dueAt) <= todayEnd).sort(byDue),
+      today: open.filter((t) => t.status !== 'overdue' && t.dueAt && ms(t.dueAt) >= todayStart && ms(t.dueAt) <= todayEnd).sort(byDue),
       upcoming: open.filter((t) => t.dueAt && ms(t.dueAt) > todayEnd && ms(t.dueAt) <= weekEnd).sort(byDue),
       overdue: open.filter((t) => t.status === 'overdue').sort(byDue),
-      followUps: mine.filter((t) => t.followUp && t.followUp.status !== 'done').map((t) => ({ ...t.followUp, taskTitle: t.title })),
+      followUps: open.filter((t) => t.followUp && t.followUp.status !== 'done').map((t) => ({ ...t.followUp, taskTitle: t.title })),
       stats: stats(mine, tz, now),
     };
   });

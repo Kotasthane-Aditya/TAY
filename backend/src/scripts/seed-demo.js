@@ -225,6 +225,7 @@ await db.transaction(async (tx) => {
     ['Payroll variance check', 'hr', 'medium', -5, 'completed', ['emp1'], { completedDaysAgo: 4 }],
     ['Accessibility review of checkout', 'web', 'medium', 2, 'in_progress', ['emp3']],
     ['Draft vendor NDA template', 'ops', 'low', 7, 'pending', ['emp4']],
+    ['Finalize sprint review deck', 'web', 'high', 0, 'in_progress', ['emp1'], { tags: ['planning'] }],
   ], 'admin', ORG);
   await build([
     ['Renew passport appointment', null, 'low', 10, 'pending', ['emp1']],

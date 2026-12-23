@@ -79,7 +79,7 @@ export default function PersonalDashboardPage() {
                 <StatCard label={t('Due today')} value={data!.today.length} icon={<CalendarCheck className="h-5 w-5" />} tone="brand" onClick={() => navigate(tasksLink(`from=${today}&to=${today}&status=pending&status=in_progress`, data?.today))} />
                 <StatCard label={t('Overdue')} value={data!.overdue.length} icon={<AlertTriangle className="h-5 w-5" />} tone={data!.overdue.length ? 'danger' : 'success'} onClick={() => navigate(tasksLink('status=overdue', data?.overdue))} />
                 <StatCard label={t('Follow-ups')} value={data!.followUps.length} hint={t('pending')} icon={<AlarmClock className="h-5 w-5" />} tone="info" onClick={() => navigate('/app/follow-ups')} />
-                <StatCard label={t('On-time rate')} value={onTimeText(s!.onTimeRate, s!.completed)} hint={s!.completed ? undefined : t('Nothing completed yet')} icon={<Gauge className="h-5 w-5" />} tone={onTimeTone(s!.onTimeRate, s!.completed)} onClick={() => navigate('/app/tasks?status=completed')} />
+                <StatCard label={t('On-time rate')} value={onTimeText(s!.onTimeRate, s!.completed)} hint={s!.completed ? undefined : t('Nothing completed yet')} icon={<Gauge className="h-5 w-5" />} tone={onTimeTone(s!.onTimeRate, s!.completed)} onClick={() => navigate(tasksLink('status=completed', [...(data?.today ?? []), ...(data?.overdue ?? []), ...(data?.upcoming ?? [])]))} />
               </>
             )}
           </div>
