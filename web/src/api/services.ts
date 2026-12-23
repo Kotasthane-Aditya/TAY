@@ -251,9 +251,21 @@ export interface UpsertAppointmentBody {
   notes?: string | null
 }
 
+export interface ParsedAppointment {
+  title: string
+  withPerson: string
+  contactInfo?: string
+  venue?: string
+  scheduledAt: string
+  durationMinutes: number
+  notes?: string
+}
+
 export const appointmentsApi = {
   list: (params?: { status?: string; q?: string }) => http.get<{ items: Appointment[] }>('/appointments', params),
   create: (b: UpsertAppointmentBody) => http.post<Appointment>('/appointments', b),
   update: (id: string, b: Partial<UpsertAppointmentBody>) => http.patch<Appointment>(`/appointments/${id}`, b),
   remove: (id: string) => http.delete<{ ok: true }>(`/appointments/${id}`),
+  parse: (b: { text: string; language?: string; timezone?: string; referenceTime?: string; source?: 'voice' | 'text' }) =>
+    http.post<{ extractionId: string; provider: 'gemini' | 'heuristic'; appointment: ParsedAppointment }>('/ai/parse-appointment', b),
 }

@@ -247,4 +247,5 @@ interface AppointmentsApi {
     @POST("appointments") suspend fun create(@Body body: UpsertAppointmentRequest): AppointmentDto
     @PATCH("appointments/{id}") suspend fun update(@Path("id") id: String, @Body body: JsonObject): AppointmentDto
     @DELETE("appointments/{id}") suspend fun remove(@Path("id") id: String): OkResponse
+    @POST("ai/parse-appointment") suspend fun parse(@Body body: ParseAppointmentRequest): ParseAppointmentResponse
 }

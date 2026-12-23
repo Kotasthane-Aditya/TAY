@@ -42,6 +42,12 @@ const parseCelebrationSchema = z.object({
   ...commonSchema,
 });
 
+const parseAppointmentSchema = z.object({
+  text: z.string({ required_error: 'Say or type the appointment details', invalid_type_error: 'Say or type the appointment details' }).trim().min(2, 'Say or type the appointment details').max(2000, 'Keep it under 2,000 characters'),
+  source: z.enum(['voice', 'text']).default('text'),
+  ...commonSchema,
+});
+
 const feedbackSchema = z.object({
   extractionId: z.string().min(1, 'Required'),
   candidateId: z.string().min(1, 'Required').max(64),
@@ -129,6 +135,19 @@ export default async function aiRoutes(app, { db, cipher, aiProvider }) {
     const b = parse(parseCelebrationSchema, req.body);
     const a = req.auth;
     return service.parseCelebration(a, {
+      text: b.text,
+      language: langFor(b, a),
+      timezone: tzFor(b, a),
+      referenceTime: b.referenceTime ?? new Date().toISOString(),
+      source: b.source,
+    });
+  });
+
+  // Appointments ("I want an appointment with Praja tomorrow at 5pm"). Nothing is saved here.
+  app.post('/ai/parse-appointment', auth, async (req) => {
+    const b = parse(parseAppointmentSchema, req.body);
+    const a = req.auth;
+    return service.parseAppointment(a, {
       text: b.text,
       language: langFor(b, a),
       timezone: tzFor(b, a),

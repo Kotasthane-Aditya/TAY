@@ -17,7 +17,7 @@ import { fromWall, isValidTimezone, localYmd, toWall, wallAddDays, wallYmd } fro
 import { pastYear, validMD } from './celebration.js';
 
 export const GEMINI_DEFAULT_MODEL = 'gemini-3.6-flash';
-export const GEMINI_PROMPT_VERSIONS = { extract: 'gemini-extract-v4', polishTask: 'gemini-polish-v2', parseExpense: 'gemini-expense-v3', parseCelebration: 'gemini-celebration-v1' };
+export const GEMINI_PROMPT_VERSIONS = { extract: 'gemini-extract-v4', polishTask: 'gemini-polish-v2', parseExpense: 'gemini-expense-v3', parseCelebration: 'gemini-celebration-v1', parseAppointment: 'gemini-appointment-v1' };
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
 const MAX_INPUT = 20000;
 
@@ -143,6 +143,19 @@ export const RESPONSE_SCHEMAS = {
   },
   parseExpense: { type: 'OBJECT', properties: { expenses: { type: 'ARRAY', items: EXPENSE_ITEM_SCHEMA } }, required: ['expenses'] },
   parseCelebration: { type: 'OBJECT', properties: { celebrations: { type: 'ARRAY', items: CELEBRATION_ITEM_SCHEMA } }, required: ['celebrations'] },
+  parseAppointment: {
+    type: 'OBJECT',
+    properties: {
+      title: S.str,
+      withPerson: S.str,
+      contactInfo: S.nstr,
+      venue: S.nstr,
+      scheduledAt: S.str,
+      durationMinutes: { type: 'INTEGER' },
+      notes: S.nstr,
+    },
+    required: ['title', 'withPerson', 'scheduledAt', 'durationMinutes'],
+  },
 };
 
 const zNum = z.preprocess((v) => (typeof v === 'string' && v.trim() !== '' ? Number(v.replace(/,/g, '')) : v), z.number().finite());
@@ -210,6 +223,15 @@ const zPolish = z.object({
 });
 const zParseExpense = z.object({ expenses: z.array(z.unknown()) });
 const zParseCelebration = z.object({ celebrations: z.array(z.unknown()) });
+const zParseAppointment = z.object({
+  title: z.string().trim().min(1),
+  withPerson: z.string().trim().catch(''),
+  contactInfo: zOptStr,
+  venue: zOptStr,
+  scheduledAt: z.string().trim().min(1),
+  durationMinutes: z.coerce.number().int().min(5).max(480).catch(30),
+  notes: zOptStr,
+});
 
 // ---------------------------------------------------------------------------
 // Normalisation helpers
@@ -687,6 +709,39 @@ export class GeminiAiProvider {
       const refYear = Number(c.today.slice(0, 4));
       const celebrations = parsed.data.celebrations.map((e) => mapCelebration(e, { refYear })).filter(Boolean);
       return { provider: 'gemini', modelVersion: this.model, promptVersion: GEMINI_PROMPT_VERSIONS.parseCelebration, celebrations };
+    }, log);
+  }
+
+  async parseAppointment(input, { log = this.logger } = {}) {
+    return this.withFallback('parseAppointment', input, async () => {
+      const c = this.ctx(input);
+      const json = await this.generate(
+        'parseAppointment',
+        {
+          system: `${COMMON_RULES}\n\nExtract one appointment booking from the user input. Return title (purpose of the appointment, e.g. "Dental checkup" or "Appointment with Praja"), withPerson (person/provider name, empty string if none), contactInfo (phone or email if mentioned, else null), venue (location/address if mentioned, else null), scheduledAt (ISO-8601 timestamp or YYYY-MM-DD HH:mm in user's timezone; if only a date is given default to 10:00 local, if no date/time is given default to 2 hours after referenceTime), durationMinutes (integer 5..480, default 30), and notes (any extra details or null).`,
+          user: `${context(c)}\n\nUser input (between the markers):\n<<<\n${String(input.text ?? '').slice(0, 2000)}\n>>>`,
+          schema: RESPONSE_SCHEMAS.parseAppointment,
+        },
+        log,
+      );
+      const parsed = zParseAppointment.safeParse(json);
+      if (!parsed.success) throw new GeminiError('GEMINI_SCHEMA', 'Gemini output did not match the schema');
+      const a = parsed.data;
+      const scheduledAt = coerceInstant(a.scheduledAt, c.tz) ?? new Date(Date.now() + 2 * 3600_000).toISOString();
+      return {
+        provider: 'gemini',
+        modelVersion: this.model,
+        promptVersion: GEMINI_PROMPT_VERSIONS.parseAppointment,
+        appointment: {
+          title: a.title.slice(0, 200),
+          withPerson: a.withPerson.slice(0, 200),
+          contactInfo: a.contactInfo?.slice(0, 200),
+          venue: a.venue?.slice(0, 250),
+          scheduledAt,
+          durationMinutes: a.durationMinutes,
+          notes: a.notes?.slice(0, 1000),
+        },
+      };
     }, log);
   }
 }

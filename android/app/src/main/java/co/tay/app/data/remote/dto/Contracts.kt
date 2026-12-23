@@ -918,3 +918,30 @@ data class UpsertAppointmentRequest(
     val status: String? = null,
     val notes: String? = null,
 )
+
+@Serializable
+data class ParseAppointmentRequest(
+    val text: String,
+    val language: String? = null,
+    val timezone: String? = null,
+    val referenceTime: String? = null,
+    val source: String = "text",
+)
+
+@Serializable
+data class ParsedAppointmentDto(
+    val title: String = "",
+    val withPerson: String = "",
+    val contactInfo: String? = null,
+    val venue: String? = null,
+    val scheduledAt: String = "",
+    val durationMinutes: Int = 30,
+    val notes: String? = null,
+)
+
+@Serializable
+data class ParseAppointmentResponse(
+    val extractionId: String = "",
+    val provider: String = "heuristic",
+    val appointment: ParsedAppointmentDto = ParsedAppointmentDto(),
+)

@@ -14,6 +14,7 @@ import {
   fromWall, isValidTimezone, toWall, tzOffsetMinutes, wallAddDays, wallAt, wallDateString, wallEndOfMonth, wallNextWeekday, wallOf, wallYmd,
 } from '../lib/timezone.js';
 import { celebrationsFrom } from './celebration.js';
+import { appointmentFrom } from './appointment.js';
 import {
   INCOME_CATEGORY_LIST, asciiDigits, defaultOwnership, incomeCategory, incomeCue, gaveOut, incomeStrength, isFutureAsk, nativeExpenseCategory, nativeExpenseCue, ownershipOf, parseNativeAmount,
 } from './money.js';
@@ -427,6 +428,13 @@ export class HeuristicAiProvider {
       .filter(Boolean);
     const celebrations = parts.flatMap((part) => celebrationsFrom(part, ctx));
     return { provider: 'heuristic', modelVersion: this.modelVersion, promptVersion: 'celebration-v1', celebrations };
+  }
+
+  async parseAppointment({ text, timezone = 'UTC', referenceTime }) {
+    const ref = referenceTime && !Number.isNaN(Date.parse(referenceTime)) ? new Date(referenceTime) : new Date();
+    const tz = isValidTimezone(timezone) ? timezone : 'UTC';
+    const appointment = appointmentFrom(text, { ref, tz });
+    return { provider: 'heuristic', modelVersion: this.modelVersion, promptVersion: 'appointment-v1', appointment };
   }
 
   /**

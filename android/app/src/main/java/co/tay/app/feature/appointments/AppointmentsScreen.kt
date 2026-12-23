@@ -39,6 +39,7 @@ import androidx.navigation.compose.composable
 import co.tay.app.core.common.AppMessenger
 import co.tay.app.core.common.AppResult
 import co.tay.app.core.common.Loadable
+import co.tay.app.core.datastore.UserPreferences
 import co.tay.app.core.designsystem.AppDimensions
 import co.tay.app.core.designsystem.ContentWidth
 import co.tay.app.core.designsystem.TayTheme
@@ -48,6 +49,7 @@ import co.tay.app.core.designsystem.components.ChoiceChips
 import co.tay.app.core.designsystem.components.DateTimeField
 import co.tay.app.core.designsystem.components.EmptyState
 import co.tay.app.core.designsystem.components.ErrorState
+import co.tay.app.core.designsystem.components.InfoBanner
 import co.tay.app.core.designsystem.components.Option
 import co.tay.app.core.designsystem.components.PullRefreshBox
 import co.tay.app.core.designsystem.components.ScreenScaffold
@@ -62,20 +64,33 @@ import co.tay.app.core.designsystem.components.TayTextField
 import co.tay.app.core.designsystem.components.Tone
 import co.tay.app.core.i18n.tr
 import co.tay.app.core.navigation.Appointments
+import co.tay.app.core.network.NetworkMonitor
 import co.tay.app.core.network.safeApiCall
+import co.tay.app.core.session.SessionManager
 import co.tay.app.core.utilities.Format
+import co.tay.app.core.voice.VoiceFactory
 import co.tay.app.data.remote.api.AppointmentsApi
 import co.tay.app.data.remote.dto.AppointmentDto
+import co.tay.app.data.remote.dto.ParseAppointmentRequest
+import co.tay.app.data.remote.dto.ParsedAppointmentDto
 import co.tay.app.data.remote.dto.UpsertAppointmentRequest
+import co.tay.app.domain.repository.AiRepository
+import co.tay.app.feature.capture.VoiceCaptureBox
+import co.tay.app.feature.capture.VoiceConsentDialogHost
+import co.tay.app.feature.capture.VoiceInputSession
+import co.tay.app.feature.capture.rememberVoiceCapture
 import com.composables.icons.lucide.CalendarCheck
 import com.composables.icons.lucide.CalendarClock
 import com.composables.icons.lucide.Check
+import com.composables.icons.lucide.CircleAlert
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.MapPin
 import com.composables.icons.lucide.Pencil
+import com.composables.icons.lucide.PencilLine
 import com.composables.icons.lucide.Phone
 import com.composables.icons.lucide.Plus
 import com.composables.icons.lucide.Search
+import com.composables.icons.lucide.Sparkles
 import com.composables.icons.lucide.Trash2
 import com.composables.icons.lucide.UserRound
 import com.composables.icons.lucide.X
@@ -88,6 +103,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import java.time.LocalDateTime
+import java.util.TimeZone
 import javax.inject.Inject
 
 fun NavGraphBuilder.appointmentsGraph(@Suppress("UNUSED_PARAMETER") nav: NavHostController) {
@@ -101,13 +117,21 @@ data class AppointmentsUiState(
     val search: String = "",
     val busyId: String? = null,
     val saving: Boolean = false,
+    val parsing: Boolean = false,
+    val captureError: String? = null,
 )
 
 @HiltViewModel
 class AppointmentsViewModel @Inject constructor(
     private val api: AppointmentsApi,
+    private val ai: AiRepository,
+    private val session: SessionManager,
+    private val monitor: NetworkMonitor,
     private val messenger: AppMessenger,
+    prefs: UserPreferences,
+    voiceFactory: VoiceFactory,
 ) : ViewModel() {
+    val voice = VoiceInputSession(viewModelScope, voiceFactory, ai, monitor, prefs, session.currentUser?.language)
     private val _state = MutableStateFlow(AppointmentsUiState())
     val state: StateFlow<AppointmentsUiState> = _state.asStateFlow()
 
@@ -117,6 +141,42 @@ class AppointmentsViewModel @Inject constructor(
     fun retry() = load(false)
     fun setFilter(f: String) = _state.update { it.copy(filter = f) }
     fun setSearch(q: String) = _state.update { it.copy(search = q) }
+    fun setCaptureText(v: String) {
+        voice.setText(v)
+        if (_state.value.captureError != null) _state.update { it.copy(captureError = null) }
+    }
+
+    fun parseAndFill(onFilled: (ParsedAppointmentDto) -> Unit) {
+        val v = voice.state.value
+        val text = v.text.trim()
+        if (_state.value.parsing || v.isActive || v.transcribing) return
+        if (text.length < 2) {
+            _state.update { it.copy(captureError = tr("Speak or type appointment details first, e.g. “Appointment with Praja tomorrow at 5pm”.")) }
+            return
+        }
+        if (!monitor.isOnline.value) {
+            _state.update { it.copy(captureError = tr("You're offline. Connect to parse by AI, or book manually.")) }
+            return
+        }
+        viewModelScope.launch {
+            _state.update { it.copy(parsing = true, captureError = null) }
+            val req = ParseAppointmentRequest(
+                text = text,
+                language = v.parseLanguage,
+                timezone = session.currentUser?.timezone ?: TimeZone.getDefault().id,
+                referenceTime = Format.nowIso(),
+                source = if (v.usedVoice) "voice" else "text",
+            )
+            when (val res = safeApiCall { api.parse(req) }) {
+                is AppResult.Success -> {
+                    _state.update { it.copy(parsing = false) }
+                    voice.reset()
+                    onFilled(res.value.appointment)
+                }
+                is AppResult.Failure -> _state.update { it.copy(parsing = false, captureError = res.error.message) }
+            }
+        }
+    }
 
     private fun load(refresh: Boolean) {
         viewModelScope.launch {
@@ -195,17 +255,22 @@ class AppointmentsViewModel @Inject constructor(
 @Composable
 fun AppointmentsScreen(vm: AppointmentsViewModel = hiltViewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val voiceState by vm.voice.state.collectAsStateWithLifecycle()
+    val voiceActions = rememberVoiceCapture(vm.voice)
     val c = TayTheme.colors
     var sheetOpen by rememberSaveable { mutableStateOf(false) }
     var editing by remember { mutableStateOf<AppointmentDto?>(null) }
+    var prefill by remember { mutableStateOf<ParsedAppointmentDto?>(null) }
     var reschedTarget by remember { mutableStateOf<AppointmentDto?>(null) }
     var reschedTime by remember { mutableStateOf<LocalDateTime?>(null) }
+
+    VoiceConsentDialogHost(vm.voice)
 
     ScreenScaffold(
         title = tr("Appointments"),
         floatingActionButton = {
             ExtendedFloatingActionButton(
-                onClick = { editing = null; sheetOpen = true },
+                onClick = { editing = null; prefill = null; sheetOpen = true },
                 containerColor = c.brand,
                 contentColor = c.brandFg,
             ) {
@@ -231,6 +296,44 @@ fun AppointmentsScreen(vm: AppointmentsViewModel = hiltViewModel()) {
                             contentPadding = PaddingValues(start = AppDimensions.gutter, end = AppDimensions.gutter, top = 8.dp, bottom = 96.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
+                            item {
+                                TayCard {
+                                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        VoiceCaptureBox(
+                                            state = voiceState,
+                                            actions = voiceActions,
+                                            onText = vm::setCaptureText,
+                                            placeholder = tr("e.g. Appointment with Praja tomorrow at 5pm"),
+                                            fieldDescription = tr("Describe your appointment"),
+                                            micDescription = tr("Speak appointment details"),
+                                            idleHint = "",
+                                            offlineHint = tr("You're offline. Connect to parse by AI, or book manually."),
+                                            busy = state.parsing,
+                                            onSubmit = { vm.parseAndFill { editing = null; prefill = it; sheetOpen = true } },
+                                        ) {
+                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                TayButton(
+                                                    tr("Fill form"),
+                                                    { vm.parseAndFill { editing = null; prefill = it; sheetOpen = true } },
+                                                    Modifier.weight(1f),
+                                                    loading = state.parsing,
+                                                    enabled = !state.parsing && !voiceState.isActive && !voiceState.transcribing,
+                                                    leadingIcon = Lucide.Sparkles,
+                                                )
+                                                TayButton(
+                                                    tr("Book manually"),
+                                                    { editing = null; prefill = null; sheetOpen = true },
+                                                    Modifier.weight(1f),
+                                                    variant = ButtonVariant.Secondary,
+                                                    enabled = !state.parsing,
+                                                    leadingIcon = Lucide.PencilLine,
+                                                )
+                                            }
+                                        }
+                                        state.captureError?.let { InfoBanner(it, tone = Tone.Warning, icon = Lucide.CircleAlert) }
+                                    }
+                                }
+                            }
                             item {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     StatTile(tr("Pending"), "${all.count { it.status == "pending" }}", Modifier.weight(1f), Tone.Warning)
@@ -266,7 +369,7 @@ fun AppointmentsScreen(vm: AppointmentsViewModel = hiltViewModel()) {
                                         tr("No appointments yet"),
                                         body = tr("Book an appointment with a doctor, client, or specialist and track confirmation."),
                                         icon = Lucide.CalendarCheck,
-                                        action = { TayButton(tr("Book appointment"), { editing = null; sheetOpen = true }, leadingIcon = Lucide.Plus) },
+                                        action = { TayButton(tr("Book appointment"), { editing = null; prefill = null; sheetOpen = true }, leadingIcon = Lucide.Plus) },
                                     )
                                 }
                             } else {
@@ -281,7 +384,7 @@ fun AppointmentsScreen(vm: AppointmentsViewModel = hiltViewModel()) {
                                             reschedTime = Format.toLocalDateTime(a.scheduledAt) ?: LocalDateTime.now().plusHours(1)
                                         },
                                         onCancel = { vm.patch(a, status = "cancelled") },
-                                        onEdit = { editing = a; sheetOpen = true },
+                                        onEdit = { editing = a; prefill = null; sheetOpen = true },
                                         onDelete = { vm.delete(a) },
                                     )
                                 }
@@ -296,9 +399,10 @@ fun AppointmentsScreen(vm: AppointmentsViewModel = hiltViewModel()) {
     if (sheetOpen) {
         AppointmentSheet(
             initial = editing,
+            prefill = prefill,
             saving = state.saving,
-            onDismiss = { sheetOpen = false },
-            onSave = { req -> vm.save(editing?.id, req) { sheetOpen = false } },
+            onDismiss = { sheetOpen = false; prefill = null },
+            onSave = { req -> vm.save(editing?.id, req) { sheetOpen = false; prefill = null } },
         )
     }
 
@@ -393,18 +497,19 @@ private fun AppointmentCard(
 @Composable
 private fun AppointmentSheet(
     initial: AppointmentDto?,
+    prefill: ParsedAppointmentDto?,
     saving: Boolean,
     onDismiss: () -> Unit,
     onSave: (UpsertAppointmentRequest) -> Unit,
 ) {
     val defaultTime = remember { LocalDateTime.now().plusHours(2).withMinute(0).withSecond(0).withNano(0) }
-    var title by remember { mutableStateOf(initial?.title ?: "") }
-    var withPerson by remember { mutableStateOf(initial?.withPerson ?: "") }
-    var contactInfo by remember { mutableStateOf(initial?.contactInfo ?: "") }
-    var venue by remember { mutableStateOf(initial?.venue ?: "") }
-    var scheduledAt by remember { mutableStateOf<LocalDateTime?>(Format.toLocalDateTime(initial?.scheduledAt) ?: defaultTime) }
-    var duration by remember { mutableStateOf(initial?.durationMinutes ?: 30) }
-    var notes by remember { mutableStateOf(initial?.notes ?: "") }
+    var title by remember { mutableStateOf(initial?.title ?: prefill?.title ?: "") }
+    var withPerson by remember { mutableStateOf(initial?.withPerson ?: prefill?.withPerson ?: "") }
+    var contactInfo by remember { mutableStateOf(initial?.contactInfo ?: prefill?.contactInfo ?: "") }
+    var venue by remember { mutableStateOf(initial?.venue ?: prefill?.venue ?: "") }
+    var scheduledAt by remember { mutableStateOf<LocalDateTime?>(Format.toLocalDateTime(initial?.scheduledAt ?: prefill?.scheduledAt) ?: defaultTime) }
+    var duration by remember { mutableStateOf(initial?.durationMinutes ?: prefill?.durationMinutes ?: 30) }
+    var notes by remember { mutableStateOf(initial?.notes ?: prefill?.notes ?: "") }
     var error by remember { mutableStateOf<String?>(null) }
 
     TayBottomSheet(onDismiss = onDismiss, title = if (initial == null) tr("Book appointment") else tr("Edit appointment")) {

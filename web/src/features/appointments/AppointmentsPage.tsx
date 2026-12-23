@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react'
 import { CalendarCheck2, CalendarClock, Check, CheckCircle2, Clock, MapPin, Pencil, Phone, Plus, Search, Trash2, UserRound, XCircle } from 'lucide-react'
 import type { Appointment, AppointmentStatus } from '@/types/models'
-import { appointmentsApi, type UpsertAppointmentBody } from '@/api/services'
+import { appointmentsApi, type ParsedAppointment, type UpsertAppointmentBody } from '@/api/services'
 import { Badge, Button, Card, EmptyState, ErrorState, Input, PageHeader, Select, Skeleton, StatCard, Tabs, Textarea } from '@/components/ui/primitives'
 import { Modal } from '@/components/ui/Modal'
+import { QuickCaptureAppointment } from './QuickCaptureAppointment'
 import { useAsync } from '@/hooks/useAsync'
 import { fmtDate, fromLocalInput, toLocalInput } from '@/lib/format'
 import { toast } from '@/store/uiStore'
@@ -47,6 +48,7 @@ export default function AppointmentsPage() {
   const [search, setSearch] = useState('')
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<Appointment | null>(null)
+  const [prefill, setPrefill] = useState<ParsedAppointment | null>(null)
   const [rescheduleTarget, setRescheduleTarget] = useState<Appointment | null>(null)
   const [rescheduleLocal, setRescheduleLocal] = useState('')
   const [busyId, setBusyId] = useState<string | null>(null)
@@ -115,12 +117,26 @@ export default function AppointmentsPage() {
             icon={<Plus className="h-4 w-4" aria-hidden />}
             onClick={() => {
               setEditing(null)
+              setPrefill(null)
               setModalOpen(true)
             }}
           >
             {t('Book appointment')}
           </Button>
         }
+      />
+
+      <QuickCaptureAppointment
+        onFillForm={(p) => {
+          setEditing(null)
+          setPrefill(p)
+          setModalOpen(true)
+        }}
+        onManual={() => {
+          setEditing(null)
+          setPrefill(null)
+          setModalOpen(true)
+        }}
       />
 
       <div className="grid grid-cols-3 gap-3">
@@ -169,6 +185,7 @@ export default function AppointmentsPage() {
               icon={<Plus className="h-4 w-4" aria-hidden />}
               onClick={() => {
                 setEditing(null)
+                setPrefill(null)
                 setModalOpen(true)
               }}
             >
@@ -256,6 +273,7 @@ export default function AppointmentsPage() {
                       icon={<Pencil className="h-3.5 w-3.5" />}
                       onClick={() => {
                         setEditing(a)
+                        setPrefill(null)
                         setModalOpen(true)
                       }}
                     >
@@ -276,9 +294,14 @@ export default function AppointmentsPage() {
         <AppointmentModal
           open={modalOpen}
           initial={editing}
-          onClose={() => setModalOpen(false)}
+          prefill={prefill}
+          onClose={() => {
+            setModalOpen(false)
+            setPrefill(null)
+          }}
           onSaved={() => {
             setModalOpen(false)
+            setPrefill(null)
             reload()
           }}
         />
@@ -318,23 +341,25 @@ export default function AppointmentsPage() {
 function AppointmentModal({
   open,
   initial,
+  prefill,
   onClose,
   onSaved,
 }: {
   open: boolean
   initial: Appointment | null
+  prefill: ParsedAppointment | null
   onClose: () => void
   onSaved: () => void
 }) {
   const { t } = useT()
   const def = useMemo(() => defaultTime(), [])
-  const [title, setTitle] = useState(initial?.title ?? '')
-  const [withPerson, setWithPerson] = useState(initial?.withPerson ?? '')
-  const [contactInfo, setContactInfo] = useState(initial?.contactInfo ?? '')
-  const [venue, setVenue] = useState(initial?.venue ?? '')
-  const [scheduledLocal, setScheduledLocal] = useState(toLocalInput(initial?.scheduledAt ?? def))
-  const [durationMinutes, setDurationMinutes] = useState(String(initial?.durationMinutes ?? 30))
-  const [notes, setNotes] = useState(initial?.notes ?? '')
+  const [title, setTitle] = useState(initial?.title ?? prefill?.title ?? '')
+  const [withPerson, setWithPerson] = useState(initial?.withPerson ?? prefill?.withPerson ?? '')
+  const [contactInfo, setContactInfo] = useState(initial?.contactInfo ?? prefill?.contactInfo ?? '')
+  const [venue, setVenue] = useState(initial?.venue ?? prefill?.venue ?? '')
+  const [scheduledLocal, setScheduledLocal] = useState(toLocalInput(initial?.scheduledAt ?? prefill?.scheduledAt ?? def))
+  const [durationMinutes, setDurationMinutes] = useState(String(initial?.durationMinutes ?? prefill?.durationMinutes ?? 30))
+  const [notes, setNotes] = useState(initial?.notes ?? prefill?.notes ?? '')
   const [saving, setSaving] = useState(false)
   const [err, setErr] = useState<string>()
 
