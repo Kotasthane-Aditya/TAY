@@ -6,19 +6,29 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,12 +37,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import co.tay.app.core.designsystem.AppDimensions
 import co.tay.app.core.designsystem.AppShapes
@@ -42,10 +52,12 @@ import co.tay.app.core.designsystem.components.ButtonSize
 import co.tay.app.core.designsystem.components.ButtonVariant
 import co.tay.app.core.designsystem.components.EmptyState
 import co.tay.app.core.designsystem.components.SkeletonList
+import co.tay.app.core.designsystem.components.TaskCard
 import co.tay.app.core.designsystem.components.TayButton
 import co.tay.app.core.designsystem.components.TayIconButton
-import co.tay.app.core.designsystem.components.TaskCard
-import co.tay.app.domain.model.Priority
+import co.tay.app.core.i18n.I18n
+import co.tay.app.core.i18n.tr
+import co.tay.app.core.utilities.Format
 import co.tay.app.domain.model.Task
 import co.tay.app.domain.model.TaskKind
 import co.tay.app.domain.model.TaskStatus
@@ -56,16 +68,15 @@ import co.tay.app.feature.tasks.logic.CalendarLogic
 import com.composables.icons.lucide.CalendarDays
 import com.composables.icons.lucide.ChevronLeft
 import com.composables.icons.lucide.ChevronRight
+import com.composables.icons.lucide.Clock
 import com.composables.icons.lucide.Lucide
-import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
-import java.util.Locale
-import co.tay.app.core.i18n.tr
 
-/** Month grid with priority dots + the tasks of the selected day (or the whole month as an agenda). */
+/** Horizontal scrollable date strip + timeline of tasks for the selected day. */
 @Composable
 fun TaskCalendarPane(
     state: TasksUiState,
@@ -75,60 +86,233 @@ fun TaskCalendarPane(
     onOpenTask: (String) -> Unit,
     header: @Composable () -> Unit,
 ) {
-    var selected by rememberSaveable { mutableStateOf<LocalDate?>(null) }
+    val today = remember { LocalDate.now() }
+    var selected by rememberSaveable { mutableStateOf(today) }
     var rescheduling by remember { mutableStateOf<Task?>(null) }
-    val byDay = remember(state.items) { CalendarLogic.groupByDay(state.items) }
     val month = state.month
-    val today = LocalDate.now()
+    val locale = I18n.formatLocale()
+    val days = remember(month) { CalendarLogic.stripDays(month) }
+    val dayTasks = remember(state.items, selected, today) { CalendarLogic.tasksForDay(state.items, selected, today) }
+    val daysWithTasks = remember(state.items, days, today) {
+        days.filterTo(HashSet()) { d -> CalendarLogic.tasksForDay(state.items, d, today).isNotEmpty() }
+    }
 
     ContentWidth {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = AppDimensions.gutter, end = AppDimensions.gutter, top = 8.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = AppDimensions.gutter, end = AppDimensions.gutter, top = 8.dp, bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             item { header() }
             item {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(month.format(DateTimeFormatter.ofPattern("MMMM yyyy", co.tay.app.core.i18n.I18n.formatLocale())), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = TayTheme.colors.fg)
-                    TayIconButton(Lucide.ChevronLeft, tr("Previous month"), { selected = null; actions.setMonth(month.minusMonths(1)) })
-                    TayButton(tr("Today"), { selected = today.takeIf { YearMonth.from(it) == YearMonth.now() }; actions.setMonth(YearMonth.now()) }, variant = ButtonVariant.Secondary, size = ButtonSize.Sm)
-                    TayIconButton(Lucide.ChevronRight, tr("Next month"), { selected = null; actions.setMonth(month.plusMonths(1)) })
+                    Column(Modifier.weight(1f)) {
+                        Text(selected.format(DateTimeFormatter.ofPattern("MMMM yyyy", locale)), style = MaterialTheme.typography.titleMedium, color = TayTheme.colors.fg)
+                        Text(
+                            if (dayTasks.size == 1) tr("1 task") else tr("{count} tasks", "count" to dayTasks.size),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TayTheme.colors.subtle,
+                        )
+                    }
+                    TayIconButton(Lucide.ChevronLeft, tr("Previous month"), {
+                        val prev = month.minusMonths(1)
+                        actions.setMonth(prev)
+                        selected = prev.atDay(1)
+                    })
+                    TayButton(
+                        tr("Today"),
+                        { selected = today; actions.setMonth(YearMonth.from(today)) },
+                        variant = if (selected == today) ButtonVariant.Primary else ButtonVariant.Secondary,
+                        size = ButtonSize.Sm,
+                    )
+                    TayIconButton(Lucide.ChevronRight, tr("Next month"), {
+                        val next = month.plusMonths(1)
+                        actions.setMonth(next)
+                        selected = next.atDay(1)
+                    })
                 }
             }
-            item { MonthGrid(month, byDay, selected, today) { d -> selected = if (selected == d) null else d } }
+            item {
+                ScrollableDateStrip(
+                    days = days,
+                    selected = selected,
+                    today = today,
+                    daysWithTasks = daysWithTasks,
+                    onSelect = { d ->
+                        selected = d
+                        val ym = YearMonth.from(d)
+                        if (ym != month) actions.setMonth(ym)
+                    },
+                )
+            }
+            item {
+                val dateLabel = selected.format(DateTimeFormatter.ofPattern("EEEE, d MMM", locale))
+                Text(
+                    if (selected == today) tr("Today · {date}", "date" to dateLabel) else dateLabel,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = TayTheme.colors.fg,
+                )
+            }
             when {
-                state.isEmptyAndLoading -> item { SkeletonList(2) }
-                selected != null -> {
-                    val day = selected!!
-                    item {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text(day.format(DateTimeFormatter.ofPattern("EEEE, d MMM", co.tay.app.core.i18n.I18n.formatLocale())), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = TayTheme.colors.fg)
-                            TextButton({ selected = null }) { Text(tr("Whole month")) }
-                        }
-                    }
-                    val list = byDay[day].orEmpty()
-                    if (list.isEmpty()) item { Text(tr("Nothing due this day."), Modifier.fillMaxWidth().padding(vertical = 16.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium, color = TayTheme.colors.subtle) }
-                    else items(list.size, key = { "d-${list[it].id}" }) { i -> CalendarTaskItem(list[i], lookups, user, state, onOpenTask) { rescheduling = it } }
+                state.isEmptyAndLoading -> item { SkeletonList(3) }
+                dayTasks.isEmpty() -> item {
+                    EmptyState(
+                        tr("Nothing due on this day"),
+                        body = tr("Tasks scheduled for this date or carried forward will appear here."),
+                        icon = Lucide.CalendarDays,
+                    )
                 }
-                else -> {
-                    val days = CalendarLogic.daysWithTasks(month, byDay)
-                    if (days.isEmpty()) item { EmptyState(tr("Nothing due this month"), body = tr("Tasks with a deadline in this month will appear here."), icon = Lucide.CalendarDays) }
-                    days.forEach { d ->
-                        item(key = "h-$d") {
-                            Text(
-                                d.format(DateTimeFormatter.ofPattern("EEEE d MMM", co.tay.app.core.i18n.I18n.formatLocale())).uppercase(co.tay.app.core.i18n.I18n.formatLocale()).let { day -> if (d == today) tr("Today · {date}", "date" to day) else day },
-                                style = MaterialTheme.typography.labelMedium, color = if (d == today) TayTheme.colors.brand else TayTheme.colors.subtle,
-                            )
-                        }
-                        val list = byDay[d].orEmpty()
-                        items(list.size, key = { "a-$d-${list[it].id}" }) { i -> CalendarTaskItem(list[i], lookups, user, state, onOpenTask) { rescheduling = it } }
-                    }
+                else -> items(dayTasks.size, key = { "cal-${dayTasks[it].id}" }) { i ->
+                    val t = dayTasks[i]
+                    TimelineTaskRow(
+                        task = t,
+                        lookups = lookups,
+                        user = user,
+                        state = state,
+                        showConnector = i < dayTasks.lastIndex,
+                        onOpen = onOpenTask,
+                        onReschedule = { rescheduling = it },
+                    )
                 }
             }
         }
     }
+
     rescheduling?.let { t ->
         RescheduleDialog(
-            title = tr("Reschedule task"), subtitle = t.title, current = t.dueAt, busy = false, error = null, requireFuture = false,
-            onConfirm = { actions.reschedule(t, it); rescheduling = null }, onDismiss = { rescheduling = null },
+            title = tr("Reschedule task"),
+            subtitle = t.title,
+            current = t.dueAt,
+            busy = false,
+            error = null,
+            requireFuture = false,
+            onConfirm = { actions.reschedule(t, it); rescheduling = null },
+            onDismiss = { rescheduling = null },
         )
+    }
+}
+
+@Composable
+private fun ScrollableDateStrip(
+    days: List<LocalDate>,
+    selected: LocalDate,
+    today: LocalDate,
+    daysWithTasks: Set<LocalDate>,
+    onSelect: (LocalDate) -> Unit,
+) {
+    val c = TayTheme.colors
+    val listState = rememberLazyListState()
+    val locale = I18n.formatLocale()
+    val pillShape = RoundedCornerShape(24.dp)
+
+    LaunchedEffect(selected, days) {
+        val idx = days.indexOf(selected)
+        if (idx >= 0) listState.animateScrollToItem((idx - 2).coerceAtLeast(0))
+    }
+
+    LazyRow(
+        state = listState,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(AppShapes.card)
+            .background(c.surface)
+            .border(1.dp, c.border, AppShapes.card)
+            .padding(vertical = 12.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        items(days, key = { it.toString() }) { d ->
+            val isSel = d == selected
+            val isToday = d == today
+            val hasTasks = d in daysWithTasks
+            val bg = when {
+                isSel -> c.brand
+                isToday -> c.brandSoftOpaque
+                else -> c.surface2
+            }
+            val border = when {
+                isSel -> c.brand
+                isToday -> c.brand.copy(alpha = 0.45f)
+                else -> c.border
+            }
+            Column(
+                Modifier
+                    .width(58.dp)
+                    .height(80.dp)
+                    .offset(y = if (isSel) (-3).dp else 0.dp)
+                    .then(if (isSel) Modifier.shadow(6.dp, pillShape) else Modifier)
+                    .clip(pillShape)
+                    .background(bg)
+                    .border(1.dp, border, pillShape)
+                    .clickable(role = Role.Button) { onSelect(d) }
+                    .semantics {
+                        contentDescription = d.format(DateTimeFormatter.ofPattern("EEEE d MMMM", locale))
+                        this.selected = isSel
+                    }
+                    .padding(vertical = 10.dp, horizontal = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    "${d.dayOfMonth}",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = if (isSel) c.brandFg else c.fg,
+                )
+                Text(
+                    d.dayOfWeek.getDisplayName(TextStyle.SHORT, locale),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (isSel) c.brandFg.copy(alpha = 0.85f) else c.muted,
+                    maxLines = 1,
+                )
+                Box(
+                    Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(
+                            when {
+                                !hasTasks -> androidx.compose.ui.graphics.Color.Transparent
+                                isSel -> c.brandFg
+                                else -> c.brand
+                            },
+                        ),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TimelineTaskRow(
+    task: Task,
+    lookups: Lookups,
+    user: User?,
+    state: TasksUiState,
+    showConnector: Boolean,
+    onOpen: (String) -> Unit,
+    onReschedule: (Task) -> Unit,
+) {
+    val c = TayTheme.colors
+    val zone = ZoneId.systemDefault()
+    val timeLabel = remember(task.dueAt) {
+        Format.parse(task.dueAt)?.withZoneSameInstant(zone)
+            ?.format(DateTimeFormatter.ofPattern("hh:mm a", I18n.formatLocale()))
+            ?.lowercase()
+            ?: tr("Anytime")
+    }
+
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.width(64.dp).fillMaxHeight().padding(top = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                Icon(Lucide.Clock, null, Modifier.size(11.dp), tint = c.subtle)
+                Text(timeLabel, style = MaterialTheme.typography.labelSmall, color = c.muted, maxLines = 1)
+            }
+            if (showConnector) {
+                Box(Modifier.padding(top = 6.dp).width(1.5.dp).weight(1f).background(c.border))
+            }
+        }
+        Box(Modifier.weight(1f)) {
+            CalendarTaskItem(task, lookups, user, state, onOpen, onReschedule)
+        }
     }
 }
 
@@ -137,7 +321,6 @@ private fun CalendarTaskItem(t: Task, lookups: Lookups, user: User?, state: Task
     val busy = t.id in state.busyIds
     val footer: (@Composable () -> Unit)? = if (t.status != TaskStatus.Completed) {
         {
-            // On its own line (the day list shows only times), right-aligned like the "Move to…" pill on the list.
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
                 Row(
                     Modifier.heightIn(min = 32.dp).clip(AppShapes.chip).clickable(enabled = !busy, role = Role.Button) { onReschedule(t) }.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -146,51 +329,15 @@ private fun CalendarTaskItem(t: Task, lookups: Lookups, user: User?, state: Task
             }
         }
     } else null
-    TaskCard(t, { onOpen(t.id) }, Modifier.fillMaxWidth(), category = lookups.category(t.categoryId), assignees = avatarPeople(t, lookups, user?.id, user?.name), compact = true, footer = footer,
-        // The day is the heading above; task ids are for organisational tasks only (never a personal to-do).
-        showNumber = user?.id == null || !TaskKind.isIndividual(t, user.id), timeOnly = true,
+    TaskCard(
+        t, { onOpen(t.id) }, Modifier.fillMaxWidth(),
+        category = lookups.category(t.categoryId),
+        assignees = avatarPeople(t, lookups, user?.id, user?.name),
+        compact = true,
+        footer = footer,
+        showNumber = user?.id == null || !TaskKind.isIndividual(t, user.id),
+        timeOnly = true,
     )
-}
-
-@Composable
-private fun MonthGrid(month: YearMonth, byDay: Map<LocalDate, List<Task>>, selectedDay: LocalDate?, today: LocalDate, onSelect: (LocalDate) -> Unit) {
-    val c = TayTheme.colors
-    val days = remember(month) { CalendarLogic.gridDays(month) }
-    Column(Modifier.fillMaxWidth().clip(AppShapes.card).background(c.surface).border(1.dp, c.border, AppShapes.card).padding(4.dp)) {
-        Row(Modifier.fillMaxWidth()) {
-            (0..6).map { DayOfWeek.MONDAY.plus(it.toLong()) }.forEach { d ->
-                Text(d.getDisplayName(TextStyle.SHORT, co.tay.app.core.i18n.I18n.formatLocale()), Modifier.weight(1f).padding(vertical = 6.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall, color = c.subtle, maxLines = 1)
-            }
-        }
-        days.chunked(7).forEach { week ->
-            Row(Modifier.fillMaxWidth()) {
-                week.forEach { d ->
-                    val list = byDay[d].orEmpty()
-                    val inMonth = YearMonth.from(d) == month
-                    val isSel = d == selectedDay
-                    Column(
-                        Modifier.weight(1f).heightIn(min = 48.dp).padding(1.dp).clip(AppShapes.control)
-                            .background(if (isSel) c.brandSoftOpaque else c.surface)
-                            .clickable(role = Role.Button) { onSelect(d) }
-                            .semantics { contentDescription = tr("{date}, {count, plural, one {# task} other {# tasks}}", "date" to d.format(DateTimeFormatter.ofPattern("EEEE d MMMM", co.tay.app.core.i18n.I18n.formatLocale())), "count" to list.size); this.selected = isSel },
-                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-                    ) {
-                        Box(Modifier.size(26.dp).clip(CircleShape).background(if (d == today) c.brand else androidx.compose.ui.graphics.Color.Transparent), contentAlignment = Alignment.Center) {
-                            Text(
-                                "${d.dayOfMonth}", style = MaterialTheme.typography.labelMedium,
-                                color = when { d == today -> c.brandFg; inMonth -> c.fg; else -> c.subtle },
-                            )
-                        }
-                        Row(Modifier.padding(top = 2.dp).heightIn(min = 6.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                            list.take(3).forEach { t ->
-                                Box(Modifier.size(6.dp).clip(CircleShape).background(when (t.priority) { Priority.High -> c.danger; Priority.Medium -> c.warning; Priority.Low -> c.info }))
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
 }
 
 /** "1 task" / "5 tasks": the shown count is the larger of the server total and what is already loaded, and the plural follows that same number. */

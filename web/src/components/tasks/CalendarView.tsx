@@ -1,51 +1,95 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { addMonths, eachDayOfInterval, endOfMonth, endOfWeek, format, isSameDay, isSameMonth, isToday, startOfMonth, startOfWeek } from 'date-fns'
-import { CalendarDays, ChevronLeft, ChevronRight, X } from 'lucide-react'
-import type { Priority, Task } from '@/types/models'
-import { Button, Card, EmptyState } from '@/components/ui/primitives'
+import { addDays, addMonths, eachDayOfInterval, endOfMonth, format, isSameDay, startOfDay, startOfMonth, subDays } from 'date-fns'
+import { CalendarDays, ChevronLeft, ChevronRight, Clock } from 'lucide-react'
+import type { Task } from '@/types/models'
+import { Button, EmptyState } from '@/components/ui/primitives'
 import { cn, fmtDate, fmtPattern } from '@/lib/format'
 import { useAuthStore } from '@/store/authStore'
 import { taskCommands } from '@/store/taskStore'
 import { toast } from '@/store/uiStore'
-import { TaskCard } from './TaskBits'
+import { CategoryChip, PriorityBadge, StatusBadge, TaskAssignees } from './TaskBits'
 import { canManageTask } from './taskActions'
 import { useT } from '@/i18n'
 
-const CHIP: Record<Priority, string> = {
-  high: 'bg-danger-soft text-danger border-danger/30',
-  medium: 'bg-warning-soft text-warning border-warning/30',
-  low: 'bg-info-soft text-info border-info/30',
-}
-const MAX_CHIPS = 3
 const dayKey = (d: Date) => format(d, 'yyyy-MM-dd')
 
-/** Visible range for a month grid (Mon–Sun weeks). Use for dueFrom/dueTo. */
+/** Visible query range for calendar tasks (includes prior 30 days so incomplete/overdue tasks carry forward). */
 export function calendarRange(month: Date) {
-  return { from: startOfWeek(startOfMonth(month), { weekStartsOn: 1 }), to: endOfWeek(endOfMonth(month), { weekStartsOn: 1 }) }
+  return { from: subDays(startOfMonth(month), 30), to: addDays(endOfMonth(month), 7) }
+}
+
+/**
+ * Tasks shown for [selectedDay]:
+ * - Past day (< today): tasks due on that day (or completed on that day if undated).
+ * - Today (== today): tasks due today + incomplete/overdue tasks from earlier days.
+ * - Future day (> today): tasks due on that day + incomplete/due tasks from earlier days.
+ * Completed tasks from previous days never carry forward into today or future days.
+ */
+export function tasksForCalendarDay(tasks: Task[], selectedDay: Date, today: Date = new Date()): Task[] {
+  const selKey = dayKey(startOfDay(selectedDay))
+  const todayKey = dayKey(startOfDay(today))
+
+  return tasks
+    .filter((task) => {
+      const dueKey = task.dueAt ? dayKey(new Date(task.dueAt)) : undefined
+      const completedKey = task.completedAt ? dayKey(new Date(task.completedAt)) : undefined
+      const done = task.status === 'completed'
+
+      if (selKey < todayKey) {
+        return dueKey === selKey || (!dueKey && completedKey === selKey)
+      }
+      if (selKey === todayKey) {
+        return dueKey === selKey || (dueKey != null && dueKey < todayKey && !done)
+      }
+      return dueKey === selKey || (dueKey != null && dueKey < selKey && !done)
+    })
+    .sort((a, b) => (a.dueAt ?? '').localeCompare(b.dueAt ?? ''))
 }
 
 export function CalendarView({ tasks, month, onMonthChange }: { tasks: Task[]; month: Date; onMonthChange: (d: Date) => void }) {
   const { t } = useT()
   const user = useAuthStore((s) => s.user)
-  const [selected, setSelected] = useState<Date>()
+  const today = useMemo(() => startOfDay(new Date()), [])
+  const [selected, setSelected] = useState<Date>(() => today)
   const [dragId, setDragId] = useState<string>()
   const [overKey, setOverKey] = useState<string>()
+  const stripRef = useRef<HTMLDivElement>(null)
+  const selectedPillRef = useRef<HTMLButtonElement>(null)
 
+  // Show a rich scrollable range covering the active month (plus padding days around it).
   const days = useMemo(() => {
-    const { from, to } = calendarRange(month)
-    return eachDayOfInterval({ start: from, end: to })
+    const start = subDays(startOfMonth(month), 7)
+    const end = addDays(endOfMonth(month), 7)
+    return eachDayOfInterval({ start, end })
   }, [month])
-  const byDay = useMemo(() => {
-    const m = new Map<string, Task[]>()
-    for (const task of tasks) {
-      if (!task.dueAt) continue
-      const k = dayKey(new Date(task.dueAt))
-      m.set(k, [...(m.get(k) ?? []), task])
+
+  useEffect(() => {
+    selectedPillRef.current?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })
+  }, [selected, month])
+
+  const dayHasTasks = useMemo(() => {
+    const set = new Set<string>()
+    for (const d of days) {
+      if (tasksForCalendarDay(tasks, d, today).length > 0) set.add(dayKey(d))
     }
-    for (const list of m.values()) list.sort((a, b) => a.dueAt!.localeCompare(b.dueAt!))
-    return m
-  }, [tasks])
+    return set
+  }, [tasks, days, today])
+
+  const selectedTasks = useMemo(() => tasksForCalendarDay(tasks, selected, today), [tasks, selected, today])
+
+  function selectDay(d: Date) {
+    const clean = startOfDay(d)
+    setSelected(clean)
+    if (clean.getMonth() !== month.getMonth() || clean.getFullYear() !== month.getFullYear()) {
+      onMonthChange(startOfMonth(clean))
+    }
+  }
+
+  function jumpToday() {
+    setSelected(today)
+    onMonthChange(startOfMonth(today))
+  }
 
   async function reschedule(taskId: string, day: Date) {
     const task = tasks.find((x) => x.id === taskId)
@@ -66,168 +110,181 @@ export function CalendarView({ tasks, month, onMonthChange }: { tasks: Task[]; m
     }
   }
 
-  const selectedTasks = selected ? (byDay.get(dayKey(selected)) ?? []) : []
-  const monthDays = days.filter((d) => isSameMonth(d, month) && byDay.has(dayKey(d)))
+  const selIsToday = isSameDay(selected, today)
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-5">
+      {/* Month header & navigation */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold text-fg" aria-live="polite">
-          {fmtPattern(month, 'MMMM yyyy', { month: 'long', year: 'numeric' })}
-        </h2>
-        <div className="flex items-center gap-1">
-          <Button variant="secondary" size="icon" aria-label={t('Previous month')} onClick={() => onMonthChange(addMonths(month, -1))}>
+        <div className="flex items-baseline gap-2.5">
+          <h2 className="text-lg font-semibold text-fg" aria-live="polite">
+            {fmtPattern(selected, 'MMMM yyyy', { month: 'long', year: 'numeric' })}
+          </h2>
+          <span className="text-xs font-medium text-subtle">
+            {selectedTasks.length} {selectedTasks.length === 1 ? t('task') : t('tasks')}
+          </span>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <Button variant="secondary" size="icon" aria-label={t('Previous month')} onClick={() => { const prev = addMonths(month, -1); onMonthChange(prev); setSelected(startOfMonth(prev)) }}>
             <ChevronLeft className="h-4 w-4" />
           </Button>
-          <Button variant="secondary" size="sm" onClick={() => onMonthChange(new Date())}>
-            {t('Today')}</Button>
-          <Button variant="secondary" size="icon" aria-label={t('Next month')} onClick={() => onMonthChange(addMonths(month, 1))}>
+          <Button variant={selIsToday ? 'primary' : 'secondary'} size="sm" onClick={jumpToday}>
+            {t('Today')}
+          </Button>
+          <Button variant="secondary" size="icon" aria-label={t('Next month')} onClick={() => { const next = addMonths(month, 1); onMonthChange(next); setSelected(startOfMonth(next)) }}>
             <ChevronRight className="h-4 w-4" />
           </Button>
         </div>
       </div>
 
-      {/* Desktop month grid */}
-      <div className="hidden gap-4 sm:flex">
-        <div className="min-w-0 flex-1 overflow-hidden rounded-[var(--radius-card)] border border-border bg-surface">
-          <div className="grid grid-cols-7 border-b border-border bg-surface-2 text-center text-xs font-medium text-subtle">
-            {days.slice(0, 7).map((d) => (
-              <div key={dayKey(d)} className="py-2">
-                {fmtPattern(d, 'EEE', { weekday: 'short' })}
-              </div>
-            ))}
-          </div>
-          <div className="grid grid-cols-7">
-            {days.map((d, i) => {
-              const k = dayKey(d)
-              const list = byDay.get(k) ?? []
-              const inMonth = isSameMonth(d, month)
-              const isSel = selected && isSameDay(d, selected)
-              return (
-                <div
-                  key={k}
-                  onDragOver={(e) => {
-                    e.preventDefault()
-                    setOverKey(k)
-                  }}
-                  onDragLeave={(e) => {
-                    if (!e.currentTarget.contains(e.relatedTarget as Node)) setOverKey(undefined)
-                  }}
-                  onDrop={(e) => {
-                    e.preventDefault()
-                    setOverKey(undefined)
-                    const id = e.dataTransfer.getData('text/plain') || dragId
-                    setDragId(undefined)
-                    if (id) void reschedule(id, d)
-                  }}
-                  onClick={() => setSelected(d)}
+      {/* Horizontal scrollable date strip */}
+      <div className="rounded-[var(--radius-card)] border border-border bg-surface p-3 shadow-[var(--shadow-card)]">
+        <div
+          ref={stripRef}
+          className="scroll-thin flex items-center gap-2.5 overflow-x-auto px-1 py-2"
+          role="listbox"
+          aria-label={t('Select date')}
+        >
+          {days.map((d) => {
+            const k = dayKey(d)
+            const isSel = isSameDay(d, selected)
+            const isCurToday = isSameDay(d, today)
+            const hasTasks = dayHasTasks.has(k)
+            const isOver = overKey === k
+
+            return (
+              <button
+                key={k}
+                ref={isSel ? selectedPillRef : undefined}
+                type="button"
+                role="option"
+                aria-selected={isSel}
+                onClick={() => selectDay(d)}
+                onDragOver={(e) => {
+                  e.preventDefault()
+                  setOverKey(k)
+                }}
+                onDragLeave={() => setOverKey(undefined)}
+                onDrop={(e) => {
+                  e.preventDefault()
+                  setOverKey(undefined)
+                  const id = e.dataTransfer.getData('text/plain') || dragId
+                  setDragId(undefined)
+                  if (id) void reschedule(id, d)
+                }}
+                className={cn(
+                  'group flex min-w-[58px] shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-3xl border px-3 py-3 transition-all focus:ring-2 focus:ring-brand-soft focus:outline-none',
+                  isSel
+                    ? '-translate-y-1 border-brand bg-brand text-brand-fg shadow-md'
+                    : isCurToday
+                      ? 'border-brand/50 bg-brand-soft/40 text-fg hover:-translate-y-0.5'
+                      : 'border-border bg-surface-2 text-fg hover:-translate-y-0.5 hover:border-brand/40',
+                  isOver && 'ring-2 ring-brand',
+                )}
+              >
+                <span className={cn('text-base font-bold leading-none', isSel ? 'text-brand-fg' : 'text-fg')}>
+                  {format(d, 'd')}
+                </span>
+                <span className={cn('text-xs font-medium', isSel ? 'text-brand-fg/85' : 'text-muted')}>
+                  {fmtPattern(d, 'EEE', { weekday: 'short' })}
+                </span>
+                <span
                   className={cn(
-                    'flex min-h-28 cursor-pointer flex-col gap-1 border-border p-1.5 transition-colors',
-                    i % 7 !== 6 && 'border-r',
-                    i < days.length - 7 && 'border-b',
-                    !inMonth && 'bg-surface-2/60',
-                    isSel && 'bg-brand-soft',
-                    overKey === k && 'ring-2 ring-brand ring-inset',
+                    'mt-0.5 h-1.5 w-1.5 rounded-full transition-opacity',
+                    hasTasks ? (isSel ? 'bg-brand-fg' : 'bg-brand') : 'opacity-0',
                   )}
-                >
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      setSelected(d)
-                    }}
-                    aria-label={t('{date}, {count, plural, one {# task} other {# tasks}}', { date: fmtPattern(d, 'EEEE d MMMM', { weekday: 'long', day: 'numeric', month: 'long' }), count: list.length })}
-                    aria-pressed={!!isSel}
-                    className={cn(
-                      'flex h-6 w-6 items-center justify-center self-end rounded-full text-xs font-medium',
-                      isToday(d) ? 'bg-brand text-brand-fg' : inMonth ? 'text-fg hover:bg-surface-2' : 'text-subtle',
-                    )}
-                  >
-                    {format(d, 'd')}
-                  </button>
-                  {list.slice(0, MAX_CHIPS).map((tk) => (
-                    <Link
-                      key={tk.id}
-                      to={`/app/tasks/${tk.id}`}
-                      draggable
-                      onClick={(e) => e.stopPropagation()}
-                      onDragStart={(e) => {
-                        e.dataTransfer.setData('text/plain', tk.id)
-                        e.dataTransfer.effectAllowed = 'move'
-                        setDragId(tk.id)
-                      }}
-                      onDragEnd={() => setDragId(undefined)}
-                      title={t('{title} — {time}', { title: tk.title, time: fmtPattern(new Date(tk.dueAt!), 'h:mm a', { hour: 'numeric', minute: '2-digit' }) })}
-                      className={cn('truncate rounded border px-1.5 py-0.5 text-[11px] font-medium', CHIP[tk.priority], tk.status === 'completed' && 'line-through opacity-60', dragId === tk.id && 'opacity-40')}
-                    >
-                      {tk.title}
-                    </Link>
-                  ))}
-                  {list.length > MAX_CHIPS && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        setSelected(d)
-                      }}
-                      className="text-left text-[11px] font-medium text-brand hover:underline"
-                    >
-                      {t('+{count} more', { count: list.length - MAX_CHIPS })}
-                    </button>
+                  aria-hidden
+                />
+              </button>
+            )
+          })}
+        </div>
+      </div>
+
+      {/* Selected day header */}
+      <div className="flex items-center justify-between">
+        <h3 className="text-sm font-semibold text-fg">
+          {selIsToday ? t('Today') + ' · ' : ''}
+          {fmtPattern(selected, 'EEEE, d MMM', { weekday: 'long', day: 'numeric', month: 'short' })}
+        </h3>
+      </div>
+
+      {/* Timeline list for selected day */}
+      {selectedTasks.length === 0 ? (
+        <EmptyState
+          icon={<CalendarDays className="h-5 w-5" />}
+          title={t('Nothing due on this day')}
+          body={t('Tasks scheduled for this date or carried forward will appear here.')}
+        />
+      ) : (
+        <div className="space-y-3">
+          {selectedTasks.map((task, idx) => {
+            const timeLabel = task.dueAt ? format(new Date(task.dueAt), 'hh:mm a').toLowerCase() : t('Anytime')
+            const isCarried = task.dueAt && dayKey(new Date(task.dueAt)) < dayKey(selected) && task.status !== 'completed'
+
+            return (
+              <div key={task.id} className="flex items-stretch gap-3 sm:gap-4">
+                {/* Timeline column */}
+                <div className="flex w-16 shrink-0 flex-col items-center pt-3 text-right sm:w-20">
+                  <span className="inline-flex items-center gap-1 text-xs font-medium text-muted">
+                    <Clock className="h-3 w-3 shrink-0 text-subtle" aria-hidden />
+                    {timeLabel}
+                  </span>
+                  {idx < selectedTasks.length - 1 && (
+                    <div className="mt-2 w-px flex-1 border-l border-dashed border-border" aria-hidden />
                   )}
                 </div>
-              )
-            })}
-          </div>
-        </div>
 
-        {selected && (
-          <aside className="w-72 shrink-0" aria-label={t('Tasks on {value}', { value: fmtPattern(selected, 'd MMMM', { day: 'numeric', month: 'long' }) })}>
-            <Card className="p-3">
-              <div className="mb-2 flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-fg">{fmtPattern(selected, 'EEEE, d MMM', { weekday: 'long', day: 'numeric', month: 'short' })}</h3>
-                <button onClick={() => setSelected(undefined)} className="rounded p-1 text-subtle hover:bg-surface-2 hover:text-fg" aria-label={t('Close day panel')}>
-                  <X className="h-4 w-4" />
-                </button>
+                {/* Task card */}
+                <Link
+                  to={`/app/tasks/${task.id}`}
+                  draggable={!!task.dueAt}
+                  onDragStart={(e) => {
+                    e.dataTransfer.setData('text/plain', task.id)
+                    setDragId(task.id)
+                  }}
+                  onDragEnd={() => {
+                    setDragId(undefined)
+                    setOverKey(undefined)
+                  }}
+                  className={cn(
+                    'flex min-w-0 flex-1 flex-col gap-2.5 rounded-2xl border border-border bg-surface p-4 shadow-[var(--shadow-card)] transition-all hover:border-brand/50 hover:shadow-md',
+                    task.status === 'completed' && 'opacity-75',
+                  )}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <StatusBadge status={task.status} />
+                      <PriorityBadge priority={task.priority} />
+                      {isCarried && (
+                        <span className="rounded-full bg-warning-soft px-2 py-0.5 text-[11px] font-medium text-warning">
+                          {t('Due from {date}', { date: fmtDate(task.dueAt!, false) })}
+                        </span>
+                      )}
+                    </div>
+                    <TaskAssignees ids={task.assigneeIds} />
+                  </div>
+
+                  <div className="min-w-0">
+                    <p className={cn('truncate text-sm font-semibold text-fg', task.status === 'completed' && 'line-through text-muted')}>
+                      {task.title}
+                    </p>
+                    {task.description && (
+                      <p className="mt-0.5 truncate text-xs text-muted">{task.description}</p>
+                    )}
+                  </div>
+
+                  {task.categoryId && (
+                    <div className="flex items-center gap-2">
+                      <CategoryChip categoryId={task.categoryId} />
+                    </div>
+                  )}
+                </Link>
               </div>
-              {selectedTasks.length ? (
-                <ul className="space-y-2">
-                  {selectedTasks.map((tk) => (
-                    <li key={tk.id}>
-                      <TaskCard task={tk} compact />
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="py-6 text-center text-sm text-subtle">{t('Nothing due this day.')}</p>
-              )}
-            </Card>
-          </aside>
-        )}
-      </div>
-
-      {/* Mobile agenda */}
-      <div className="sm:hidden">
-        {monthDays.length ? (
-          <ol className="space-y-4">
-            {monthDays.map((d) => (
-              <li key={dayKey(d)}>
-                <h3 className={cn('mb-1.5 text-xs font-semibold tracking-wide uppercase', isToday(d) ? 'text-brand' : 'text-subtle')}>{isToday(d) ? t('Today · {date}', { date: fmtPattern(d, 'EEEE d MMM', { weekday: 'long', day: 'numeric', month: 'short' }) }) : fmtPattern(d, 'EEEE d MMM', { weekday: 'long', day: 'numeric', month: 'short' })}</h3>
-                <ul className="space-y-2">
-                  {byDay.get(dayKey(d))!.map((tk) => (
-                    <li key={tk.id}>
-                      <TaskCard task={tk} compact />
-                    </li>
-                  ))}
-                </ul>
-              </li>
-            ))}
-          </ol>
-        ) : (
-          <EmptyState icon={<CalendarDays className="h-5 w-5" />} title={t('Nothing due this month')} body={t('Tasks with a deadline in this month will appear here.')} />
-        )}
-      </div>
-      <p className="hidden text-xs text-subtle sm:block">{t('Tip: drag a task to another day to reschedule it (the time of day is kept).')}</p>
+            )
+          })}
+        </div>
+      )}
     </div>
   )
 }

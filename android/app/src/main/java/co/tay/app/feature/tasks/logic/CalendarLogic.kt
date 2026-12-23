@@ -2,6 +2,7 @@ package co.tay.app.feature.tasks.logic
 
 import co.tay.app.core.utilities.Format
 import co.tay.app.domain.model.Task
+import co.tay.app.domain.model.TaskStatus
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -11,12 +12,42 @@ import java.time.temporal.TemporalAdjusters
 
 /** Month grid maths for the Tasks calendar view (web `CalendarView`: Monday-first weeks). */
 object CalendarLogic {
-    /** First and last day of the visible grid (whole Mon–Sun weeks around [month]). */
+    /** Visible query range around [month] (includes prior 30 days so incomplete/overdue tasks carry forward). */
     fun range(month: YearMonth): Pair<LocalDate, LocalDate> {
-        val start = month.atDay(1).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-        val end = month.atEndOfMonth().with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY))
+        val start = month.atDay(1).minusDays(30)
+        val end = month.atEndOfMonth().plusDays(7)
         return start to end
     }
+
+    /** Days shown in the horizontal scrollable date strip for [month]. */
+    fun stripDays(month: YearMonth): List<LocalDate> {
+        val from = month.atDay(1).minusDays(7)
+        val to = month.atEndOfMonth().plusDays(7)
+        return generateSequence(from) { it.plusDays(1) }.takeWhile { !it.isAfter(to) }.toList()
+    }
+
+    /**
+     * Tasks shown for [selectedDay]:
+     * - Past day (< today): tasks due on that day (or completed on that day if undated).
+     * - Today (== today): tasks due today + incomplete/overdue tasks from earlier days.
+     * - Future day (> today): tasks due on that day + incomplete/due tasks from earlier days.
+     * Completed tasks from previous days never carry forward into today or future days.
+     */
+    fun tasksForDay(
+        tasks: List<Task>,
+        selectedDay: LocalDate,
+        today: LocalDate = LocalDate.now(),
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): List<Task> = tasks.filter { t ->
+        val dueDay = Format.parse(t.dueAt)?.withZoneSameInstant(zone)?.toLocalDate()
+        val completedDay = Format.parse(t.completedAt)?.withZoneSameInstant(zone)?.toLocalDate()
+        val done = t.status == TaskStatus.Completed
+        when {
+            selectedDay.isBefore(today) -> dueDay == selectedDay || (dueDay == null && completedDay == selectedDay)
+            selectedDay == today -> dueDay == today || (dueDay != null && dueDay.isBefore(today) && !done)
+            else -> dueDay == selectedDay || (dueDay != null && dueDay.isBefore(selectedDay) && !done)
+        }
+    }.sortedBy { it.dueAt ?: "" }
 
     fun gridDays(month: YearMonth): List<LocalDate> {
         val (from, to) = range(month)
