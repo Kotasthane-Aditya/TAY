@@ -1,27 +1,42 @@
 package co.tay.app.feature.capture
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -37,12 +52,15 @@ import co.tay.app.core.designsystem.components.InfoBanner
 import co.tay.app.core.designsystem.components.Option
 import co.tay.app.core.designsystem.components.TayBadge
 import co.tay.app.core.designsystem.components.TayButton
-import co.tay.app.core.designsystem.components.TayIconButton
+import co.tay.app.core.designsystem.components.TayDropdown
 import co.tay.app.core.designsystem.components.TayTextField
 import co.tay.app.core.designsystem.components.Tone
 import co.tay.app.core.i18n.tr
+import co.tay.app.core.voice.AudioVisualizer
 import co.tay.app.core.voice.MicPermissionDialogs
 import co.tay.app.core.voice.SpeechConsentDialog
+import co.tay.app.core.voice.SpeechLogic
+import co.tay.app.core.voice.rememberReducedMotion
 import co.tay.app.core.voice.WavFormat
 import co.tay.app.core.voice.rememberMicPermission
 import co.tay.app.data.remote.dto.SpeechConsent
@@ -99,49 +117,101 @@ fun VoiceCaptureBox(
     buttons: @Composable () -> Unit,
 ) {
     val c = TayTheme.colors
+    var mode by rememberSaveable { mutableStateOf(CaptureMode.Voice) }
+    val liveText = if (state.dictating && state.interim.isNotBlank()) "${state.text} ${state.interim}".trim() else state.text
     // The microphone cannot keep running behind a screen or card that went away.
     DisposableEffect(Unit) { onDispose { actions.leave() } }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        TayTextField(
-            value = if (state.dictating && state.interim.isNotBlank()) "${state.text} ${state.interim}".trim() else state.text,
-            onValueChange = onText,
-            placeholder = placeholder,
-            maxLength = 500,
-            enabled = !busy && !state.listening && !state.transcribing,
-            imeAction = ImeAction.Done,
-            onImeAction = onSubmit,
-            trailing = if (state.micUsable) ({
-                TayIconButton(
-                    if (state.listening) Lucide.Square else Lucide.Mic, if (state.listening) tr("Stop recording") else micDescription, actions.onMic,
-                    enabled = (state.micAllowed && !busy) || state.isActive, tint = if (state.listening) c.danger else c.muted,
-                )
-            }) else null,
-            modifier = Modifier.semantics { contentDescription = fieldDescription },
-        )
-        // Voice language: the same persisted choice as the Voice assistant and Settings, in one compact scrollable row.
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(14.dp)) {
         ChoiceChips(
-            options = VoiceChips.languageOptions(state.language).map { Option(it, VoiceChips.chipLabel(it), enabled = !state.isActive && !state.transcribing) },
-            selected = setOf(state.language), onToggle = actions.setLanguage, scrollable = true,
-            modifier = Modifier.semantics { contentDescription = tr("Voice language") },
+            options = listOf(Option(CaptureMode.Voice, tr("Voice"), enabled = true), Option(CaptureMode.Type, tr("Type"))),
+            selected = setOf(mode), onToggle = { mode = it },
+            modifier = Modifier.semantics { contentDescription = tr("Input mode") },
+        )
+        TayDropdown(
+            options = VoiceLanguages.all.map { Option(it.code, it.label, hint = if (it.serverCapable) null else VoiceLanguages.ON_DEVICE_ONLY_HINT) },
+            selected = state.language, onSelected = actions.setLanguage,
+            label = tr("Voice language"), enabled = !state.isActive && !state.transcribing,
         )
         if (state.plan == VoiceMode.BlockedAutoOnDevice) {
             InfoBanner(VoicePlanner.AUTO_BLOCKED_MESSAGE, tone = Tone.Warning, icon = Lucide.CircleAlert)
             if (state.speechConfig?.enabled == true && state.online && state.speechConfig.consent.status != SpeechConsent.GRANTED) {
                 TayButton(tr("Allow voice transcription"), actions.allowTranscription, size = ButtonSize.Sm, variant = ButtonVariant.Secondary, leadingIcon = Lucide.Mic)
             }
-        } else if (!state.micUsable) {
+        } else if (!state.micUsable && mode == CaptureMode.Voice) {
             InfoBanner(tr("Voice dictation isn't available on this device. Type instead."), tone = Tone.Warning, icon = Lucide.CircleAlert)
         }
-        if (state.isRecording || state.transcribing) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
-                if (state.transcribing) {
+        if (mode == CaptureMode.Voice) {
+            val reduced = rememberReducedMotion()
+            val pulse = rememberInfiniteTransition(label = "boxPulse")
+            val ring by pulse.animateFloat(1f, 1.45f, infiniteRepeatable(tween(1400), RepeatMode.Restart), label = "boxRing")
+            val ringAlpha by pulse.animateFloat(0.35f, 0f, infiniteRepeatable(tween(1400), RepeatMode.Restart), label = "boxRingAlpha")
+            val micEnabled = (state.micAllowed && !busy && state.micUsable) || state.isActive
+            val micLabel = if (state.listening) tr("Stop recording") else micDescription
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.size(128.dp).alpha(if (micEnabled) 1f else 0.45f), contentAlignment = Alignment.Center) {
+                    if (state.listening && !reduced) Box(Modifier.size(92.dp).scale(ring).alpha(ringAlpha).clip(CircleShape).background(c.brand))
+                    if (state.listening) Box(Modifier.size(92.dp).scale(1f + state.level * 0.25f).alpha(0.18f).clip(CircleShape).background(c.danger))
+                    Box(
+                        Modifier.size(92.dp).clip(CircleShape).background(if (state.listening) c.danger else c.brand)
+                            .clickable(enabled = micEnabled, role = Role.Button, onClickLabel = micLabel, onClick = actions.onMic)
+                            .semantics { contentDescription = micLabel; if (!micEnabled) disabled() },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(if (state.listening) Lucide.Square else Lucide.Mic, null, Modifier.size(if (state.listening) 32.dp else 40.dp), tint = if (state.listening) androidx.compose.ui.graphics.Color.White else c.brandFg)
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(if (state.listening) c.danger else c.surface3))
+                        Text(
+                            when {
+                                state.transcribing -> tr("Transcribing…")
+                                state.listening -> if (state.isRecording) tr("Recording") else tr("Listening")
+                                state.elapsedMs > 0 -> tr("Recorded")
+                                else -> tr("Tap to speak")
+                            },
+                            style = MaterialTheme.typography.labelLarge, color = if (state.listening) c.danger else c.muted,
+                        )
+                    }
+                    val clock = if (state.isRecording || (state.plan == VoiceMode.Server && state.elapsedMs > 0)) TranscribeLogic.clockWithLimit(state.elapsedMs, WavFormat.MAX_DURATION_MS) else SpeechLogic.clock(state.elapsedMs)
+                    Text(clock, style = MaterialTheme.typography.labelLarge, color = c.fg)
+                }
+                AudioVisualizer(state.level, state.listening, Modifier.fillMaxWidth())
+            }
+            if (state.transcribing) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = c.brand)
                     Text(tr("Transcribing…"), style = MaterialTheme.typography.bodyMedium, color = c.fg)
-                } else {
-                    Box(Modifier.size(8.dp).clip(CircleShape).background(c.danger))
-                    Text(tr("Recording ") + TranscribeLogic.clockWithLimit(state.elapsedMs, WavFormat.MAX_DURATION_MS), style = MaterialTheme.typography.labelLarge, color = c.danger)
                 }
             }
+            TayTextField(
+                value = liveText,
+                onValueChange = onText,
+                label = tr("Transcript"),
+                placeholder = tr("Your words will appear here…"),
+                singleLine = false,
+                minLines = 3,
+                maxLines = 6,
+                maxLength = 500,
+                enabled = !busy && !state.listening && !state.transcribing,
+                imeAction = ImeAction.Done,
+                onImeAction = onSubmit,
+                modifier = Modifier.semantics { contentDescription = fieldDescription },
+            )
+        } else {
+            TayTextField(
+                value = liveText,
+                onValueChange = onText,
+                placeholder = placeholder,
+                singleLine = false,
+                minLines = 3,
+                maxLines = 6,
+                maxLength = 500,
+                enabled = !busy && !state.listening && !state.transcribing,
+                imeAction = ImeAction.Done,
+                onImeAction = onSubmit,
+                modifier = Modifier.semantics { contentDescription = fieldDescription },
+            )
         }
         state.recordingNotice?.let { InfoBanner(it, tone = Tone.Warning, icon = Lucide.Info) }
         state.transcribeNotice?.let { n ->
@@ -154,15 +224,7 @@ fun VoiceCaptureBox(
         }
         if (!state.transcribing) state.detectedLanguage?.let { TayBadge(tr("Detected: {shortLabel}", "shortLabel" to VoiceLanguages.shortLabel(it)), tone = Tone.Info) }
         buttons()
-        Text(
-            when {
-                state.dictating -> state.interim.ifBlank { tr("Listening…") }
-                state.isRecording -> tr("Recording. Tap the stop button when you're done.")
-                !state.online -> offlineHint
-                else -> idleHint + (hint(state)?.let { " $it" } ?: "")
-            },
-            style = MaterialTheme.typography.bodySmall, color = if (state.listening) c.fg else c.subtle,
-        )
+        if (!state.online) Text(offlineHint, style = MaterialTheme.typography.bodySmall, color = c.subtle)
         state.speechIssue?.let { issue ->
             InfoBanner(issue.message, tone = if (issue.fallbackToTyping) Tone.Danger else Tone.Warning, icon = Lucide.CircleAlert)
             if (issue.fallbackToTyping) TayButton(tr("Type instead"), actions.dismissIssue, variant = ButtonVariant.Ghost, size = ButtonSize.Sm)

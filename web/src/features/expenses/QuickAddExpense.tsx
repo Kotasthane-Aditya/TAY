@@ -1,6 +1,6 @@
 // "Rough book" quick add: type or dictate "Spent 450 on a cab", confirm the parsed entries, save.
 import { useRef, useState } from 'react'
-import { AlertCircle, Info, Mic, PencilLine, Plus, RotateCcw, Square } from 'lucide-react'
+import { AlertCircle, Info, Keyboard, Mic, PencilLine, Plus, RotateCcw, Square } from 'lucide-react'
 import type { ExpenseCandidate } from '@/api/contracts'
 import { ApiError } from '@/api/http'
 import { aiApi } from '@/api/services'
@@ -8,10 +8,10 @@ import { ExpenseDraftCard } from '@/components/expenses/ExpenseDraftCard'
 import { expenseDraftIssues, parseAmountInput, toExpenseDraft, type ExpenseDraft } from '@/components/expenses/expenseDraft'
 import { ProviderBadge } from '@/components/intake/ProviderBadge'
 import { SpeechConsentDialog } from '@/components/intake/SpeechConsentDialog'
-import { Badge, Button, Card, Spinner } from '@/components/ui/primitives'
+import { Badge, Button, Card, Segmented, Spinner, Textarea } from '@/components/ui/primitives'
 import { cn } from '@/lib/format'
 import { fmtMoney } from '@/lib/money'
-import { AUTO, DEVICE_ONLY_GROUP_LABEL, DEVICE_ONLY_LANGUAGE_OPTIONS, isServerCapable, languageLabel, SERVER_LANGUAGE_OPTIONS } from '@/lib/voice/languages'
+import { AUTO, DEVICE_ONLY_GROUP_LABEL, DEVICE_ONLY_LANGUAGE_OPTIONS, languageLabel, SERVER_LANGUAGE_OPTIONS } from '@/lib/voice/languages'
 import { AUTO_NEEDS_SERVER_MESSAGE } from '@/lib/voice/plan'
 import { useAuthStore } from '@/store/authStore'
 import { expenseCommands } from '@/store/expenseStore'
@@ -43,16 +43,16 @@ export function QuickAddExpense({ currency, onManual }: { currency: string; onMa
   const user = useAuthStore((s) => s.user)
   const online = useSyncStore((s) => s.online)
   const [text, setText] = useState('')
+  const [mode, setMode] = useState<'voice' | 'type'>('voice')
   const [busy, setBusy] = useState<false | 'parse' | 'save'>(false)
   const [parsed, setParsed] = useState<Parsed>()
   const [message, setMessage] = useState<string>()
   const [announce, setAnnounce] = useState('')
   const [showErrors, setShowErrors] = useState(false)
-  const inputRef = useRef<HTMLInputElement>(null)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
 
   const v = useQuickVoice({ setText, profileLanguage: user?.language })
   const { voiceLanguage } = v
-  const interim = v.interim
   const micTitle = v.micBlock === 'checking' ? 'Checking voice input…' : v.micBlock === 'auto' ? AUTO_NEEDS_SERVER_MESSAGE : v.micBlock ? 'Voice input isn’t available here' : undefined
   const micDisabled = !v.active && (!!v.micBlock || v.transcribing)
 
@@ -158,70 +158,35 @@ export function QuickAddExpense({ currency, onManual }: { currency: string; onMa
   const drafts = parsed?.drafts ?? []
   const included = drafts.filter((d) => d.include)
 
-  const deviceOnly = !isServerCapable(voiceLanguage)
-  let note: string | undefined
-  if (!v.micBlock) {
-    if (v.plan.mode === 'consent-needed') note = 'Voice transcription needs your permission. You’ll be asked when you tap the microphone.'
-    else if (v.plan.mode === 'server' && voiceLanguage === AUTO) note = 'Auto-detect: your words appear after you stop.'
-    else if (v.plan.mode === 'server') note = 'Your recording is transcribed when you stop.'
-    else if (deviceOnly) note = 'This language is dictated on this device only, using your browser’s speech recognition.'
-    else if (v.plan.mode === 'on-device') note = 'Dictation uses your browser’s speech recognition, not our transcription service.'
-  }
 
   return (
-    <Card className="p-3 sm:p-4">
+    <Card className="p-4 sm:p-5">
       <form
-        className="flex flex-col gap-2 sm:flex-row"
+        className="flex flex-col gap-4"
         onSubmit={(e) => {
           e.preventDefault()
           void parse()
         }}
       >
-        <label htmlFor="quick-expense" className="sr-only">
-          Describe an expense
-        </label>
-        <div className="relative flex-1">
-          <input
-            ref={inputRef}
-            id="quick-expense"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder="e.g. Spent 450 on a cab to the client office"
-            autoComplete="off"
-            maxLength={500}
-            aria-describedby="quick-expense-hint"
-            className={cn(
-              'h-11 w-full rounded-lg border border-border bg-surface pl-3 text-sm text-fg placeholder:text-subtle focus:border-brand focus:ring-2 focus:ring-brand-soft focus:outline-none',
-              v.recording ? 'pr-24' : 'pr-12',
-            )}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Segmented<'voice' | 'type'>
+            label="Input mode"
+            value={mode}
+            onChange={(m) => {
+              if (v.active) v.onMicClick()
+              setMode(m)
+            }}
+            options={[
+              { value: 'voice', label: 'Voice', icon: <Mic className="h-4 w-4" aria-hidden /> },
+              { value: 'type', label: 'Type', icon: <Keyboard className="h-4 w-4" aria-hidden /> },
+            ]}
           />
-          {v.recording && (
-            <span className="absolute top-1/2 right-11 -translate-y-1/2 font-mono text-xs text-danger tabular-nums" aria-label={`Recording ${mmss(v.elapsedMs)}`}>
-              {mmss(v.elapsedMs)}
-            </span>
-          )}
-          <button
-            type="button"
-            onClick={v.onMicClick}
-            disabled={micDisabled}
-            aria-pressed={v.active}
-            aria-label={v.recording ? 'Stop recording' : v.dictating ? 'Stop dictation' : v.transcribing ? 'Transcribing' : 'Dictate an expense'}
-            title={micTitle}
-            className={cn(
-              'absolute top-1/2 right-1.5 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-50',
-              v.active ? 'animate-pulse bg-danger text-white' : 'text-muted hover:bg-surface-2 hover:text-fg',
-            )}
-          >
-            {v.transcribing ? <Spinner label="Transcribing your recording" /> : v.active ? <Square className="h-3.5 w-3.5" fill="currentColor" aria-hidden /> : <Mic className="h-4 w-4" aria-hidden />}
-          </button>
-        </div>
-        <div className="flex gap-2">
           <select
             aria-label="Voice language"
             value={voiceLanguage}
             disabled={v.active || v.transcribing}
             onChange={(e) => v.setVoiceLanguage(e.target.value)}
-            className="h-11 w-[5.5rem] min-w-0 shrink-0 rounded-lg border border-border bg-surface px-2 text-sm text-fg focus:border-brand focus:ring-2 focus:ring-brand-soft focus:outline-none disabled:opacity-50"
+            className="h-10 rounded-lg border border-border bg-surface px-3 text-sm text-fg focus:border-brand focus:ring-2 focus:ring-brand-soft focus:outline-none disabled:opacity-50"
           >
             {SERVER_LANGUAGE_OPTIONS.map((o) => (
               <option key={o.value} value={o.value}>
@@ -236,29 +201,69 @@ export function QuickAddExpense({ currency, onManual }: { currency: string; onMa
               ))}
             </optgroup>
           </select>
-          <Button type="submit" className="h-11 min-w-0 flex-1 px-3 sm:flex-none sm:px-4" loading={busy === 'parse'} disabled={!!busy} icon={<Plus className="h-4 w-4" aria-hidden />}>
+        </div>
+
+        {mode === 'voice' && (
+          <div className="flex flex-col items-center gap-3 py-2">
+            <div className="relative flex h-28 w-28 items-center justify-center">
+              {v.active && <span className="animate-pulse-ring absolute inset-2 rounded-full bg-brand" aria-hidden />}
+              <button
+                type="button"
+                onClick={v.onMicClick}
+                disabled={micDisabled}
+                aria-pressed={v.active}
+                aria-label={v.recording ? 'Stop recording' : v.dictating ? 'Stop dictation' : v.transcribing ? 'Transcribing' : 'Dictate an expense'}
+                title={micTitle}
+                className={cn(
+                  'relative flex h-24 w-24 items-center justify-center rounded-full shadow-lg transition-transform focus-visible:ring-4 focus-visible:ring-brand-soft focus-visible:outline-none active:scale-95 disabled:opacity-50',
+                  v.active ? 'bg-danger text-white' : 'bg-brand text-brand-fg hover:bg-brand-strong',
+                )}
+              >
+                {v.transcribing ? <Spinner label="Transcribing your recording" /> : v.active ? <Square className="h-8 w-8" fill="currentColor" aria-hidden /> : <Mic className="h-9 w-9" aria-hidden />}
+              </button>
+            </div>
+            <div className="flex items-center gap-3 text-sm">
+              <span className={cn('inline-flex items-center gap-1.5 font-medium', v.active ? 'text-danger' : 'text-muted')}>
+                <span className={cn('h-2 w-2 rounded-full', v.active ? 'animate-pulse bg-danger' : 'bg-surface-3')} aria-hidden />
+                {v.recording ? 'Recording' : v.dictating ? 'Listening' : v.transcribing ? 'Transcribing' : 'Tap to speak'}
+              </span>
+              <span className="font-mono text-fg tabular-nums" aria-label={`Recording ${mmss(v.elapsedMs)}`}>
+                {mmss(v.elapsedMs)}
+              </span>
+            </div>
+          </div>
+        )}
+
+        <div>
+          <label htmlFor="quick-expense" className="mb-1.5 block text-sm font-medium text-fg">
+            {mode === 'voice' ? 'Transcript' : 'Describe an expense'}
+          </label>
+          <Textarea
+            ref={inputRef}
+            id="quick-expense"
+            rows={3}
+            value={v.dictating && v.interim ? `${text} ${v.interim}`.trim() : text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder={mode === 'voice' ? 'Your words will appear here…' : 'e.g. Spent 450 on a cab to the client office'}
+            maxLength={500}
+            disabled={v.active || v.transcribing}
+          />
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" className="flex-1 sm:flex-none" loading={busy === 'parse'} disabled={!!busy} icon={<Plus className="h-4 w-4" aria-hidden />}>
             Add
           </Button>
-          <Button type="button" variant="secondary" className="h-11 min-w-0 flex-1 px-3 sm:flex-none sm:px-4 max-sm:[&>svg]:hidden" icon={<PencilLine className="h-4 w-4" aria-hidden />} onClick={() => onManual()} disabled={!!busy}>
+          <Button type="button" variant="secondary" className="flex-1 sm:flex-none" icon={<PencilLine className="h-4 w-4" aria-hidden />} onClick={() => onManual()} disabled={!!busy}>
             Manual entry
           </Button>
         </div>
       </form>
-      <p id="quick-expense-hint" className="mt-1.5 text-xs text-subtle">
-        {v.recording ? (
-          <span className="text-fg">{voiceLanguage === AUTO ? 'Recording… tap the square to stop.' : 'Recording… tap the square to stop. Transcribed when you stop.'}</span>
-        ) : v.dictating ? (
-          <span className="text-fg">{interim || 'Listening…'}</span>
-        ) : v.transcribing ? (
-          'Transcribing…'
-        ) : v.micBlock === 'checking' ? (
-          'Checking voice input…'
-        ) : online ? (
-          (note ?? 'Type or dictate — the assistant fills in amount, category and date for you to confirm.')
-        ) : (
-          'You’re offline — built-in rules will read it and it will sync later.'
-        )}
-      </p>
+      {!online && (
+        <p className="mt-2 text-xs text-subtle">
+          You’re offline — built-in rules will read it and it will sync later.
+        </p>
+      )}
 
       {v.micBlock === 'auto' && (
         <div className="mt-2 flex flex-col gap-2 rounded-lg border border-info/30 bg-info-soft p-3 text-sm text-info" role="status">
