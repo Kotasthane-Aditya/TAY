@@ -79,7 +79,7 @@ class TaskKindTest {
     @Test fun `wire values round trip and unknown values are ignored`() {
         TaskKind.entries.forEach { assertEquals(it, TaskKind.fromWire(it.wire)) }
         assertNull(TaskKind.fromWire("mine")); assertNull(TaskKind.fromWire(null))
-        assertEquals("Individual tasks", TaskKind.Individual.label); assertEquals("Organizational tasks", TaskKind.Organizational.label)
+        assertEquals("Personal tasks", TaskKind.Individual.label); assertEquals("Organizational tasks", TaskKind.Organizational.label)
     }
 
     @Test fun `legacy scope per kind and permission`() {

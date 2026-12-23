@@ -136,14 +136,6 @@ fun TasksContent(
                 )
             }
         },
-        floatingActionButton = {
-            if (!state.selecting) {
-                ExtendedFloatingActionButton(onClick = onNewTask, containerColor = c.brand, contentColor = c.brandFg) {
-                    Icon(Lucide.Plus, null, Modifier.padding(end = 0.dp))
-                    Text(tr("New task"), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelLarge)
-                }
-            }
-        },
         bottomBar = {
             if (state.selecting) SelectionBar(state.selected.size, state.bulkBusy, { actions.setSelecting(false) }, actions::completeSelected)
         },
@@ -280,7 +272,7 @@ private fun TaskListPane(
                         title = if (filtered) tr("No tasks match these filters") else tr("No tasks yet"),
                         body = if (filtered) tr("Try clearing a filter or searching for something else.") else tr("Capture your first task by voice or with the form."),
                         icon = Lucide.ListChecks,
-                        action = { if (filtered) TayButton(tr("Clear filters"), actions::clearFilters, variant = ButtonVariant.Secondary) else TayButton(tr("New task"), onNewTask, leadingIcon = Lucide.Plus) },
+                        action = if (filtered) { { TayButton(tr("Clear filters"), actions::clearFilters, variant = ButtonVariant.Secondary) } } else null,
                     )
                 }
                 else -> {

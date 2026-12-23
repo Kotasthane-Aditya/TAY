@@ -226,7 +226,20 @@ await db.transaction(async (tx) => {
     ['Accessibility review of checkout', 'web', 'medium', 2, 'in_progress', ['emp3']],
     ['Draft vendor NDA template', 'ops', 'low', 7, 'pending', ['emp4']],
   ], 'admin', ORG);
-  await build([['Renew passport appointment', null, 'low', 10, 'pending', ['emp1']]], 'emp1', ORG);
+  await build([
+    ['Renew passport appointment', null, 'low', 10, 'pending', ['emp1']],
+    ['Submit annual tax declaration', null, 'medium', 4, 'pending', ['emp1'], { tags: ['tax'] }],
+  ], 'emp1', ORG);
+  await build([
+    ['Review monthly personal budget', null, 'high', 1, 'pending', ['admin'], { tags: ['finance'] }],
+    ['Book dental checkup', null, 'medium', 3, 'pending', ['admin'], { tags: ['health'] }],
+    ['Renew home broadband plan', null, 'low', 6, 'in_progress', ['admin'], { tags: ['utilities'] }],
+    ['Order birthday gift for sister', null, 'medium', -1, 'completed', ['admin'], { completedDaysAgo: 1 }],
+  ], 'admin', ORG);
+  await build([
+    ['Schedule car insurance renewal', null, 'high', 2, 'pending', ['mgr'], { tags: ['insurance'] }],
+    ['Pick up dry cleaning', null, 'low', 0, 'pending', ['mgr']],
+  ], 'mgr', ORG);
   await build([
     ['Pay electricity bill', 'pers', 'high', 0, 'pending', ['ind'], { tags: ['bill'] }],
     ['Book car service', 'pers', 'low', 5, 'pending', ['ind']],

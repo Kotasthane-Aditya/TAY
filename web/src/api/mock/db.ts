@@ -304,8 +304,21 @@ function seed(): MockDB {
     ['Quarterly tax estimate', 'cat_work', 'high', -12, 'completed', ['u_ind'], { completedAt: iso(subDays(now, 10)) }],
   ]
 
-  // Employee-created personal tasks (individual functionality retained for employees).
-  const empPersonal: Spec[] = [['Renew passport appointment', undefined, 'low', 10, 'pending', ['u_emp1']]]
+  // Personal tasks for org users (created by me, assigned only to me).
+  const empPersonal: Spec[] = [
+    ['Renew passport appointment', undefined, 'low', 10, 'pending', ['u_emp1']],
+    ['Submit annual tax declaration', undefined, 'medium', 4, 'pending', ['u_emp1'], { tags: ['tax'] }],
+  ]
+  const adminPersonal: Spec[] = [
+    ['Review monthly personal budget', undefined, 'high', 1, 'pending', ['u_admin'], { tags: ['finance'] }],
+    ['Book dental checkup', undefined, 'medium', 3, 'pending', ['u_admin'], { tags: ['health'] }],
+    ['Renew home broadband plan', undefined, 'low', 6, 'in_progress', ['u_admin'], { tags: ['utilities'] }],
+    ['Order birthday gift for sister', undefined, 'medium', -1, 'completed', ['u_admin'], { completedAt: iso(subDays(now, 1)) }],
+  ]
+  const mgrPersonal: Spec[] = [
+    ['Schedule car insurance renewal', undefined, 'high', 2, 'pending', ['u_mgr'], { tags: ['insurance'] }],
+    ['Pick up dry cleaning', undefined, 'low', 0, 'pending', ['u_mgr']],
+  ]
 
   const build = (specs: Spec[], createdBy: string, orgId?: string) => {
     specs.forEach(([title, cat, priority, dueDays, status, assigneeIds, extra], i) => {
@@ -364,6 +377,8 @@ function seed(): MockDB {
   build(orgSpecs, 'u_admin', ORG_ID)
   build(personalSpecs, 'u_ind')
   build(empPersonal, 'u_emp1')
+  build(adminPersonal, 'u_admin', ORG_ID)
+  build(mgrPersonal, 'u_mgr', ORG_ID)
 
   const ext = (taskIdx: number, by: string, days: number, reason: string, status: ExtensionRequest['status'] = 'pending'): void => {
     const t = tasks[taskIdx]

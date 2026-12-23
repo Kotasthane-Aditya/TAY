@@ -18,7 +18,7 @@ import kotlinx.serialization.Serializable
  */
 @Serializable
 enum class TaskKind(val wire: String, val label: String) {
-    @SerialName("individual") Individual("individual", tr("Individual tasks")),
+    @SerialName("individual") Individual("individual", tr("Personal tasks")),
     @SerialName("organizational") Organizational("organizational", tr("Organizational tasks"));
 
     companion object {

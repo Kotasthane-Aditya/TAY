@@ -19,7 +19,7 @@ export const DEFAULT_TASK_KIND: TaskKind = 'organizational'
 const tx = (s: string) => s
 
 export const TASK_KIND_LABEL: Record<TaskKind, string> = {
-  individual: tx('Individual tasks'),
+  individual: tx('Personal tasks'),
   organizational: tx('Organizational tasks'),
 }
 
