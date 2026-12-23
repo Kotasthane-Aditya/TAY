@@ -384,7 +384,6 @@ export default function VoiceCapturePage() {
     <div className="mx-auto flex max-w-3xl flex-col gap-5">
       <PageHeader
         title="Voice assistant"
-        subtitle="Speak or type naturally — the assistant turns it into tasks you can review before saving."
         actions={
           <Segmented<Mode>
             label="Input mode"
@@ -435,9 +434,7 @@ export default function VoiceCapturePage() {
               disabled={isActive || transcribing}
               onChange={(e) => useVoiceStore.getState().setVoiceLanguage(e.target.value)}
               options={VOICE_LANGUAGE_SELECT_OPTIONS}
-              hint={voiceLanguage === AUTO ? 'Detected from your speech after you stop.' : deviceOnlyLanguage ? 'Dictation on this device only.' : undefined}
             />
-            {mode === 'voice' && <p className="text-xs text-subtle sm:max-w-xs sm:text-right">Say several tasks — e.g. ‘…, and also …’ — each becomes its own task.</p>}
           </div>
 
           {mode === 'voice' && (

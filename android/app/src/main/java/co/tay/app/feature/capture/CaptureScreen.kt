@@ -183,7 +183,6 @@ fun CaptureContent(state: CaptureUiState, onMicClick: () -> Unit, vm: CaptureAct
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().padding(padding).padding(horizontal = AppDimensions.gutter, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Text("Speak or type naturally. The assistant turns it into tasks you can review before saving.", style = MaterialTheme.typography.bodyMedium, color = c.muted)
                 ChoiceChips(
                     options = listOf(Option(CaptureMode.Voice, "Voice", enabled = true), Option(CaptureMode.Type, "Type")),
                     selected = setOf(state.mode), onToggle = vm.setMode,
@@ -207,9 +206,6 @@ fun CaptureContent(state: CaptureUiState, onMicClick: () -> Unit, vm: CaptureAct
                             options = VoiceLanguages.all.map { Option(it.code, it.label, hint = if (it.serverCapable) null else VoiceLanguages.ON_DEVICE_ONLY_HINT) },
                             selected = state.language, onSelected = vm.setLanguage,
                             label = "Voice language", enabled = !state.isActive && !state.transcribing,
-                            hint = if (state.mode == CaptureMode.Voice) {
-                                VoicePlanner.hint(state.plan, state.language).orEmpty().let { h -> (if (h.isEmpty()) "" else "$h ") + "Say several tasks, e.g. ‘…, and also …’. Each becomes its own task." }
-                            } else null,
                         )
                         if (state.mode == CaptureMode.Voice) VoicePanel(state, onMicClick, vm)
 
@@ -219,8 +215,6 @@ fun CaptureContent(state: CaptureUiState, onMicClick: () -> Unit, vm: CaptureAct
                         else TayTextField(
                             value = state.transcript, onValueChange = vm.setTranscript,
                             label = if (state.mode == CaptureMode.Voice) "Transcript" else "Describe your tasks",
-                            hint = if (state.mode == CaptureMode.Voice) "Fix anything the microphone misheard before extracting."
-                            else "Write naturally. Mention deadlines, priority and who you're waiting on.",
                             placeholder = if (state.mode == CaptureMode.Voice) "Your words will appear here…"
                             else "e.g. Send the budget report to finance by Friday, it's urgent. Also follow up with the client next Tuesday.",
                             singleLine = false, minLines = 5, maxLines = 12, enabled = !state.extracting && !state.transcribing && !state.isRecording,
