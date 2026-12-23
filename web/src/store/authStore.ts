@@ -136,6 +136,5 @@ export function canUseAdminPortal(user?: User) {
 export function homePathFor(user?: User) {
   if (!user) return '/login'
   if (!user.onboarded) return '/onboarding'
-  if (user.accountType === 'business' && user.permissions.includes('task.view_all')) return '/admin'
-  return '/app'
+  return '/app/tasks'
 }

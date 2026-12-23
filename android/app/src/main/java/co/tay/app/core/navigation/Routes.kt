@@ -89,7 +89,6 @@ object Routes {
     fun homeFor(user: User?): Any = when {
         user == null -> Login
         !user.onboarded -> Onboarding
-        user.isBusiness && user.can(co.tay.app.domain.model.Perm.TASK_VIEW_ALL) -> AdminDashboard
-        else -> Dashboard
+        else -> Tasks
     }
 }
