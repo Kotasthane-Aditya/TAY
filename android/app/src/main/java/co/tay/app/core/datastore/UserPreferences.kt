@@ -20,7 +20,7 @@ data class UiPrefs(
     val theme: ThemePref = ThemePref.System,
     /** When true the organisation's brand colour is applied. Users can opt out and keep the tay product colour. */
     val useOrgBranding: Boolean = true,
-    val taskView: TaskViewMode = TaskViewMode.List,
+    val taskView: TaskViewMode = TaskViewMode.Calendar,
     val voiceLanguage: String? = null,
 )
 
@@ -40,7 +40,7 @@ class UserPreferences @Inject constructor(@ApplicationContext private val contex
         UiPrefs(
             theme = p[theme]?.let { v -> ThemePref.entries.firstOrNull { it.name == v } } ?: ThemePref.System,
             useOrgBranding = p[orgBrand] ?: true,
-            taskView = p[taskView]?.let { v -> TaskViewMode.entries.firstOrNull { it.name == v } } ?: TaskViewMode.List,
+            taskView = p[taskView]?.let { v -> TaskViewMode.entries.firstOrNull { it.name == v } } ?: TaskViewMode.Calendar,
             voiceLanguage = p[voiceLang],
         )
     }

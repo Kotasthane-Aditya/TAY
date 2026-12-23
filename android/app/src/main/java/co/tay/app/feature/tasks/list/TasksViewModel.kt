@@ -42,7 +42,7 @@ import javax.inject.Inject
 import co.tay.app.core.i18n.tr
 
 data class TasksUiState(
-    val view: TaskViewMode = TaskViewMode.List,
+    val view: TaskViewMode = TaskViewMode.Calendar,
     val filters: TaskFilterState = TaskFilterState(),
     val month: YearMonth = YearMonth.now(),
     val items: List<Task> = emptyList(),

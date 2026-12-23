@@ -123,7 +123,6 @@ fun DashboardContent(state: DashboardUiState, user: User?, actions: DashboardAct
                         Text(LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", co.tay.app.core.i18n.I18n.formatLocale())), style = MaterialTheme.typography.bodySmall, color = c.subtle)
                         Text(tr("{greeting}, {name}", "greeting" to greeting(), "name" to user?.name?.trim()?.split(" ")?.firstOrNull().orEmpty()), style = MaterialTheme.typography.headlineSmall, color = c.fg)
                     }
-                    QuickCapture(nav)
                     when (val content = state.content) {
                         Loadable.Loading -> { StatSkeletons(); }
                         is Loadable.Failed -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -162,26 +161,6 @@ private fun StatSkeletons() {
     val cols = adaptiveColumns(2, 4, 4)
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         (0 until 4).chunked(cols).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { row.forEach { Skeleton(Modifier.weight(1f), 80.dp) } } }
-    }
-}
-
-@Composable
-private fun QuickCapture(nav: DashboardNav) {
-    val c = TayTheme.colors
-    TayCard(contentPadding = 12.dp) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(Lucide.Sparkles, null, Modifier.size(20.dp), tint = c.brand)
-                Column(Modifier.weight(1f)) {
-                    Text(tr("Tell me what you need to do"), style = MaterialTheme.typography.titleSmall, color = c.fg)
-                    Text(tr("Try “Send the Q3 report to Priya by Friday 5pm and follow up Monday”."), style = MaterialTheme.typography.bodySmall, color = c.subtle)
-                }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TayButton(tr("Speak or type"), nav.openVoice, Modifier.weight(1f), leadingIcon = Lucide.Mic)
-                TayButton(tr("New task"), nav.newTask, Modifier.weight(1f), variant = ButtonVariant.Secondary, leadingIcon = Lucide.Plus)
-            }
-        }
     }
 }
 

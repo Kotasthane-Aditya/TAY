@@ -58,7 +58,7 @@ export const useUiStore = create<UiState>()(
     (set, get) => ({
       theme: 'system',
       sidebarCollapsed: false,
-      taskView: 'list',
+      taskView: 'calendar',
       toasts: [],
       setTheme(theme) {
         applyThemeToDom(theme)
