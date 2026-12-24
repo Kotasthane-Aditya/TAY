@@ -138,3 +138,15 @@ export function homePathFor(user?: User) {
   if (!user.onboarded) return '/onboarding'
   return '/app/tasks'
 }
+
+export function isDirectReport(user: User | undefined, person: { id: string; reportsTo?: string }) {
+  if (!user || person.id === user.id || !person.reportsTo) return false
+  const targets = [user.jobRole, user.designationName, user.name]
+    .filter((s): s is string => !!s?.trim())
+    .map((s) => s.trim().toLowerCase())
+  return targets.includes(person.reportsTo.trim().toLowerCase())
+}
+
+export function hasDirectReports(user: User | undefined, people: { id: string; reportsTo?: string }[]) {
+  return people.some((p) => isDirectReport(user, p))
+}

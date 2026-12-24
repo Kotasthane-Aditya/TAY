@@ -127,7 +127,8 @@ class TaskFormViewModel @Inject constructor(
     val uploads: StateFlow<List<UploadItem>> get() = queue.items
 
     init {
-        viewModelScope.launch { lookup.load() }
+        viewModelScope.launch { lookup.load(force = true) }
+        viewModelScope.launch { lookups.collect { lk -> _state.update { it.copy(showAssign = TaskPermissions.canPickAssignees(user, lk.people)) } } }
         viewModelScope.launch { monitor.isOnline.collect { on -> _state.update { it.copy(online = on) } } }
         // A finished upload becomes a file on the form; failures stay in the queue until dismissed.
         viewModelScope.launch {

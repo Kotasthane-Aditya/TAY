@@ -8,13 +8,16 @@ import co.tay.app.core.common.AppResult
 import co.tay.app.core.common.onFailure
 import co.tay.app.core.datastore.TaskViewMode
 import co.tay.app.core.datastore.UserPreferences
+import co.tay.app.core.designsystem.components.buildReportRoleSuggestions
 import co.tay.app.core.notify.ReminderScheduler
 import co.tay.app.core.session.SessionManager
 import co.tay.app.core.utilities.Format
+import co.tay.app.core.utilities.patch
 import co.tay.app.domain.model.Perm
 import co.tay.app.domain.model.Task
 import co.tay.app.domain.model.TaskKind
 import co.tay.app.domain.model.TaskStatus
+import co.tay.app.domain.repository.AuthRepository
 import co.tay.app.domain.repository.LookupRepository
 import co.tay.app.domain.repository.TaskList
 import co.tay.app.domain.repository.TaskRepository
@@ -29,11 +32,14 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDateTime
@@ -58,6 +64,8 @@ data class TasksUiState(
     val selecting: Boolean = false,
     val selected: Set<String> = emptySet(),
     val bulkBusy: Boolean = false,
+    val rolePromptDismissed: Boolean = false,
+    val savingRole: Boolean = false,
 ) {
     val hasMore: Boolean get() = view == TaskViewMode.List && !fromCache && items.size < total
     val isEmptyAndLoading: Boolean get() = items.isEmpty() && loading
@@ -78,11 +86,14 @@ interface TasksActions {
     fun toggleSelected(id: String)
     fun completeSelected()
     fun reschedule(task: Task, to: LocalDateTime)
+    fun dismissRolePrompt()
+    fun saveRole(jobRole: String, reportsTo: String, onError: (String) -> Unit)
 }
 
 @HiltViewModel
 class TasksViewModel @Inject constructor(
     private val repo: TaskRepository,
+    private val auth: AuthRepository,
     private val actions: TaskActions,
     private val prefs: UserPreferences,
     private val session: SessionManager,
@@ -93,6 +104,9 @@ class TasksViewModel @Inject constructor(
 ) : ViewModel(), TasksActions {
     private val _state = MutableStateFlow(TasksUiState())
     val state: StateFlow<TasksUiState> = _state.asStateFlow()
+    val reportSuggestions: StateFlow<List<String>> = combine(lookup.designations, lookup.people) { des, ppl ->
+        buildReportRoleSuggestions(session.currentUser?.id, des, ppl)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val lookups: StateFlow<Lookups> = lookup.snapshot(viewModelScope)
 
     private val ready = CompletableDeferred<Unit>()
@@ -268,6 +282,32 @@ class TasksViewModel @Inject constructor(
             _state.update { it.copy(busyIds = it.busyIds + task.id) }
             actions.reschedule(task, Format.toIso(to), tr("Rescheduled from calendar")).onFailure { messenger.error(tr("Could not reschedule"), it.message) }
             _state.update { it.copy(busyIds = it.busyIds - task.id) }
+        }
+    }
+
+    override fun dismissRolePrompt() {
+        _state.update { it.copy(rolePromptDismissed = true) }
+    }
+
+    override fun saveRole(jobRole: String, reportsTo: String, onError: (String) -> Unit) {
+        val role = jobRole.trim()
+        val mgr = reportsTo.trim()
+        if (role.isEmpty() || mgr.isEmpty()) {
+            onError(tr("Please enter both your role and who you report to."))
+            return
+        }
+        viewModelScope.launch {
+            _state.update { it.copy(savingRole = true) }
+            when (val r = auth.updateProfile(patch { set("jobRole", role); set("reportsTo", mgr) })) {
+                is AppResult.Success -> {
+                    messenger.success(tr("Role & reporting saved"))
+                    _state.update { it.copy(savingRole = false, rolePromptDismissed = true) }
+                }
+                is AppResult.Failure -> {
+                    _state.update { it.copy(savingRole = false) }
+                    onError(r.error.message)
+                }
+            }
         }
     }
 

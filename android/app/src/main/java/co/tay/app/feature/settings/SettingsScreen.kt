@@ -57,6 +57,7 @@ import co.tay.app.core.designsystem.components.ErrorState
 import co.tay.app.core.designsystem.components.InfoBanner
 import co.tay.app.core.designsystem.components.InlineLoader
 import co.tay.app.core.designsystem.components.Option
+import co.tay.app.core.designsystem.components.ReportsToField
 import co.tay.app.core.designsystem.components.ScreenScaffold
 import co.tay.app.core.designsystem.components.TayBadge
 import co.tay.app.core.designsystem.components.TayButton
@@ -166,6 +167,7 @@ private fun roleLabel(r: SystemRole) = when (r) { SystemRole.Admin -> tr("Admini
 private fun ProfileTab(state: SettingsUiState, vm: SettingsViewModel) {
     val user = state.user ?: return
     val c = TayTheme.colors
+    val suggestions by vm.reportSuggestions.collectAsStateWithLifecycle()
     SettingsCard(
         tr("Profile"), tr("How you appear to teammates and in assignments."),
         footer = {
@@ -193,6 +195,21 @@ private fun ProfileTab(state: SettingsUiState, vm: SettingsViewModel) {
         TayTextField(user.email, {}, label = tr("Email"), enabled = false, hint = if (user.email.isBlank()) tr("There is no email address on this account.") else tr("Contact support to change your sign-in email."))
         TayTextField(state.org?.name ?: "-", {}, label = tr("Organisation"), enabled = false, hint = if (state.org != null) tr("Managed by your administrator.") else tr("Individual accounts have no organisation."))
         if (user.isBusiness) TayTextField(user.designationName ?: tr("Not assigned"), {}, label = tr("Post"), enabled = false, hint = tr("Your position in the organisation hierarchy. Ask your administrator to change it."))
+        TayTextField(
+            state.profile.jobRole,
+            { v -> vm.editProfile { it.copy(jobRole = v) } },
+            label = tr("Your role / position"),
+            placeholder = tr("e.g. Junior Developer"),
+            maxLength = 120,
+        )
+        ReportsToField(
+            value = state.profile.reportsTo,
+            onValueChange = { v -> vm.editProfile { it.copy(reportsTo = v) } },
+            suggestions = suggestions,
+            label = tr("Reports to"),
+            placeholder = tr("Select or type role (e.g. Senior Developer)"),
+            maxLength = 160,
+        )
         DateField(
             state.profile.dateOfBirth, { d -> vm.editProfile { it.copy(dateOfBirth = d) } }, label = tr("Date of birth"), maxDate = java.time.LocalDate.now(),
             error = state.profileErrors["dateOfBirth"], hint = if (user.isBusiness) tr("Optional. Only the day and month are shown to colleagues.") else tr("Optional."),

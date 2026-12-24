@@ -60,6 +60,25 @@ export async function namesOf(q, ids) {
 }
 
 /** Assignees must be active members of the organisation. */
+export async function assertCanAssign(q, auth, orgId, assigneeIds) {
+  const others = assigneeIds.filter((id) => id !== auth.userId);
+  if (!others.length || auth.can('task.assign')) return;
+  const targets = [auth.user?.jobRole, auth.user?.designationName, auth.user?.name]
+    .filter((s) => typeof s === 'string' && s.trim())
+    .map((s) => s.trim().toLowerCase());
+  const [rows] = await q.query(
+    `SELECT BIN_TO_UUID(u.id) id, BIN_TO_UUID(m.manager_user_id) manager_id, u.reports_to
+       FROM users u JOIN organization_memberships m ON m.user_id = u.id AND m.organization_id = UUID_TO_BIN(?)
+      WHERE u.id IN (${others.map(() => 'UUID_TO_BIN(?)').join(',')}) AND m.is_active = 1 AND m.approval_status = 'APPROVED'`,
+    [orgId, ...others],
+  );
+  if (rows.length !== others.length) forbidden('Missing permission: task.assign');
+  const allDirectReports = rows.every(
+    (r) => r.manager_id === auth.userId || (r.reports_to && targets.includes(r.reports_to.trim().toLowerCase())),
+  );
+  if (!allDirectReports) forbidden('Missing permission: task.assign');
+}
+
 export async function assertMembers(q, orgId, ids, field = 'assigneeIds') {
   if (!ids.every(isUuid)) fail(422, 'VALIDATION_FAILED', 'Please fix the highlighted fields', { fields: { [field]: 'Unknown person' } });
   const unique = [...new Set(ids)];
@@ -172,7 +191,7 @@ export async function createTask(deps, auth, body, { requestId } = {}) {
 
   const assignees = Array.isArray(b.assigneeIds) && b.assigneeIds.length ? [...new Set(b.assigneeIds.map(String))] : [me];
   const othersAssigned = assignees.some((a) => a !== me);
-  if (othersAssigned && !auth.can('task.assign')) forbidden('Missing permission: task.assign');
+  if (othersAssigned) await assertCanAssign(db, auth, orgId, assignees);
   const override = typeof b.numberOverride === 'string' && b.numberOverride.trim() ? b.numberOverride.trim() : null;
   if (override && !auth.can('task.assign')) forbidden('Missing permission: task.assign');
   if (override && override.length > 40) fail(422, 'VALIDATION_FAILED', 'Please fix the highlighted fields', { fields: { numberOverride: 'Keep the number under 40 characters' } });

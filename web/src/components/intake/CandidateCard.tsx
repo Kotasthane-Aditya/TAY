@@ -3,7 +3,7 @@ import { AlertTriangle, CalendarClock, Check, ChevronDown, Pencil, RotateCcw, Sp
 import { Badge, Button, ConfidencePill, Input, Segmented, Select, Switch, Textarea } from '@/components/ui/primitives'
 import { DueLabel, StatusBadge, TaskAssignees } from '@/components/tasks/TaskBits'
 import { cn, fromLocalInput, toLocalInput } from '@/lib/format'
-import { usePermission, useAuthStore } from '@/store/authStore'
+import { hasDirectReports, usePermission, useAuthStore } from '@/store/authStore'
 import { useT } from '@/i18n'
 import type { CaptureKind } from '@/lib/smartCapture'
 import { TASK_KIND_LABEL, TASK_KINDS, type TaskKind } from '@/lib/taskKind'
@@ -98,7 +98,12 @@ export interface CandidateCardProps {
 export function CandidateCard({ draft: c, index, total, active, onActivate }: CandidateCardProps) {
   const update = useIntakeStore((s) => s.updateCandidate)
   const categories = useLookupStore((s) => s.categories)
-  const canAssign = usePermission('task.assign')
+  const user = useAuthStore((s) => s.user)
+  const people = useLookupStore((s) => s.people)
+  useEffect(() => {
+    void useLookupStore.getState().load(true)
+  }, [])
+  const canAssign = usePermission('task.assign') || hasDirectReports(user, people)
   const { t } = useT()
   // Individual accounts have no one to assign to; they choose which list the task goes to instead.
   const chooseKind = useAuthStore((s) => s.user?.accountType !== 'business')

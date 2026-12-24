@@ -12,7 +12,7 @@ import { TagInput } from '@/components/tasks/TagInput'
 import { Button, Card, ErrorState, Input, PageHeader, PageLoader, Segmented, Select, Switch, Textarea } from '@/components/ui/primitives'
 import { useAsync } from '@/hooks/useAsync'
 import { cn, fmtBytes, fmtDate, fromLocalInput, toLocalInput } from '@/lib/format'
-import { useAuthStore, usePermission } from '@/store/authStore'
+import { hasDirectReports, useAuthStore, usePermission } from '@/store/authStore'
 import { useLookupStore } from '@/store/lookupStore'
 import { useSyncStore } from '@/store/syncStore'
 import { fetchTaskDetail, taskCommands } from '@/store/taskStore'
@@ -143,7 +143,11 @@ export default function TaskFormPage() {
   const [params] = useSearchParams()
   const navigate = useNavigate()
   const user = useAuthStore((s) => s.user)
-  const canAssign = usePermission('task.assign')
+  const people = useLookupStore((s) => s.people)
+  useEffect(() => {
+    void useLookupStore.getState().load(true)
+  }, [])
+  const canAssign = usePermission('task.assign') || hasDirectReports(user, people)
   const showAssign = canAssign && user?.accountType === 'business'
   // Individual accounts have no one to assign to: they choose Individual / Organizational instead (business accounts derive it).
   const showKind = !!user && user.accountType !== 'business'

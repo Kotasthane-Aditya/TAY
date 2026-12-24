@@ -1,8 +1,11 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { format, parse } from 'date-fns'
 import { CalendarDays, Columns3, List, ListChecks, Mic } from 'lucide-react'
-import { Button, EmptyState, ErrorState, PageHeader, Segmented, Skeleton } from '@/components/ui/primitives'
+import { Button, EmptyState, ErrorState, Input, PageHeader, Segmented, Skeleton } from '@/components/ui/primitives'
+import { ReportsToField } from '@/components/ui/ReportsToField'
+import { Modal } from '@/components/ui/Modal'
+import { authApi } from '@/api/services'
 import { activeFilterCount, parseTaskParams, TaskFilters } from '@/components/tasks/TaskFilters'
 import { TaskListView } from '@/components/tasks/TaskListView'
 import { KanbanBoard } from '@/components/tasks/KanbanBoard'
@@ -10,9 +13,9 @@ import { CalendarView, calendarRange } from '@/components/tasks/CalendarView'
 import { OfflineBadge } from '@/components/tasks/taskActions'
 import { useAsync } from '@/hooks/useAsync'
 import { useTaskKind } from '@/hooks/useTaskKind'
-import { usePermission } from '@/store/authStore'
+import { useAuthStore, usePermission } from '@/store/authStore'
 import { fetchTasks, useTaskStore } from '@/store/taskStore'
-import { useUiStore } from '@/store/uiStore'
+import { toast, useUiStore } from '@/store/uiStore'
 import { useT } from '@/i18n'
 
 type View = 'list' | 'kanban' | 'calendar'
@@ -22,11 +25,44 @@ export default function TasksPage() {
   const { t } = useT()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
+  const user = useAuthStore((s) => s.user)
   const storedView = useUiStore((s) => s.taskView)
   const setTaskView = useUiStore((s) => s.setTaskView)
   const revision = useTaskStore((s) => s.revision)
   const kind = useTaskKind(params)
   const canViewAll = usePermission('task.view_all')
+  const dismissKey = user ? `tay.rolePromptDismissed:${user.id}` : ''
+  const [promptDismissed, setPromptDismissed] = useState(() => (dismissKey ? sessionStorage.getItem(dismissKey) === '1' : false))
+  const [jobRole, setJobRole] = useState('')
+  const [reportsTo, setReportsTo] = useState('')
+  const [roleSaving, setRoleSaving] = useState(false)
+  const [roleErr, setRoleErr] = useState<string>()
+  const showRolePrompt = !!user && !user.jobRole && !user.reportsTo && !promptDismissed
+
+  function dismissRolePrompt() {
+    if (dismissKey) sessionStorage.setItem(dismissKey, '1')
+    setPromptDismissed(true)
+  }
+
+  async function saveRole(e: React.FormEvent) {
+    e.preventDefault()
+    if (!jobRole.trim() || !reportsTo.trim()) {
+      setRoleErr(t('Please enter both your role and who you report to.'))
+      return
+    }
+    setRoleSaving(true)
+    setRoleErr(undefined)
+    try {
+      const updated = await authApi.updateProfile({ jobRole: jobRole.trim(), reportsTo: reportsTo.trim() })
+      useAuthStore.getState().setUser(updated, useAuthStore.getState().organization)
+      toast({ kind: 'success', title: t('Role & reporting saved') })
+      dismissRolePrompt()
+    } catch (err) {
+      setRoleErr((err as Error).message)
+    } finally {
+      setRoleSaving(false)
+    }
+  }
 
   const urlView = params.get('view') as View | null
   const view: View = urlView && VIEWS.includes(urlView) ? urlView : storedView
@@ -131,6 +167,45 @@ export default function TasksPage() {
       ) : (
         <TaskListView tasks={tasks} />
       )}
+
+      <Modal open={showRolePrompt} onClose={dismissRolePrompt} title={t('Your role & reporting')} size="md">
+        <form onSubmit={(e) => void saveRole(e)} className="space-y-4">
+          <p className="text-sm text-muted">
+            {t('Tell us your position in the company and who you report to. You can update this anytime in Settings.')}
+          </p>
+          <Input
+            label={t('Your role / position')}
+            required
+            value={jobRole}
+            onChange={(e) => {
+              setJobRole(e.target.value)
+              setRoleErr(undefined)
+            }}
+            placeholder={t('e.g. Junior Developer')}
+            maxLength={120}
+          />
+          <ReportsToField
+            label={t('Reports to')}
+            required
+            value={reportsTo}
+            onChange={(v) => {
+              setReportsTo(v)
+              setRoleErr(undefined)
+            }}
+            placeholder={t('Select or type role (e.g. Senior Developer)')}
+            maxLength={160}
+          />
+          {roleErr && <p className="text-sm text-danger">{roleErr}</p>}
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="ghost" onClick={dismissRolePrompt} disabled={roleSaving}>
+              {t('Skip for now')}
+            </Button>
+            <Button type="submit" loading={roleSaving}>
+              {t('Save')}
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   )
 }

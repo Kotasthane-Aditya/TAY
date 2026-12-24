@@ -7,7 +7,7 @@ import { listActivity, logActivity, notify } from '../domain/activity.js';
 import { canEdit, checkVersion, countTasks, getTask, loadTasks, visibilitySql } from '../domain/tasks.js';
 import { FU_STATUS_IN, mapFollowUp, PRIORITY_IN, STATUS_IN } from '../domain/mappers.js';
 import {
-  asArray, assertMembers, assertTeam, attachUploads, bulkDueAt, callerTz, createTask, enqueueReminders, EXT_COLUMNS,
+  asArray, assertCanAssign, assertMembers, assertTeam, attachUploads, bulkDueAt, callerTz, createTask, enqueueReminders, EXT_COLUMNS,
   fetchTask, fmtDate, inList, isDate, isoOrUndef, lockTask, mapExtension, namesOf, PRIORITIES, qMarks, replaceAssignees,
 } from '../domain/taskCommands.js';
 
@@ -224,9 +224,9 @@ export default async function taskRoutes(app, deps) {
       }
 
       if (Array.isArray(b.assigneeIds) && b.assigneeIds.join() !== t.assigneeIds.join()) {
-        if (!a.can('task.assign')) forbidden('Missing permission: task.assign');
         const next = [...new Set(b.assigneeIds.map(String))];
         if (!next.length) fieldError({ assigneeIds: 'Pick at least one person' });
+        await assertCanAssign(tx, a, orgId, next);
         await assertMembers(tx, orgId, next);
         const names = await namesOf(tx, next);
         await logActivity(tx, { orgId, taskId: t.id, type: 'assigned', actorId: me, requestId: req.id, message: `Assignees: ${names.join(', ')}` });
@@ -362,7 +362,7 @@ export default async function taskRoutes(app, deps) {
   });
 
   // ---------------------------------------------------------------- assign / reassign / escalate
-  app.post('/tasks/:id/assign', { preHandler: [app.authenticate, requirePermission('task.assign')] }, async (req) => {
+  app.post('/tasks/:id/assign', { preHandler: auth }, async (req) => {
     const b = req.body ?? {};
     const a = req.auth;
     return mutate(req, req.params.id, async (tx, t, _raw, orgId) => {
@@ -371,6 +371,7 @@ export default async function taskRoutes(app, deps) {
         mode: !['assign', 'reassign', 'escalate'].includes(b.mode) && 'Choose assign, reassign or escalate',
       });
       const ids = [...new Set(b.assigneeIds.map(String))];
+      await assertCanAssign(tx, a, orgId, ids);
       await assertMembers(tx, orgId, ids);
       const teamId = await assertTeam(tx, orgId, b.teamId || null);
       const verb = b.mode === 'escalate' ? 'Escalated' : b.mode === 'reassign' ? 'Reassigned' : 'Assigned';

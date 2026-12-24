@@ -34,6 +34,9 @@ export interface DirectoryEntry {
   departmentId?: string
   /** The person's post (see `hierarchyApi.list`); absent for individuals and people without a post. */
   designationId?: string
+  designationName?: string
+  jobRole?: string
+  reportsTo?: string
 }
 
 export type ExtensionWithTask = ExtensionRequest & {

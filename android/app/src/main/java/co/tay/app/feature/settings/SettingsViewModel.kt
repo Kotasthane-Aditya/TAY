@@ -9,6 +9,7 @@ import co.tay.app.core.common.ErrorKind
 import co.tay.app.core.datastore.UiPrefs
 import co.tay.app.core.datastore.UserPreferences
 import co.tay.app.core.designsystem.ThemePref
+import co.tay.app.core.designsystem.components.buildReportRoleSuggestions
 import co.tay.app.core.network.NetworkMonitor
 import co.tay.app.core.session.SessionManager
 import co.tay.app.core.utilities.patch
@@ -19,14 +20,18 @@ import co.tay.app.domain.model.User
 import co.tay.app.data.remote.dto.UpsertCategoryRequest
 import co.tay.app.domain.repository.AiRepository
 import co.tay.app.domain.repository.AuthRepository
+import co.tay.app.domain.repository.LookupRepository
 import co.tay.app.feature.capture.VoiceLanguages
 import co.tay.app.domain.repository.OrgRepository
 import co.tay.app.domain.repository.SyncRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -78,11 +83,16 @@ class SettingsViewModel @Inject constructor(
     private val sync: SyncRepository,
     private val messenger: AppMessenger,
     private val ai: AiRepository,
+    lookup: LookupRepository,
 ) : ViewModel() {
     private val _state = MutableStateFlow(SettingsUiState(simulatedOffline = monitor.simulatedOffline.value))
     val state: StateFlow<SettingsUiState> = _state.asStateFlow()
+    val reportSuggestions: StateFlow<List<String>> = combine(lookup.designations, lookup.people) { des, ppl ->
+        buildReportRoleSuggestions(session.currentUser?.id, des, ppl)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     init {
+        viewModelScope.launch { lookup.load() }
         session.currentUser?.let { u -> _state.update { it.copy(user = u, profile = ProfileForm.of(u), language = u.language, timezone = u.timezone, notif = u.notificationPrefs, org = session.organizationFlow.value) } }
         viewModelScope.launch {
             session.user.collect { u ->

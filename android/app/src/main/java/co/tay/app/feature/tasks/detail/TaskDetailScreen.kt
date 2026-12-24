@@ -240,7 +240,7 @@ private fun DetailBody(
                     TayButton(tr("Request extension"), { actions.showDialog(DetailDialog.Extension) }, variant = ButtonVariant.Secondary, leadingIcon = Lucide.Hourglass)
                 }
                 if (canManage) TayButton(tr("Edit"), { onEdit(task.id) }, variant = ButtonVariant.Secondary, leadingIcon = Lucide.Pencil)
-                if (TaskPermissions.canAssign(user, task) && serverActions) {
+                if (TaskPermissions.canAssign(user, task, lookups.people) && serverActions) {
                     TayButton(tr("Reassign / Escalate"), { actions.showDialog(DetailDialog.Assign) }, variant = ButtonVariant.Secondary, leadingIcon = Lucide.UserPlus)
                 }
                 if (TaskPermissions.canDelete(user, task)) TayButton(tr("Delete"), { actions.showDialog(DetailDialog.Delete) }, variant = ButtonVariant.Ghost, leadingIcon = Lucide.Trash2)

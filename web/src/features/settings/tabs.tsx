@@ -2,6 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { FileText, Info, KeyRound, LifeBuoy, LogOut, Monitor, Moon, Save, ShieldCheck, Sun } from 'lucide-react'
 import { Badge, Button, Card, CardHeader, Input, Segmented, Select, Switch } from '@/components/ui/primitives'
+import { ReportsToField } from '@/components/ui/ReportsToField'
 import { authApi } from '@/api/services'
 import { ApiError } from '@/api/http'
 import type { UpdateProfileRequest } from '@/api/contracts'
@@ -63,10 +64,17 @@ export function ProfileTab() {
   const [name, setName] = useState(user.name)
   const [phone, setPhone] = useState(user.phone ?? '')
   const [dob, setDob] = useState(user.dateOfBirth ?? '')
+  const [jobRole, setJobRole] = useState(user.jobRole ?? '')
+  const [reportsTo, setReportsTo] = useState(user.reportsTo ?? '')
   const [fields, setFields] = useState<Record<string, string>>({})
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
-  const dirty = name !== user.name || phone !== (user.phone ?? '') || dob !== (user.dateOfBirth ?? '')
+  const dirty =
+    name !== user.name ||
+    phone !== (user.phone ?? '') ||
+    dob !== (user.dateOfBirth ?? '') ||
+    jobRole !== (user.jobRole ?? '') ||
+    reportsTo !== (user.reportsTo ?? '')
   const today = format(new Date(), 'yyyy-MM-dd')
 
   const onSubmit = async (e: FormEvent) => {
@@ -77,7 +85,13 @@ export function ProfileTab() {
     setFields({})
     setBusy(true)
     try {
-      await saveProfile({ name: name.trim(), phone: phone.trim() || undefined, ...(dob !== (user.dateOfBirth ?? '') ? { dateOfBirth: dob || null } : {}) })
+      await saveProfile({
+        name: name.trim(),
+        phone: phone.trim() || undefined,
+        ...(dob !== (user.dateOfBirth ?? '') ? { dateOfBirth: dob || null } : {}),
+        ...(jobRole !== (user.jobRole ?? '') ? { jobRole: jobRole.trim() || null } : {}),
+        ...(reportsTo !== (user.reportsTo ?? '') ? { reportsTo: reportsTo.trim() || null } : {}),
+      })
       toast({ kind: 'success', title: t('Profile updated') })
     } catch (err) {
       setFields((err as ApiError).fields ?? {})
@@ -126,6 +140,20 @@ export function ProfileTab() {
           {user.accountType === 'business' && (
             <Input label={t('Post')} value={user.designationName ?? t('Not assigned')} readOnly disabled hint={t('Your position in the organisation hierarchy. Ask your administrator to change it.')} />
           )}
+          <Input
+            label={t('Your role / position')}
+            value={jobRole}
+            onChange={(e) => setJobRole(e.target.value)}
+            placeholder={t('e.g. Junior Developer')}
+            maxLength={120}
+          />
+          <ReportsToField
+            label={t('Reports to')}
+            value={reportsTo}
+            onChange={setReportsTo}
+            placeholder={t('Select or type role (e.g. Senior Developer)')}
+            maxLength={160}
+          />
           <Input
             label={t('Date of birth')}
             type="date"

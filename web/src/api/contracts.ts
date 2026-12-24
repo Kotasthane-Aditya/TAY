@@ -136,6 +136,8 @@ export interface UpdateProfileRequest {
   phone?: string
   language?: string
   timezone?: string
+  jobRole?: string | null
+  reportsTo?: string | null
   notificationPrefs?: User['notificationPrefs']
 }
 

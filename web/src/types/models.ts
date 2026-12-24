@@ -44,6 +44,10 @@ export interface User {
   /** Post in the organisation hierarchy (e.g. "Finance Manager"). Separate from the access role. */
   designationId?: string
   designationName?: string
+  /** Self-reported role/position in the company (e.g. "Junior Developer"). */
+  jobRole?: string
+  /** Self-reported person or role the user reports to (e.g. "Senior Developer"). */
+  reportsTo?: string
   /** Business membership state; 'pending' = joined via link, awaiting admin approval. */
   membershipStatus?: MembershipStatus
   active: boolean

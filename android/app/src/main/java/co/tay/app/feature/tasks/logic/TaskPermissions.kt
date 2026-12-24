@@ -1,5 +1,6 @@
 package co.tay.app.feature.tasks.logic
 
+import co.tay.app.domain.model.DirectoryEntry
 import co.tay.app.domain.model.ExtensionRequest
 import co.tay.app.domain.model.ExtensionStatus
 import co.tay.app.domain.model.Perm
@@ -25,8 +26,19 @@ object TaskPermissions {
      */
     fun canSelectForCompletion(user: User?, task: Task): Boolean = task.status != TaskStatus.Completed && canChangeStatus(user, task)
 
-    /** Reassign / escalate: needs `task.assign` and an organisation task. */
-    fun canAssign(user: User?, task: Task): Boolean = user != null && user.can(Perm.TASK_ASSIGN) && task.orgId != null
+    /** True when [person] reports to [user] by role, designation, or name. */
+    fun isDirectReport(user: User?, person: DirectoryEntry): Boolean {
+        if (user == null || person.id == user.id) return false
+        val target = person.reportsTo?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return false
+        val mine = listOfNotNull(user.jobRole, user.designationName, user.name).map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+        return target in mine
+    }
+
+    fun hasDirectReports(user: User?, people: List<DirectoryEntry>): Boolean = people.any { isDirectReport(user, it) }
+
+    /** Reassign / escalate: needs `task.assign` (or direct reports) and an organisation task. */
+    fun canAssign(user: User?, task: Task, people: List<DirectoryEntry> = emptyList()): Boolean =
+        user != null && task.orgId != null && (user.can(Perm.TASK_ASSIGN) || hasDirectReports(user, people))
 
     fun canDelete(user: User?, task: Task): Boolean = user != null && (task.createdBy == user.id || user.can(Perm.TASK_DELETE_ANY))
 
@@ -41,8 +53,9 @@ object TaskPermissions {
     fun canMoveDeadline(user: User?, task: Task): Boolean =
         user != null && (task.orgId == null || task.createdBy == user.id || user.can(Perm.TASK_ASSIGN))
 
-    /** Assignee picker / number override are shown to business users holding `task.assign`. */
-    fun canPickAssignees(user: User?): Boolean = user != null && user.isBusiness && user.can(Perm.TASK_ASSIGN)
+    /** Assignee picker / number override are shown to business users holding `task.assign` or having direct reports. */
+    fun canPickAssignees(user: User?, people: List<DirectoryEntry> = emptyList()): Boolean =
+        user != null && user.isBusiness && (user.can(Perm.TASK_ASSIGN) || hasDirectReports(user, people))
 
     /** Changing the deadline of a task that other people work on needs a reason (server: 422 `changeReason`). */
     fun needsChangeReason(userId: String?, task: Task?, dueChanged: Boolean): Boolean =

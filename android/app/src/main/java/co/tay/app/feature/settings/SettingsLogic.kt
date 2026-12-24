@@ -13,8 +13,19 @@ import java.time.ZoneId
 import co.tay.app.core.i18n.tr
 
 /** Profile form (web `ProfileTab`). Date of birth is `YYYY-MM-DD` or empty. */
-data class ProfileForm(val name: String, val phone: String, val dateOfBirth: LocalDate?) {
-    fun dirty(user: User) = name != user.name || phone != user.phone.orEmpty() || dateOfBirth?.toString() != user.dateOfBirth
+data class ProfileForm(
+    val name: String,
+    val phone: String,
+    val dateOfBirth: LocalDate?,
+    val jobRole: String = "",
+    val reportsTo: String = "",
+) {
+    fun dirty(user: User) =
+        name != user.name ||
+            phone != user.phone.orEmpty() ||
+            dateOfBirth?.toString() != user.dateOfBirth ||
+            jobRole != user.jobRole.orEmpty() ||
+            reportsTo != user.reportsTo.orEmpty()
 
     fun validate(today: LocalDate = LocalDate.now()): Map<String, String> = buildMap {
         if (name.isBlank()) put("name", tr("Name is required"))
@@ -29,9 +40,19 @@ data class ProfileForm(val name: String, val phone: String, val dateOfBirth: Loc
         if (name.trim() != user.name) set("name", name.trim())
         if (phone.trim() != user.phone.orEmpty()) set("phone", phone.trim())
         if (dateOfBirth?.toString() != user.dateOfBirth) set("dateOfBirth", dateOfBirth?.toString())
+        if (jobRole.trim() != user.jobRole.orEmpty()) set("jobRole", jobRole.trim())
+        if (reportsTo.trim() != user.reportsTo.orEmpty()) set("reportsTo", reportsTo.trim())
     }
 
-    companion object { fun of(user: User) = ProfileForm(user.name, user.phone.orEmpty(), user.dateOfBirth?.let { runCatching { LocalDate.parse(it) }.getOrNull() }) }
+    companion object {
+        fun of(user: User) = ProfileForm(
+            name = user.name,
+            phone = user.phone.orEmpty(),
+            dateOfBirth = user.dateOfBirth?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
+            jobRole = user.jobRole.orEmpty(),
+            reportsTo = user.reportsTo.orEmpty(),
+        )
+    }
 }
 
 fun NotificationPrefs.toJson(): JsonObject = buildJsonObject {

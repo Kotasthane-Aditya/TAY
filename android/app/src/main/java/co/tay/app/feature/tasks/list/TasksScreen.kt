@@ -69,14 +69,17 @@ import co.tay.app.core.designsystem.components.InfoBanner
 import co.tay.app.core.designsystem.components.InlineLoader
 import co.tay.app.core.designsystem.components.Option
 import co.tay.app.core.designsystem.components.PullRefreshBox
+import co.tay.app.core.designsystem.components.ReportsToField
 import co.tay.app.core.designsystem.components.ScreenScaffold
 import co.tay.app.core.designsystem.components.SegmentedControl
 import co.tay.app.core.designsystem.components.SkeletonList
 import co.tay.app.core.designsystem.components.TayBottomSheet
 import co.tay.app.core.designsystem.components.TayButton
+import co.tay.app.core.designsystem.components.TayDialog
 import co.tay.app.core.designsystem.components.TayDropdown
 import co.tay.app.core.designsystem.components.TayIconButton
 import co.tay.app.core.designsystem.components.TayPickerField
+import co.tay.app.core.designsystem.components.TayTextField
 import co.tay.app.core.designsystem.components.Tone
 import co.tay.app.core.navigation.LocalCurrentUser
 import co.tay.app.domain.model.Priority
@@ -108,9 +111,10 @@ fun TasksScreen(
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val lookups by vm.lookups.collectAsStateWithLifecycle()
+    val reportSuggestions by vm.reportSuggestions.collectAsStateWithLifecycle()
     // A dashboard tile can ask for a filtered list while this screen is open (only the live screen may take the request).
     LaunchedEffect(vm) { vm.collectHandoff() }
-    TasksContent(state, lookups, LocalCurrentUser.current, vm, onOpenTask, onNewTask)
+    TasksContent(state, lookups, LocalCurrentUser.current, vm, onOpenTask, onNewTask, reportSuggestions)
 }
 
 @Composable
@@ -121,6 +125,7 @@ fun TasksContent(
     actions: TasksActions,
     onOpenTask: (String) -> Unit,
     onNewTask: () -> Unit,
+    reportSuggestions: List<String> = emptyList(),
 ) {
     val c = TayTheme.colors
     var filterSheet by rememberSaveable { mutableStateOf(false) }
@@ -156,6 +161,55 @@ fun TasksContent(
         }
     }
     if (filterSheet) FilterSheet(state, lookups, user, actions, onDismiss = { filterSheet = false })
+    if (user != null && user.jobRole.isNullOrBlank() && user.reportsTo.isNullOrBlank() && !state.rolePromptDismissed) {
+        RoleReportingDialog(saving = state.savingRole, suggestions = reportSuggestions, onDismiss = actions::dismissRolePrompt, onSave = actions::saveRole)
+    }
+}
+
+@Composable
+private fun RoleReportingDialog(
+    saving: Boolean,
+    suggestions: List<String>,
+    onDismiss: () -> Unit,
+    onSave: (String, String, (String) -> Unit) -> Unit,
+) {
+    var jobRole by rememberSaveable { mutableStateOf("") }
+    var reportsTo by rememberSaveable { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    TayDialog(
+        title = tr("Your role & reporting"),
+        onDismiss = { if (!saving) onDismiss() },
+        confirmLabel = tr("Save"),
+        onConfirm = { onSave(jobRole, reportsTo) { error = it } },
+        loading = saving,
+        dismissLabel = tr("Skip for now"),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                tr("Tell us your position in the company and who you report to. You can update this anytime in Settings."),
+                style = MaterialTheme.typography.bodySmall,
+                color = TayTheme.colors.muted,
+            )
+            TayTextField(
+                jobRole,
+                { jobRole = it; error = null },
+                label = tr("Your role / position"),
+                required = true,
+                placeholder = tr("e.g. Junior Developer"),
+                maxLength = 120,
+            )
+            ReportsToField(
+                value = reportsTo,
+                onValueChange = { reportsTo = it; error = null },
+                suggestions = suggestions,
+                label = tr("Reports to"),
+                required = true,
+                placeholder = tr("Select or type role (e.g. Senior Developer)"),
+                maxLength = 160,
+            )
+            error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = TayTheme.colors.danger) }
+        }
+    }
 }
 
 @Composable

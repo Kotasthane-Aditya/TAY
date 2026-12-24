@@ -6,7 +6,7 @@ const DEFAULT_PREFS = { push: true, email: true, sms: false, dailyDigest: true }
 
 /** Select users joined with their membership in `?` (org id). Extra WHERE appended by caller. */
 export const USER_SELECT = `SELECT BIN_TO_UUID(u.id) id, u.email, u.display_name, u.phone, DATE_FORMAT(u.date_of_birth, '%Y-%m-%d') date_of_birth, u.status, u.preferred_timezone, u.language,
-    u.avatar_color, u.onboarded, u.notification_prefs, u.created_at,
+    u.avatar_color, u.onboarded, u.notification_prefs, u.job_role, u.reports_to, u.created_at,
     m.is_active member_active, BIN_TO_UUID(m.department_id) department_id, BIN_TO_UUID(m.manager_user_id) manager_id,
     BIN_TO_UUID(m.organization_id) org_id, o.account_type,
     BIN_TO_UUID(m.designation_id) designation_id, d.name designation_name, DATE_FORMAT(m.joined_on, '%Y-%m-%d') joined_on, m.approval_status, BIN_TO_UUID(r.id) role_id, r.base_role,
@@ -54,6 +54,8 @@ export function mapUser(row) {
     language: row.language,
     timezone: row.preferred_timezone ?? 'UTC',
     avatarColor: row.avatar_color,
+    jobRole: row.job_role ?? undefined,
+    reportsTo: row.reports_to ?? undefined,
     notificationPrefs: { ...DEFAULT_PREFS, ...json(row.notification_prefs, {}) },
     createdAt: iso(row.created_at),
   };

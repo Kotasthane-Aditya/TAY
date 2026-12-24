@@ -310,6 +310,8 @@ export default async function authRoutes(app, { db, config, cipher, mailer, sms 
     phone: z.string().trim().max(40).optional(),
     language: z.string().max(16).optional(),
     timezone: z.string().max(64).optional(),
+    jobRole: z.string().trim().max(120).nullable().optional(),
+    reportsTo: z.string().trim().max(160).nullable().optional(),
     notificationPrefs: z.object({ push: z.boolean(), email: z.boolean(), sms: z.boolean(), dailyDigest: z.boolean() }).optional(),
   });
   app.patch('/me', auth, async (req) => {
@@ -325,6 +327,8 @@ export default async function authRoutes(app, { db, config, cipher, mailer, sms 
     if (b.phone !== undefined) sets.push('phone = ?') && args.push(b.phone || null);
     if (b.language !== undefined) sets.push('language = ?') && args.push(b.language);
     if (b.timezone !== undefined) sets.push('preferred_timezone = ?') && args.push(b.timezone);
+    if (b.jobRole !== undefined) sets.push('job_role = ?') && args.push(b.jobRole || null);
+    if (b.reportsTo !== undefined) sets.push('reports_to = ?') && args.push(b.reportsTo || null);
     if (b.notificationPrefs) sets.push('notification_prefs = ?') && args.push(JSON.stringify(b.notificationPrefs));
     if (sets.length) await db.query(`UPDATE users SET ${sets.join(', ')} WHERE id = UUID_TO_BIN(?)`, [...args, req.auth.userId]);
     return (await loadContext(db, req.auth.userId, req.auth.orgId)).user;
@@ -364,7 +368,19 @@ export default async function authRoutes(app, { db, config, cipher, mailer, sms 
       return [{ id: u.id, name: u.name, email: u.email, avatarColor: u.avatarColor, active: true, role: u.role }];
     }
     const users = await listOrgUsers(db, req.auth.orgId);
-    return users.map((u) => ({ id: u.id, name: u.name, email: u.email, avatarColor: u.avatarColor, active: u.active, role: u.role, departmentId: u.departmentId, designationId: u.designationId }));
+    return users.map((u) => ({
+      id: u.id,
+      name: u.name,
+      email: u.email,
+      avatarColor: u.avatarColor,
+      active: u.active,
+      role: u.role,
+      departmentId: u.departmentId,
+      designationId: u.designationId,
+      designationName: u.designationName,
+      jobRole: u.jobRole,
+      reportsTo: u.reportsTo,
+    }));
   });
 
   // ---------- support ----------

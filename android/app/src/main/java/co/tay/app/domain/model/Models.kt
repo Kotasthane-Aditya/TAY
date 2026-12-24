@@ -97,6 +97,8 @@ data class User(
     val joinedOn: String? = null,
     val designationId: String? = null,
     val designationName: String? = null,
+    val jobRole: String? = null,
+    val reportsTo: String? = null,
     val membershipStatus: MembershipStatus? = null,
     val active: Boolean = true,
     val onboarded: Boolean = false,
@@ -465,6 +467,9 @@ data class DirectoryEntry(
     val departmentId: String? = null,
     /** The person's post (see [Designation]); null for individuals and people without a post. */
     val designationId: String? = null,
+    val designationName: String? = null,
+    val jobRole: String? = null,
+    val reportsTo: String? = null,
 )
 
 /** Server-side conflict payload holder (kept generic: the server sends the task copy in `error.current`). */
