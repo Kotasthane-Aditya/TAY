@@ -137,9 +137,6 @@ export function ProfileTab() {
           <Input label={t('Phone')} type="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} error={fields.phone} hint={t('Used for SMS notifications.')} />
           <Input label={t('Email')} type="email" value={user.email} placeholder="—" readOnly disabled hint={t('Contact support to change your sign-in email.')} />
           <Input label={t('Organisation')} value={org?.name ?? '—'} readOnly disabled hint={org ? t('Managed by your administrator.') : t('Individual accounts have no organisation.')} />
-          {user.accountType === 'business' && (
-            <Input label={t('Post')} value={user.designationName ?? t('Not assigned')} readOnly disabled hint={t('Your position in the organisation hierarchy. Ask your administrator to change it.')} />
-          )}
           <Input
             label={t('Your role / position')}
             value={jobRole}

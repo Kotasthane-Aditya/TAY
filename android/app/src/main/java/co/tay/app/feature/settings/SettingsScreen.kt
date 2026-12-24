@@ -194,7 +194,6 @@ private fun ProfileTab(state: SettingsUiState, vm: SettingsViewModel) {
         )
         TayTextField(user.email, {}, label = tr("Email"), enabled = false, hint = if (user.email.isBlank()) tr("There is no email address on this account.") else tr("Contact support to change your sign-in email."))
         TayTextField(state.org?.name ?: "-", {}, label = tr("Organisation"), enabled = false, hint = if (state.org != null) tr("Managed by your administrator.") else tr("Individual accounts have no organisation."))
-        if (user.isBusiness) TayTextField(user.designationName ?: tr("Not assigned"), {}, label = tr("Post"), enabled = false, hint = tr("Your position in the organisation hierarchy. Ask your administrator to change it."))
         TayTextField(
             state.profile.jobRole,
             { v -> vm.editProfile { it.copy(jobRole = v) } },

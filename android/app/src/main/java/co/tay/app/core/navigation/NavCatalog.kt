@@ -64,7 +64,6 @@ object NavCatalog {
             listOf(
                 NavEntry(AdminEmployees, tr("Employees"), Lucide.Users, perms = listOf(Perm.EMPLOYEE_MANAGE)),
                 NavEntry(AdminTeams, tr("Teams"), Lucide.UsersRound, perms = listOf(Perm.EMPLOYEE_MANAGE)),
-                NavEntry(AdminHierarchy, tr("Hierarchy & join link"), Lucide.Network, perms = listOf(Perm.ROLE_MANAGE, Perm.EMPLOYEE_MANAGE), badge = BadgeKey.JoinRequests),
                 NavEntry(AdminRoles, tr("Roles & permissions"), Lucide.ShieldCheck, perms = listOf(Perm.ROLE_MANAGE)),
                 NavEntry(AdminCategories, tr("Categories & numbering"), Lucide.FolderTree, perms = listOf(Perm.CATEGORY_MANAGE)),
                 NavEntry(AdminNotificationRules, tr("Notification rules"), Lucide.BellRing, perms = listOf(Perm.NOTIFICATION_RULES_MANAGE)),

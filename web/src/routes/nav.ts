@@ -14,7 +14,6 @@ import {
   ListChecks,
   type LucideIcon,
   Mic,
-  Network,
   RefreshCw,
   Settings,
   ShieldCheck,
@@ -86,7 +85,6 @@ export const ADMIN_NAV: NavSection[] = [
     items: [
       { to: '/admin/employees', label: tx('Employees'), icon: Users, perms: ['employee.manage'] },
       { to: '/admin/teams', label: tx('Teams'), icon: UsersRound, perms: ['employee.manage'] },
-      { to: '/admin/hierarchy', label: tx('Hierarchy & join link'), icon: Network, perms: ['role.manage', 'employee.manage'], badgeKey: 'joinRequests' },
       { to: '/admin/roles', label: tx('Roles & permissions'), icon: ShieldCheck, perms: ['role.manage'] },
       { to: '/admin/categories', label: tx('Categories & numbering'), icon: FolderTree, perms: ['category.manage'] },
       { to: '/admin/notification-rules', label: tx('Notification rules'), icon: BellRing, perms: ['notification_rules.manage'] },
