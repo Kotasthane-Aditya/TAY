@@ -39,7 +39,7 @@ export default function TasksPage() {
 
   const query = useMemo(() => {
     const q = parseTaskParams(params, { kind, canViewAll })
-    if (view === 'calendar') {
+    if (view === 'calendar' && !q.dueFrom && !q.dueTo) {
       const { from, to } = calendarRange(month)
       q.dueFrom = from.toISOString()
       q.dueTo = to.toISOString()

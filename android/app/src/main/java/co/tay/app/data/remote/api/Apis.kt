@@ -240,6 +240,7 @@ interface MeetingsApi {
     @POST("meetings") suspend fun create(@Body body: UpsertMeetingRequest): MeetingDto
     @PATCH("meetings/{id}") suspend fun update(@Path("id") id: String, @Body body: JsonObject): MeetingDto
     @DELETE("meetings/{id}") suspend fun remove(@Path("id") id: String): OkResponse
+    @POST("ai/parse-meeting") suspend fun parse(@Body body: ParseAppointmentRequest): ParseMeetingResponse
 }
 
 interface AppointmentsApi {

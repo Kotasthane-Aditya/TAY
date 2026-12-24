@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
 import { CalendarClock, CheckCircle2, ExternalLink, MapPin, Pencil, Play, Plus, Search, Trash2, Users, Video, XCircle } from 'lucide-react'
 import type { Meeting, MeetingMode, MeetingStatus } from '@/types/models'
-import { meetingsApi, type UpsertMeetingBody } from '@/api/services'
+import { meetingsApi, type ParsedMeeting, type UpsertMeetingBody } from '@/api/services'
 import { Badge, Button, Card, EmptyState, ErrorState, Input, PageHeader, Segmented, Skeleton, StatCard, Tabs, Textarea } from '@/components/ui/primitives'
 import { Modal } from '@/components/ui/Modal'
 import { AssigneePicker } from '@/components/intake/AssigneePicker'
+import { QuickCaptureMeeting } from './QuickCaptureMeeting'
 import { useAsync } from '@/hooks/useAsync'
 import { cn, fmtDate, fromLocalInput, toLocalInput } from '@/lib/format'
 import { useLookupStore } from '@/store/lookupStore'
@@ -41,6 +42,7 @@ export default function MeetingsPage() {
   const [search, setSearch] = useState('')
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<Meeting | null>(null)
+  const [prefill, setPrefill] = useState<ParsedMeeting | null>(null)
   const [notesTarget, setNotesTarget] = useState<Meeting | null>(null)
   const [notesText, setNotesText] = useState('')
   const [busyId, setBusyId] = useState<string | null>(null)
@@ -109,12 +111,26 @@ export default function MeetingsPage() {
             icon={<Plus className="h-4 w-4" aria-hidden />}
             onClick={() => {
               setEditing(null)
+              setPrefill(null)
               setModalOpen(true)
             }}
           >
             {t('Schedule meeting')}
           </Button>
         }
+      />
+
+      <QuickCaptureMeeting
+        onFillForm={(p) => {
+          setEditing(null)
+          setPrefill(p)
+          setModalOpen(true)
+        }}
+        onManual={() => {
+          setEditing(null)
+          setPrefill(null)
+          setModalOpen(true)
+        }}
       />
 
       <div className="grid grid-cols-3 gap-3">
@@ -278,11 +294,17 @@ export default function MeetingsPage() {
 
       {modalOpen && (
         <MeetingModal
+          key={editing?.id ?? prefill?.startAt ?? 'new'}
           open={modalOpen}
           initial={editing}
-          onClose={() => setModalOpen(false)}
+          prefill={prefill}
+          onClose={() => {
+            setModalOpen(false)
+            setPrefill(null)
+          }}
           onSaved={() => {
             setModalOpen(false)
+            setPrefill(null)
             reload()
           }}
         />
@@ -326,11 +348,13 @@ export default function MeetingsPage() {
 function MeetingModal({
   open,
   initial,
+  prefill,
   onClose,
   onSaved,
 }: {
   open: boolean
   initial: Meeting | null
+  prefill: ParsedMeeting | null
   onClose: () => void
   onSaved: () => void
 }) {
@@ -338,21 +362,20 @@ function MeetingModal({
   const def = useMemo(() => defaultRange(), [])
   const people = useLookupStore((s) => s.people)
   const teams = useLookupStore((s) => s.teams)
-  const [title, setTitle] = useState(initial?.title ?? '')
-  const [agenda, setAgenda] = useState(initial?.agenda ?? '')
-  const [mode, setMode] = useState<MeetingMode>(initial?.mode ?? 'online')
-  const [meetingLink, setMeetingLink] = useState(initial?.meetingLink ?? '')
-  const [location, setLocation] = useState(initial?.location ?? '')
-  const [participantIds, setParticipantIds] = useState<string[]>(() => {
-    const names = initial?.participants ?? []
-    return names
+  const seedParticipants = initial?.participants ?? prefill?.participants ?? []
+  const [title, setTitle] = useState(initial?.title ?? prefill?.title ?? '')
+  const [agenda, setAgenda] = useState(initial?.agenda ?? prefill?.agenda ?? '')
+  const [mode, setMode] = useState<MeetingMode>(initial?.mode ?? prefill?.mode ?? 'online')
+  const [location, setLocation] = useState(initial?.location ?? prefill?.location ?? '')
+  const [participantIds, setParticipantIds] = useState<string[]>(() =>
+    seedParticipants
       .map((n) => people.find((p) => p.name.toLowerCase() === n.toLowerCase())?.id ?? `ext:${n}`)
-      .filter(Boolean)
-  })
-  const [participantsRaw, setParticipantsRaw] = useState((initial?.participants ?? []).join(', '))
-  const [startLocal, setStartLocal] = useState(toLocalInput(initial?.startAt ?? def.startAt))
-  const [endLocal, setEndLocal] = useState(toLocalInput(initial?.endAt ?? def.endAt))
-  const [notes, setNotes] = useState(initial?.notes ?? '')
+      .filter(Boolean),
+  )
+  const [participantsRaw, setParticipantsRaw] = useState(seedParticipants.join(', '))
+  const [startLocal, setStartLocal] = useState(toLocalInput(initial?.startAt ?? prefill?.startAt ?? def.startAt))
+  const [endLocal, setEndLocal] = useState(toLocalInput(initial?.endAt ?? prefill?.endAt ?? def.endAt))
+  const [notes, setNotes] = useState(initial?.notes ?? prefill?.notes ?? '')
   const [saving, setSaving] = useState(false)
   const [err, setErr] = useState<string>()
 
@@ -382,7 +405,6 @@ function MeetingModal({
       title: title.trim(),
       agenda: agenda.trim() || null,
       mode,
-      meetingLink: mode === 'online' ? meetingLink.trim() || null : null,
       location: mode === 'in_person' ? location.trim() || null : null,
       participants,
       startAt,
@@ -422,9 +444,7 @@ function MeetingModal({
           />
         </div>
 
-        {mode === 'online' ? (
-          <Input label={t('Meeting link')} value={meetingLink} onChange={(e) => setMeetingLink(e.target.value)} placeholder="https://meet.google.com/..." />
-        ) : (
+        {mode === 'in_person' && (
           <Input label={t('Location / Room')} value={location} onChange={(e) => setLocation(e.target.value)} placeholder={t('e.g. Conference Room 2B')} />
         )}
 

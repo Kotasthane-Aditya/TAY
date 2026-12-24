@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -18,6 +21,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import co.tay.app.core.designsystem.AppShapes
 import co.tay.app.core.designsystem.TayTheme
@@ -103,14 +107,26 @@ fun CelebrationDraftCard(
     val title = MyCelebrationRules.kindLabel(draft.kind) + if (total > 1) " ${index + 1} / $total" else ""
     Column(modifier.fillMaxWidth().border(1.dp, c.border, AppShapes.card).background(c.surface, AppShapes.card)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                KindIcon(draft.kind, size = 20.dp)
-                Text(title, style = MaterialTheme.typography.titleSmall, color = c.fg, modifier = Modifier.semantics { heading() })
-                Icon(Lucide.Sparkles, null, Modifier.size(14.dp), tint = c.brandStrong)
-                Text(tr("AI suggested"), style = MaterialTheme.typography.labelMedium, color = c.brandStrong)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    KindIcon(draft.kind, size = 20.dp)
+                    Text(title, style = MaterialTheme.typography.titleSmall, color = c.fg, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Icon(Lucide.Sparkles, null, Modifier.size(14.dp), tint = c.brandStrong)
+                    Text(tr("AI suggested"), style = MaterialTheme.typography.labelMedium, color = c.brandStrong, maxLines = 1)
+                }
             }
             when (mode) {
-                CelebrationCardMode.Include -> TayCheckboxRow(draft.include, { v -> onChange { it.copy(include = v) } }, tr("Include"), enabled = !disabled)
+                CelebrationCardMode.Include -> Row(Modifier.wrapContentWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        checked = draft.include,
+                        onCheckedChange = { v -> onChange { it.copy(include = v) } },
+                        enabled = !disabled,
+                        colors = CheckboxDefaults.colors(checkedColor = c.brand),
+                    )
+                    Text(tr("Include"), style = MaterialTheme.typography.bodyMedium, color = c.fg, maxLines = 1)
+                }
                 CelebrationCardMode.Remove -> onRemove?.let { TayIconButton(Lucide.Trash2, tr("Remove"), it, enabled = !disabled) }
             }
         }

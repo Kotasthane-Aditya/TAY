@@ -193,6 +193,21 @@ export class AiIntakeService {
     return response;
   }
 
+  /** ParseMeetingRequest -> { extractionId, provider, meeting }. Nothing is saved here. */
+  async parseMeeting(auth, req) {
+    auth.requireOrg();
+    const meta = { language: req.language, timezone: req.timezone, referenceTime: req.referenceTime, source: req.source };
+    const { id, result, save } = await this.run(auth, 'parseMeeting', {
+      text: req.text,
+      source: req.source,
+      meta,
+      input: { text: req.text, language: req.language, timezone: req.timezone, referenceTime: req.referenceTime },
+    });
+    const response = { extractionId: id, provider: providerLabel(result.provider), meeting: result.meeting };
+    await save(response, 0.85);
+    return response;
+  }
+
   /** Records the user's corrections; idempotent per (extractionId, candidateId, user) — last write wins. */
   async feedback(auth, { extractionId, candidateId, corrections, accepted }) {
     const orgId = auth.requireOrg();

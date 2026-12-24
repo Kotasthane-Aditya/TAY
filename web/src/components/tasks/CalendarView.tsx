@@ -22,7 +22,7 @@ export function calendarRange(month: Date) {
  * Tasks shown for [selectedDay]:
  * - Past day (< today): tasks due on that day (or completed on that day if undated).
  * - Today (== today): tasks due today + incomplete/overdue tasks from earlier days.
- * - Future day (> today): tasks due on that day + incomplete/due tasks from earlier days.
+ * - Future day (> today): only tasks due on that day.
  * Completed tasks from previous days never carry forward into today or future days.
  */
 export function tasksForCalendarDay(tasks: Task[], selectedDay: Date, today: Date = new Date()): Task[] {
@@ -41,7 +41,7 @@ export function tasksForCalendarDay(tasks: Task[], selectedDay: Date, today: Dat
       if (selKey === todayKey) {
         return dueKey === selKey || (dueKey != null && dueKey < todayKey && !done)
       }
-      return dueKey === selKey || (dueKey != null && dueKey < selKey && !done)
+      return dueKey === selKey
     })
     .sort((a, b) => (a.dueAt ?? '').localeCompare(b.dueAt ?? ''))
 }

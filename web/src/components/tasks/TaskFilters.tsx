@@ -234,6 +234,23 @@ export function TaskFilters({
               options={people.filter((p) => p.active || p.id === params.get('assignee')).map((p) => ({ value: p.id, label: p.id === user?.id ? t('{name} (me)', { name: p.name }) : p.name }))}
             />
           )}
+          <Input
+            type="date"
+            label={t('Date')}
+            value={params.get('from') && params.get('from') === params.get('to') ? params.get('from')! : ''}
+            onChange={(e) => {
+              const d = e.target.value
+              update((p) => {
+                if (d) {
+                  p.set('from', d)
+                  p.set('to', d)
+                } else {
+                  p.delete('from')
+                  p.delete('to')
+                }
+              })
+            }}
+          />
           {!hideDueRange && (
             <>
               <Input type="date" label={t('Due from')} value={params.get('from') ?? ''} onChange={(e) => set('from', e.target.value || undefined)} max={params.get('to') ?? undefined} />

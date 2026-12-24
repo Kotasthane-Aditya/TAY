@@ -156,6 +156,18 @@ export default async function aiRoutes(app, { db, cipher, aiProvider }) {
     });
   });
 
+  app.post('/ai/parse-meeting', auth, async (req) => {
+    const b = parse(parseAppointmentSchema, req.body);
+    const a = req.auth;
+    return service.parseMeeting(a, {
+      text: b.text,
+      language: langFor(b, a),
+      timezone: tzFor(b, a),
+      referenceTime: b.referenceTime ?? new Date().toISOString(),
+      source: b.source,
+    });
+  });
+
   app.post('/ai/feedback', auth, async (req) => {
     const b = parse(feedbackSchema, req.body);
     return service.feedback(req.auth, b);

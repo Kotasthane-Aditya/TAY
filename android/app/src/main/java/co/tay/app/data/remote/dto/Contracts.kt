@@ -945,3 +945,22 @@ data class ParseAppointmentResponse(
     val provider: String = "heuristic",
     val appointment: ParsedAppointmentDto = ParsedAppointmentDto(),
 )
+
+@Serializable
+data class ParsedMeetingDto(
+    val title: String = "",
+    val agenda: String? = null,
+    val mode: String = "online",
+    val location: String? = null,
+    val participants: List<String> = emptyList(),
+    val startAt: String = "",
+    val endAt: String = "",
+    val notes: String? = null,
+)
+
+@Serializable
+data class ParseMeetingResponse(
+    val extractionId: String = "",
+    val provider: String = "heuristic",
+    val meeting: ParsedMeetingDto = ParsedMeetingDto(),
+)

@@ -233,11 +233,24 @@ export interface UpsertMeetingBody {
   notes?: string | null
 }
 
+export interface ParsedMeeting {
+  title: string
+  agenda?: string
+  mode: MeetingMode
+  location?: string
+  participants: string[]
+  startAt: string
+  endAt: string
+  notes?: string
+}
+
 export const meetingsApi = {
   list: (params?: { status?: string; q?: string }) => http.get<{ items: Meeting[] }>('/meetings', params),
   create: (b: UpsertMeetingBody) => http.post<Meeting>('/meetings', b),
   update: (id: string, b: Partial<UpsertMeetingBody>) => http.patch<Meeting>(`/meetings/${id}`, b),
   remove: (id: string) => http.delete<{ ok: true }>(`/meetings/${id}`),
+  parse: (b: { text: string; language?: string; timezone?: string; referenceTime?: string; source?: 'voice' | 'text' }) =>
+    http.post<{ extractionId: string; provider: string; meeting: ParsedMeeting }>('/ai/parse-meeting', b),
 }
 
 export interface UpsertAppointmentBody {

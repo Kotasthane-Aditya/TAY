@@ -437,6 +437,26 @@ export class HeuristicAiProvider {
     return { provider: 'heuristic', modelVersion: this.modelVersion, promptVersion: 'appointment-v1', appointment };
   }
 
+  async parseMeeting({ text, timezone = 'UTC', referenceTime }) {
+    const ref = referenceTime && !Number.isNaN(Date.parse(referenceTime)) ? new Date(referenceTime) : new Date();
+    const tz = isValidTimezone(timezone) ? timezone : 'UTC';
+    const raw = String(text ?? '').trim();
+    const dl = resolveDeadline(raw, ref, tz, 'en-IN');
+    const startMs = dl?.value ? new Date(dl.value).getTime() : ref.getTime() + 3600_000;
+    const startAt = new Date(startMs).toISOString();
+    const endAt = new Date(startMs + 45 * 60_000).toISOString();
+    const withMatch = raw.match(/\bwith\s+([A-Za-z][A-Za-z\s.,&-]{1,80}?)(?=\s+(?:on|at|tomorrow|today|next|for|about|in)\b|[.,;]|$)/i);
+    const participants = withMatch ? withMatch[1].split(/,|\band\b/i).map((s) => s.trim()).filter(Boolean) : [];
+    const inPerson = /\b(in[- ]person|office|room|conference|hall)\b/i.test(raw);
+    const title = shortTitle(raw.replace(/\s+/g, ' '), 80) || 'Team meeting';
+    return {
+      provider: 'heuristic',
+      modelVersion: this.modelVersion,
+      promptVersion: 'meeting-v1',
+      meeting: { title, agenda: undefined, mode: inPerson ? 'in_person' : 'online', location: undefined, participants, startAt, endAt, notes: undefined },
+    };
+  }
+
   /**
    * "I had an expense of 450 for a taxi yesterday" → ExpenseCandidate[] (one per sentence with an amount).
    * @returns { provider, modelVersion, promptVersion, expenses }

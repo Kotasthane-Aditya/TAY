@@ -64,12 +64,17 @@ function Group({ label, items, ...handlers }: { label: string; items: Celebratio
   )
 }
 
-export function MyDates() {
+export function MyDates({ onChanged }: { onChanged?: () => void } = {}) {
   const { t } = useT()
   const { data, error, loading, reload } = useAsync(() => celebrationsApi.list(), [])
   const [form, setForm] = useState<{ entry?: CelebrationEntry; prefill?: Partial<CelebrationValues> } | null>(null)
   const [removing, setRemoving] = useState<CelebrationEntry>()
   const [deleting, setDeleting] = useState(false)
+
+  const refreshAll = async () => {
+    await reload()
+    onChanged?.()
+  }
 
   const remove = async () => {
     if (!removing) return
@@ -78,7 +83,7 @@ export function MyDates() {
       await celebrationsApi.remove(removing.id)
       toast({ kind: 'success', title: t('Removed {name}', { name: removing.name }) })
       setRemoving(undefined)
-      await reload()
+      await refreshAll()
     } catch (e) {
       toast({ kind: 'error', title: t('Couldn’t delete'), body: (e as Error).message })
     } finally {
@@ -96,7 +101,7 @@ export function MyDates() {
         </h2>
         <p className="text-sm text-muted">{t('Birthdays and anniversaries you want to remember. Type or say them in any language, and you get a reminder on the day.')}</p>
       </div>
-      <QuickAddCelebration onSaved={() => void reload()} onManual={(prefill) => setForm({ prefill })} />
+      <QuickAddCelebration onSaved={() => void refreshAll()} onManual={(prefill) => setForm({ prefill })} />
 
       {error && !data ? (
         <ErrorState error={error} onRetry={() => void reload()} />
@@ -123,7 +128,7 @@ export function MyDates() {
         </Card>
       )}
 
-      <CelebrationFormModal open={!!form} entry={form?.entry} prefill={form?.prefill} onClose={() => setForm(null)} onSaved={() => void reload()} />
+      <CelebrationFormModal open={!!form} entry={form?.entry} prefill={form?.prefill} onClose={() => setForm(null)} onSaved={() => void refreshAll()} />
       <ConfirmDialog
         open={!!removing}
         onClose={() => !deleting && setRemoving(undefined)}

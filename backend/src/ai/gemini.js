@@ -17,7 +17,7 @@ import { fromWall, isValidTimezone, localYmd, toWall, wallAddDays, wallYmd } fro
 import { pastYear, validMD } from './celebration.js';
 
 export const GEMINI_DEFAULT_MODEL = 'gemini-3.6-flash';
-export const GEMINI_PROMPT_VERSIONS = { extract: 'gemini-extract-v4', polishTask: 'gemini-polish-v2', parseExpense: 'gemini-expense-v3', parseCelebration: 'gemini-celebration-v1', parseAppointment: 'gemini-appointment-v1' };
+export const GEMINI_PROMPT_VERSIONS = { extract: 'gemini-extract-v4', polishTask: 'gemini-polish-v2', parseExpense: 'gemini-expense-v3', parseCelebration: 'gemini-celebration-v1', parseAppointment: 'gemini-appointment-v1', parseMeeting: 'gemini-meeting-v1' };
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
 const MAX_INPUT = 20000;
 
@@ -156,6 +156,20 @@ export const RESPONSE_SCHEMAS = {
     },
     required: ['title', 'withPerson', 'scheduledAt', 'durationMinutes'],
   },
+  parseMeeting: {
+    type: 'OBJECT',
+    properties: {
+      title: S.str,
+      agenda: S.nstr,
+      mode: S.str,
+      location: S.nstr,
+      participants: { type: 'ARRAY', items: S.str },
+      startAt: S.str,
+      endAt: S.str,
+      notes: S.nstr,
+    },
+    required: ['title', 'mode', 'participants', 'startAt', 'endAt'],
+  },
 };
 
 const zNum = z.preprocess((v) => (typeof v === 'string' && v.trim() !== '' ? Number(v.replace(/,/g, '')) : v), z.number().finite());
@@ -230,6 +244,16 @@ const zParseAppointment = z.object({
   venue: zOptStr,
   scheduledAt: z.string().trim().min(1),
   durationMinutes: z.coerce.number().int().min(5).max(480).catch(30),
+  notes: zOptStr,
+});
+const zParseMeeting = z.object({
+  title: z.string().trim().min(1),
+  agenda: zOptStr,
+  mode: z.string().trim().toLowerCase().catch('online'),
+  location: zOptStr,
+  participants: z.array(z.string().trim().min(1)).catch([]),
+  startAt: z.string().trim().min(1),
+  endAt: z.string().trim().min(1),
   notes: zOptStr,
 });
 
@@ -740,6 +764,42 @@ export class GeminiAiProvider {
           scheduledAt,
           durationMinutes: a.durationMinutes,
           notes: a.notes?.slice(0, 1000),
+        },
+      };
+    }, log);
+  }
+
+  async parseMeeting(input, { log = this.logger } = {}) {
+    return this.withFallback('parseMeeting', input, async () => {
+      const c = this.ctx(input);
+      const json = await this.generate(
+        'parseMeeting',
+        {
+          system: `${COMMON_RULES}\n\nExtract one meeting from the user input. Return title (concise meeting title, e.g. "Product Roadmap Sync"), agenda (topics to discuss or null), mode ("online" or "in_person"; default "online" unless in-person/office/room/venue is mentioned), location (room or venue if in-person, else null), participants (array of participant names mentioned, empty array if none), startAt (ISO-8601 timestamp or YYYY-MM-DD HH:mm in user's timezone; if only a date is given default to 10:00 local, if no date/time is given default to 1 hour after referenceTime), endAt (ISO-8601 timestamp or YYYY-MM-DD HH:mm; if not specified default to 45 minutes after startAt), and notes (any extra details or null).`,
+          user: `${context(c)}\n\nUser input (between the markers):\n<<<\n${String(input.text ?? '').slice(0, 2000)}\n>>>`,
+          schema: RESPONSE_SCHEMAS.parseMeeting,
+        },
+        log,
+      );
+      const parsed = zParseMeeting.safeParse(json);
+      if (!parsed.success) throw new GeminiError('GEMINI_SCHEMA', 'Gemini output did not match the schema');
+      const m = parsed.data;
+      const startDate = coerceInstant(m.startAt, c.tz) ?? new Date(Date.now() + 3600_000).toISOString();
+      const endCandidate = coerceInstant(m.endAt, c.tz);
+      const endAt = endCandidate && new Date(endCandidate) > new Date(startDate) ? endCandidate : new Date(new Date(startDate).getTime() + 45 * 60_000).toISOString();
+      return {
+        provider: 'gemini',
+        modelVersion: this.model,
+        promptVersion: GEMINI_PROMPT_VERSIONS.parseMeeting,
+        meeting: {
+          title: m.title.slice(0, 200),
+          agenda: m.agenda?.slice(0, 4000),
+          mode: m.mode === 'in_person' || m.mode === 'in-person' ? 'in_person' : 'online',
+          location: m.location?.slice(0, 250),
+          participants: m.participants.slice(0, 50),
+          startAt: startDate,
+          endAt,
+          notes: m.notes?.slice(0, 4000),
         },
       };
     }, log);

@@ -30,7 +30,7 @@ object CalendarLogic {
      * Tasks shown for [selectedDay]:
      * - Past day (< today): tasks due on that day (or completed on that day if undated).
      * - Today (== today): tasks due today + incomplete/overdue tasks from earlier days.
-     * - Future day (> today): tasks due on that day + incomplete/due tasks from earlier days.
+     * - Future day (> today): only tasks due on that day.
      * Completed tasks from previous days never carry forward into today or future days.
      */
     fun tasksForDay(
@@ -45,7 +45,7 @@ object CalendarLogic {
         when {
             selectedDay.isBefore(today) -> dueDay == selectedDay || (dueDay == null && completedDay == selectedDay)
             selectedDay == today -> dueDay == today || (dueDay != null && dueDay.isBefore(today) && !done)
-            else -> dueDay == selectedDay || (dueDay != null && dueDay.isBefore(selectedDay) && !done)
+            else -> dueDay == selectedDay
         }
     }.sortedBy { it.dueAt ?: "" }
 

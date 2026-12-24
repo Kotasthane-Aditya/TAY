@@ -42,6 +42,7 @@ import androidx.navigation.compose.composable
 import co.tay.app.core.common.AppMessenger
 import co.tay.app.core.common.AppResult
 import co.tay.app.core.common.Loadable
+import co.tay.app.core.datastore.UserPreferences
 import co.tay.app.core.designsystem.AppDimensions
 import co.tay.app.core.designsystem.ContentWidth
 import co.tay.app.core.designsystem.TayTheme
@@ -51,6 +52,7 @@ import co.tay.app.core.designsystem.components.ChoiceChips
 import co.tay.app.core.designsystem.components.DateTimeField
 import co.tay.app.core.designsystem.components.EmptyState
 import co.tay.app.core.designsystem.components.ErrorState
+import co.tay.app.core.designsystem.components.InfoBanner
 import co.tay.app.core.designsystem.components.Option
 import co.tay.app.core.designsystem.components.PullRefreshBox
 import co.tay.app.core.designsystem.components.ScreenScaffold
@@ -66,22 +68,35 @@ import co.tay.app.core.designsystem.components.TayTextField
 import co.tay.app.core.designsystem.components.Tone
 import co.tay.app.core.i18n.tr
 import co.tay.app.core.navigation.Meetings
+import co.tay.app.core.network.NetworkMonitor
 import co.tay.app.core.network.safeApiCall
+import co.tay.app.core.session.SessionManager
 import co.tay.app.core.utilities.Format
+import co.tay.app.core.voice.VoiceFactory
 import co.tay.app.data.remote.api.MeetingsApi
 import co.tay.app.data.remote.dto.MeetingDto
+import co.tay.app.data.remote.dto.ParseAppointmentRequest
+import co.tay.app.data.remote.dto.ParsedMeetingDto
 import co.tay.app.data.remote.dto.UpsertMeetingRequest
 import co.tay.app.domain.model.DirectoryEntry
+import co.tay.app.domain.repository.AiRepository
 import co.tay.app.domain.repository.LookupRepository
+import co.tay.app.feature.capture.VoiceCaptureBox
+import co.tay.app.feature.capture.VoiceConsentDialogHost
+import co.tay.app.feature.capture.VoiceInputSession
+import co.tay.app.feature.capture.rememberVoiceCapture
 import com.composables.icons.lucide.CalendarClock
 import com.composables.icons.lucide.Check
+import com.composables.icons.lucide.CircleAlert
 import com.composables.icons.lucide.ExternalLink
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.MapPin
 import com.composables.icons.lucide.Pencil
+import com.composables.icons.lucide.PencilLine
 import com.composables.icons.lucide.Play
 import com.composables.icons.lucide.Plus
 import com.composables.icons.lucide.Search
+import com.composables.icons.lucide.Sparkles
 import com.composables.icons.lucide.Trash2
 import com.composables.icons.lucide.Users
 import com.composables.icons.lucide.Video
@@ -96,6 +111,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import java.time.LocalDateTime
+import java.util.TimeZone
 import javax.inject.Inject
 
 fun NavGraphBuilder.meetingsGraph(@Suppress("UNUSED_PARAMETER") nav: NavHostController) {
@@ -109,14 +125,22 @@ data class MeetingsUiState(
     val search: String = "",
     val busyId: String? = null,
     val saving: Boolean = false,
+    val parsing: Boolean = false,
+    val captureError: String? = null,
 )
 
 @HiltViewModel
 class MeetingsViewModel @Inject constructor(
     private val api: MeetingsApi,
+    private val ai: AiRepository,
+    private val session: SessionManager,
+    private val monitor: NetworkMonitor,
     private val messenger: AppMessenger,
     lookup: LookupRepository,
+    prefs: UserPreferences,
+    voiceFactory: VoiceFactory,
 ) : ViewModel() {
+    val voice = VoiceInputSession(viewModelScope, voiceFactory, ai, monitor, prefs, session.currentUser?.language)
     val people: StateFlow<List<DirectoryEntry>> = lookup.people
     private val _state = MutableStateFlow(MeetingsUiState())
     val state: StateFlow<MeetingsUiState> = _state.asStateFlow()
@@ -127,6 +151,42 @@ class MeetingsViewModel @Inject constructor(
     fun retry() = load(false)
     fun setFilter(f: String) = _state.update { it.copy(filter = f) }
     fun setSearch(q: String) = _state.update { it.copy(search = q) }
+    fun setCaptureText(v: String) {
+        voice.setText(v)
+        if (_state.value.captureError != null) _state.update { it.copy(captureError = null) }
+    }
+
+    fun parseAndFill(onFilled: (ParsedMeetingDto) -> Unit) {
+        val v = voice.state.value
+        val text = v.text.trim()
+        if (_state.value.parsing || v.isActive || v.transcribing) return
+        if (text.length < 2) {
+            _state.update { it.copy(captureError = tr("Speak or type meeting details first, e.g. “Product sync with Rahul tomorrow at 11am”.")) }
+            return
+        }
+        if (!monitor.isOnline.value) {
+            _state.update { it.copy(captureError = tr("You're offline. Connect to parse by AI, or schedule manually.")) }
+            return
+        }
+        viewModelScope.launch {
+            _state.update { it.copy(parsing = true, captureError = null) }
+            val req = ParseAppointmentRequest(
+                text = text,
+                language = v.parseLanguage,
+                timezone = session.currentUser?.timezone ?: TimeZone.getDefault().id,
+                referenceTime = Format.nowIso(),
+                source = if (v.usedVoice) "voice" else "text",
+            )
+            when (val res = safeApiCall { api.parse(req) }) {
+                is AppResult.Success -> {
+                    _state.update { it.copy(parsing = false) }
+                    voice.reset()
+                    onFilled(res.value.meeting)
+                }
+                is AppResult.Failure -> _state.update { it.copy(parsing = false, captureError = res.error.message) }
+            }
+        }
+    }
 
     private fun load(refresh: Boolean) {
         viewModelScope.launch {
@@ -207,18 +267,23 @@ class MeetingsViewModel @Inject constructor(
 @Composable
 fun MeetingsScreen(vm: MeetingsViewModel = hiltViewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val voiceState by vm.voice.state.collectAsStateWithLifecycle()
+    val voiceActions = rememberVoiceCapture(vm.voice)
     val people by vm.people.collectAsStateWithLifecycle()
     val c = TayTheme.colors
     var sheetOpen by rememberSaveable { mutableStateOf(false) }
     var editing by remember { mutableStateOf<MeetingDto?>(null) }
+    var prefill by remember { mutableStateOf<ParsedMeetingDto?>(null) }
     var minutesTarget by remember { mutableStateOf<MeetingDto?>(null) }
     var minutesText by remember { mutableStateOf("") }
+
+    VoiceConsentDialogHost(vm.voice)
 
     ScreenScaffold(
         title = tr("Meetings"),
         floatingActionButton = {
             ExtendedFloatingActionButton(
-                onClick = { editing = null; sheetOpen = true },
+                onClick = { editing = null; prefill = null; sheetOpen = true },
                 containerColor = c.brand,
                 contentColor = c.brandFg,
             ) {
@@ -244,6 +309,44 @@ fun MeetingsScreen(vm: MeetingsViewModel = hiltViewModel()) {
                             contentPadding = PaddingValues(start = AppDimensions.gutter, end = AppDimensions.gutter, top = 8.dp, bottom = 96.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
+                            item {
+                                TayCard {
+                                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        VoiceCaptureBox(
+                                            state = voiceState,
+                                            actions = voiceActions,
+                                            onText = vm::setCaptureText,
+                                            placeholder = tr("e.g. Product sync with Rahul tomorrow at 11am"),
+                                            fieldDescription = tr("Describe your meeting"),
+                                            micDescription = tr("Speak meeting details"),
+                                            idleHint = "",
+                                            offlineHint = tr("You're offline. Connect to parse by AI, or schedule manually."),
+                                            busy = state.parsing,
+                                            onSubmit = { vm.parseAndFill { editing = null; prefill = it; sheetOpen = true } },
+                                        ) {
+                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                TayButton(
+                                                    tr("Fill form"),
+                                                    { vm.parseAndFill { editing = null; prefill = it; sheetOpen = true } },
+                                                    Modifier.weight(1f),
+                                                    loading = state.parsing,
+                                                    enabled = !state.parsing && !voiceState.isActive && !voiceState.transcribing,
+                                                    leadingIcon = Lucide.Sparkles,
+                                                )
+                                                TayButton(
+                                                    tr("Schedule manually"),
+                                                    { editing = null; prefill = null; sheetOpen = true },
+                                                    Modifier.weight(1f),
+                                                    variant = ButtonVariant.Secondary,
+                                                    enabled = !state.parsing,
+                                                    leadingIcon = Lucide.PencilLine,
+                                                )
+                                            }
+                                        }
+                                        state.captureError?.let { InfoBanner(it, tone = Tone.Warning, icon = Lucide.CircleAlert) }
+                                    }
+                                }
+                            }
                             item {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     StatTile(tr("Scheduled"), "${all.count { it.status == "scheduled" }}", Modifier.weight(1f), Tone.Info)
@@ -305,10 +408,11 @@ fun MeetingsScreen(vm: MeetingsViewModel = hiltViewModel()) {
     if (sheetOpen) {
         MeetingSheet(
             initial = editing,
+            prefill = prefill,
             people = people,
             saving = state.saving,
-            onDismiss = { sheetOpen = false },
-            onSave = { req -> vm.save(editing?.id, req) { sheetOpen = false } },
+            onDismiss = { sheetOpen = false; prefill = null },
+            onSave = { req -> vm.save(editing?.id, req) { sheetOpen = false; prefill = null } },
         )
     }
 
@@ -416,27 +520,28 @@ private fun MeetingCard(
 @Composable
 private fun MeetingSheet(
     initial: MeetingDto?,
+    prefill: ParsedMeetingDto?,
     people: List<DirectoryEntry>,
     saving: Boolean,
     onDismiss: () -> Unit,
     onSave: (UpsertMeetingRequest) -> Unit,
 ) {
     val defaultStart = remember { LocalDateTime.now().plusHours(1).withMinute(0).withSecond(0).withNano(0) }
-    var title by remember { mutableStateOf(initial?.title ?: "") }
-    var agenda by remember { mutableStateOf(initial?.agenda ?: "") }
-    var mode by remember { mutableStateOf(initial?.mode ?: "online") }
-    var link by remember { mutableStateOf(initial?.meetingLink ?: "") }
-    var location by remember { mutableStateOf(initial?.location ?: "") }
-    var selectedParticipants by remember { mutableStateOf(initial?.participants?.toSet() ?: emptySet()) }
-    var participantsRaw by remember { mutableStateOf(initial?.participants?.joinToString(", ") ?: "") }
-    var startAt by remember { mutableStateOf<LocalDateTime?>(Format.toLocalDateTime(initial?.startAt) ?: defaultStart) }
-    var endAt by remember { mutableStateOf<LocalDateTime?>(Format.toLocalDateTime(initial?.endAt) ?: defaultStart.plusMinutes(45)) }
+    val seedParticipants = initial?.participants ?: prefill?.participants.orEmpty()
+    var title by remember { mutableStateOf(initial?.title ?: prefill?.title ?: "") }
+    var agenda by remember { mutableStateOf(initial?.agenda ?: prefill?.agenda ?: "") }
+    var mode by remember { mutableStateOf(initial?.mode ?: prefill?.mode ?: "online") }
+    var location by remember { mutableStateOf(initial?.location ?: prefill?.location ?: "") }
+    var selectedParticipants by remember { mutableStateOf(seedParticipants.toSet()) }
+    var participantsRaw by remember { mutableStateOf(seedParticipants.joinToString(", ")) }
+    var startAt by remember { mutableStateOf<LocalDateTime?>(Format.toLocalDateTime(initial?.startAt ?: prefill?.startAt) ?: defaultStart) }
+    var endAt by remember { mutableStateOf<LocalDateTime?>(Format.toLocalDateTime(initial?.endAt ?: prefill?.endAt) ?: defaultStart.plusMinutes(45)) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    val pickerOptions = remember(people, initial) {
+    val pickerOptions = remember(people, initial, prefill) {
         val dir = people.filter { it.active }.map { Option(it.name, it.name, hint = it.email.ifBlank { null }) }
         val known = dir.map { it.value }.toSet()
-        val extra = initial?.participants.orEmpty().filter { it !in known }.map { Option(it, it) }
+        val extra = seedParticipants.filter { it !in known }.map { Option(it, it) }
         dir + extra
     }
 
@@ -449,8 +554,7 @@ private fun MeetingSheet(
                 selected = setOf(mode),
                 onToggle = { mode = it },
             )
-            if (mode == "online") TayTextField(link, { link = it }, label = tr("Meeting link"), placeholder = "https://meet.google.com/...")
-            else TayTextField(location, { location = it }, label = tr("Location / Room"), placeholder = tr("e.g. Conference Room 2B"))
+            if (mode == "in_person") TayTextField(location, { location = it }, label = tr("Location / Room"), placeholder = tr("e.g. Conference Room 2B"))
             DateTimeField(startAt, { startAt = it }, label = tr("Start time"), required = true, clearable = false)
             DateTimeField(endAt, { endAt = it }, label = tr("End time"), required = true, clearable = false)
             if (pickerOptions.isNotEmpty()) {
@@ -483,7 +587,6 @@ private fun MeetingSheet(
                                     title = title.trim(),
                                     agenda = agenda.trim().ifBlank { null },
                                     mode = mode,
-                                    meetingLink = if (mode == "online") link.trim().ifBlank { null } else null,
                                     location = if (mode == "in_person") location.trim().ifBlank { null } else null,
                                     participants = participants,
                                     startAt = Format.toIso(s),

@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { Cake, Mail, PartyPopper, UserCog } from 'lucide-react'
-import type { CelebrationItem } from '@/api/contracts'
-import { peopleApi } from '@/api/services'
+import type { CelebrationEntry, CelebrationItem } from '@/api/contracts'
+import { celebrationsApi, peopleApi } from '@/api/services'
 import { Avatar, Card, CardHeader, EmptyState, ErrorState, PageHeader, Segmented, Skeleton, Tabs } from '@/components/ui/primitives'
 import { useAsync } from '@/hooks/useAsync'
 import { cn } from '@/lib/format'
@@ -18,26 +18,61 @@ type Window = '7' | '30' | '90'
 export default function CelebrationsPage() {
   const { t } = useT()
   const canTeam = useAuthStore((s) => s.user?.accountType === 'business' && hasPermission(s.user, ['employee.manage', 'task.view_all']))
+  const [refreshTick, setRefreshTick] = useState(0)
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
         title={t('Birthdays & anniversaries')}
         subtitle={canTeam ? t('Your own dates and your team’s birthdays and work anniversaries, in one place.') : t('Never miss a birthday or an anniversary: save the dates that matter to you and get a reminder on the day.')}
       />
-      <MyDates />
-      {canTeam && <TeamCelebrations />}
+      <MyDates onChanged={() => setRefreshTick((k) => k + 1)} />
+      {canTeam && <TeamCelebrations refreshTick={refreshTick} />}
     </div>
   )
 }
 
-function TeamCelebrations() {
+function toCelebrationItem(e: CelebrationEntry): CelebrationItem {
+  return {
+    userId: `personal-${e.id}`,
+    name: e.name,
+    avatarColor: e.kind === 'birthday' ? '#d97706' : '#4f46e5',
+    designationName: e.note || undefined,
+    date: e.date,
+    daysAway: e.daysAway,
+  }
+}
+
+function TeamCelebrations({ refreshTick }: { refreshTick: number }) {
   const { t } = useT()
   const org = useAuthStore((s) => s.organization)
   const canManage = usePermission('employee.manage')
   const people = useLookupStore((s) => s.people)
   const [win, setWin] = useState<Window>('30')
   const [tab, setTab] = useState<CelebrationKind>('birthday')
-  const { data, error, loading, reload } = useAsync(() => peopleApi.celebrations(Number(win)), [win])
+  const { data: rawData, error, loading, reload } = useAsync(
+    async () => {
+      const [team, mine] = await Promise.all([
+        peopleApi.celebrations(Number(win)),
+        celebrationsApi.list().catch(() => [] as CelebrationEntry[]),
+      ])
+      return { team, mine }
+    },
+    [win, refreshTick],
+  )
+  const winDays = Number(win)
+  const data = rawData
+    ? {
+        ...rawData.team,
+        birthdays: [
+          ...rawData.team.birthdays,
+          ...rawData.mine.filter((e) => e.kind === 'birthday' && e.daysAway <= winDays).map(toCelebrationItem),
+        ].sort((a, b) => a.daysAway - b.daysAway),
+        anniversaries: [
+          ...rawData.team.anniversaries,
+          ...rawData.mine.filter((e) => e.kind === 'anniversary' && e.daysAway <= winDays).map(toCelebrationItem),
+        ].sort((a, b) => a.daysAway - b.daysAway),
+      }
+    : undefined
 
   useEffect(() => {
     void useLookupStore.getState().load()

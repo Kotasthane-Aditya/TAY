@@ -352,6 +352,12 @@ private fun FilterSheet(state: TasksUiState, lookups: Lookups, user: User?, acti
                     multi = false, label = tr("Assignee"), placeholder = tr("Anyone"),
                 )
             }
+            DateField(
+                f.dueFrom?.takeIf { it == f.dueTo },
+                { d -> actions.updateFilters { it.copy(dueFrom = d, dueTo = d) } },
+                label = tr("Date"),
+                placeholder = tr("Any"),
+            )
             if (state.view != TaskViewMode.Calendar) {
                 DateField(f.dueFrom, { d -> actions.updateFilters { it.copy(dueFrom = d) } }, label = tr("Due from"), placeholder = tr("Any"), maxDate = f.dueTo)
                 DateField(f.dueTo, { d -> actions.updateFilters { it.copy(dueTo = d) } }, label = tr("Due to"), placeholder = tr("Any"), minDate = f.dueFrom)

@@ -127,7 +127,7 @@ fun CelebrationsContent(
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     myDatesItems(my, quick, actions)
-                    if (showTeam) teamItems(state, orgName, canManage, vm, emailOf)
+                    if (showTeam) teamItems(state, my, orgName, canManage, vm, emailOf)
                 }
             }
         }
@@ -137,7 +137,7 @@ fun CelebrationsContent(
 }
 
 /** The team sections (business admins only): the window chips, today's celebrations and the birthday / anniversary columns. */
-private fun LazyListScope.teamItems(state: CelebrationsUiState, orgName: String?, canManage: Boolean, vm: CelebrationsViewModel, emailOf: (String) -> String?) {
+private fun LazyListScope.teamItems(state: CelebrationsUiState, my: MyCelebrationsState, orgName: String?, canManage: Boolean, vm: CelebrationsViewModel, emailOf: (String) -> String?) {
     item(key = "team-title") {
         val c = TayTheme.colors
         Column {
@@ -149,7 +149,18 @@ private fun LazyListScope.teamItems(state: CelebrationsUiState, orgName: String?
         Loadable.Loading -> item(key = "team-loading") { InlineLoader() }
         is Loadable.Failed -> item(key = "team-failed") { ErrorState(load.error, onRetry = vm::refresh) }
         is Loadable.Content -> {
-            val data = load.data
+            val personal = (my.load as? Loadable.Content)?.data.orEmpty()
+                .filter { it.daysAway <= state.days }
+            val extraBirthdays = personal.filter { it.kind == "birthday" }.map { e ->
+                CelebrationItem(userId = "personal-${e.id}", name = e.name, avatarColor = "#d97706", designationName = e.note?.takeIf { it.isNotBlank() }, date = e.date, daysAway = e.daysAway)
+            }
+            val extraAnniversaries = personal.filter { it.kind == "anniversary" }.map { e ->
+                CelebrationItem(userId = "personal-${e.id}", name = e.name, avatarColor = "#4f46e5", designationName = e.note?.takeIf { it.isNotBlank() }, date = e.date, daysAway = e.daysAway)
+            }
+            val data = load.data.copy(
+                birthdays = (load.data.birthdays + extraBirthdays).sortedBy { it.daysAway },
+                anniversaries = (load.data.anniversaries + extraAnniversaries).sortedBy { it.daysAway },
+            )
             val todays = CelebrationRules.todays(data)
             item(key = "team-window") {
                 ChoiceChips(
