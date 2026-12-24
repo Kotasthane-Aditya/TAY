@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router'
 import { addDays, eachDayOfInterval, endOfMonth, format, isSameDay, startOfDay, startOfMonth, subDays } from 'date-fns'
 import { CalendarDays } from 'lucide-react'
 import type { Task } from '@/types/models'
@@ -8,7 +7,7 @@ import { cn, fmtDate, fmtPattern } from '@/lib/format'
 import { useAuthStore } from '@/store/authStore'
 import { taskCommands } from '@/store/taskStore'
 import { toast } from '@/store/uiStore'
-import { CategoryChip, PriorityBadge, StatusBadge, TaskAssignees } from './TaskBits'
+import { TaskCard } from './TaskBits'
 import { canManageTask } from './taskActions'
 import { useT } from '@/i18n'
 
@@ -107,8 +106,12 @@ export function CalendarView({ tasks, month, onMonthChange }: { tasks: Task[]; m
 
   return (
     <div className="space-y-4">
-      {/* Horizontal scrollable date strip */}
-      <div className="rounded-[var(--radius-card)] border border-border bg-surface p-3 shadow-[var(--shadow-card)]">
+      <div className="space-y-1.5">
+        <p className="text-center text-xs font-medium text-muted">
+          {fmtPattern(month, 'MMMM yyyy', { month: 'long', year: 'numeric' })}
+        </p>
+        {/* Horizontal scrollable date strip */}
+        <div className="rounded-[var(--radius-card)] border border-border bg-surface p-3 shadow-[var(--shadow-card)]">
         <div
           ref={stripRef}
           className="scroll-thin flex items-center gap-2.5 overflow-x-auto px-1 py-2"
@@ -169,6 +172,7 @@ export function CalendarView({ tasks, month, onMonthChange }: { tasks: Task[]; m
             )
           })}
         </div>
+        </div>
       </div>
 
       {/* Timeline list for selected day */}
@@ -179,58 +183,25 @@ export function CalendarView({ tasks, month, onMonthChange }: { tasks: Task[]; m
           body={t('Tasks scheduled for this date or carried forward will appear here.')}
         />
       ) : (
-        <div className="space-y-3">
-          {selectedTasks.map((task) => {
-            const isCarried = task.dueAt && dayKey(new Date(task.dueAt)) < dayKey(selected) && task.status !== 'completed'
-
-            return (
-              <Link
-                key={task.id}
-                to={`/app/tasks/${task.id}`}
+        <div className="space-y-2.5">
+          {selectedTasks.map((task) => (
+            <div
+              key={task.id}
+              onDragEnd={() => {
+                setDragId(undefined)
+                setOverKey(undefined)
+              }}
+            >
+              <TaskCard
+                task={task}
                 draggable={!!task.dueAt}
                 onDragStart={(e) => {
                   e.dataTransfer.setData('text/plain', task.id)
                   setDragId(task.id)
                 }}
-                onDragEnd={() => {
-                  setDragId(undefined)
-                  setOverKey(undefined)
-                }}
-                className={cn(
-                  'flex min-w-0 flex-col gap-2.5 rounded-2xl border border-border bg-surface p-4 shadow-[var(--shadow-card)] transition-all hover:border-brand/50 hover:shadow-md',
-                  task.status === 'completed' && 'opacity-75',
-                )}
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <StatusBadge status={task.status} />
-                    <PriorityBadge priority={task.priority} />
-                    {isCarried && (
-                      <span className="rounded-full bg-warning-soft px-2 py-0.5 text-[11px] font-medium text-warning">
-                        {t('Due from {date}', { date: fmtDate(task.dueAt!, false) })}
-                      </span>
-                    )}
-                  </div>
-                  <TaskAssignees ids={task.assigneeIds} />
-                </div>
-
-                <div className="min-w-0">
-                  <p className={cn('truncate text-sm font-semibold text-fg', task.status === 'completed' && 'line-through text-muted')}>
-                    {task.title}
-                  </p>
-                  {task.description && (
-                    <p className="mt-0.5 truncate text-xs text-muted">{task.description}</p>
-                  )}
-                </div>
-
-                {task.categoryId && (
-                  <div className="flex items-center gap-2">
-                    <CategoryChip categoryId={task.categoryId} />
-                  </div>
-                )}
-              </Link>
-            )
-          })}
+              />
+            </div>
+          ))}
         </div>
       )}
     </div>

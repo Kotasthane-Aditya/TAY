@@ -50,17 +50,14 @@ import co.tay.app.core.designsystem.components.ButtonSize
 import co.tay.app.core.designsystem.components.ButtonVariant
 import co.tay.app.core.designsystem.components.EmptyState
 import co.tay.app.core.designsystem.components.SkeletonList
-import co.tay.app.core.designsystem.components.TaskCard
-import co.tay.app.core.designsystem.components.TayButton
 import co.tay.app.core.i18n.I18n
 import co.tay.app.core.i18n.tr
 import co.tay.app.domain.model.Task
-import co.tay.app.domain.model.TaskKind
-import co.tay.app.domain.model.TaskStatus
 import co.tay.app.domain.model.User
 import co.tay.app.feature.tasks.components.Lookups
 import co.tay.app.feature.tasks.components.RescheduleDialog
 import co.tay.app.feature.tasks.logic.CalendarLogic
+import co.tay.app.feature.tasks.logic.TaskPermissions
 import com.composables.icons.lucide.CalendarDays
 import com.composables.icons.lucide.Lucide
 import java.time.LocalDate
@@ -96,17 +93,27 @@ fun TaskCalendarPane(
         ) {
             item { header() }
             item {
-                ScrollableDateStrip(
-                    days = days,
-                    selected = selected,
-                    today = today,
-                    daysWithTasks = daysWithTasks,
-                    onSelect = { d ->
-                        selected = d
-                        val ym = YearMonth.from(d)
-                        if (ym != month) actions.setMonth(ym)
-                    },
-                )
+                val locale = I18n.formatLocale()
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Text(
+                            month.format(DateTimeFormatter.ofPattern("MMMM yyyy", locale)),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TayTheme.colors.muted,
+                        )
+                    }
+                    ScrollableDateStrip(
+                        days = days,
+                        selected = selected,
+                        today = today,
+                        daysWithTasks = daysWithTasks,
+                        onSelect = { d ->
+                            selected = d
+                            val ym = YearMonth.from(d)
+                            if (ym != month) actions.setMonth(ym)
+                        },
+                    )
+                }
             }
             when {
                 state.isEmptyAndLoading -> item { SkeletonList(3) }
@@ -118,7 +125,7 @@ fun TaskCalendarPane(
                     )
                 }
                 else -> items(dayTasks.size, key = { "cal-${dayTasks[it].id}" }) { i ->
-                    CalendarTaskItem(dayTasks[i], lookups, user, state, onOpenTask) { rescheduling = it }
+                    CalendarTaskItem(dayTasks[i], lookups, user, state, actions, onOpenTask)
                 }
             }
         }
@@ -228,26 +235,18 @@ private fun ScrollableDateStrip(
 }
 
 @Composable
-private fun CalendarTaskItem(t: Task, lookups: Lookups, user: User?, state: TasksUiState, onOpen: (String) -> Unit, onReschedule: (Task) -> Unit) {
-    val busy = t.id in state.busyIds
-    val footer: (@Composable () -> Unit)? = if (t.status != TaskStatus.Completed) {
-        {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-                Row(
-                    Modifier.heightIn(min = 32.dp).clip(AppShapes.chip).clickable(enabled = !busy, role = Role.Button) { onReschedule(t) }.padding(horizontal = 8.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) { Text(if (busy) tr("Updating…") else tr("Reschedule"), style = MaterialTheme.typography.labelMedium, color = TayTheme.colors.muted) }
-            }
-        }
-    } else null
-    TaskCard(
-        t, { onOpen(t.id) }, Modifier.fillMaxWidth(),
-        category = lookups.category(t.categoryId),
-        assignees = avatarPeople(t, lookups, user?.id, user?.name),
-        compact = true,
-        footer = footer,
-        showNumber = user?.id == null || !TaskKind.isIndividual(t, user.id),
-        timeOnly = true,
+private fun CalendarTaskItem(t: Task, lookups: Lookups, user: User?, state: TasksUiState, actions: TasksActions, onOpen: (String) -> Unit) {
+    TaskRowCard(
+        task = t,
+        lookups = lookups,
+        canChangeStatus = TaskPermissions.canChangeStatus(user, t),
+        busy = t.id in state.busyIds,
+        meId = user?.id,
+        meName = user?.name,
+        onOpen = { onOpen(t.id) },
+        onMove = { actions.moveTo(t, it) },
+        modifier = Modifier.fillMaxWidth(),
+        dense = true,
     )
 }
 

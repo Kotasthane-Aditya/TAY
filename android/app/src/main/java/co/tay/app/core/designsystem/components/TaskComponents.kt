@@ -27,6 +27,7 @@ import co.tay.app.core.utilities.Format
 import co.tay.app.domain.model.Category
 import co.tay.app.domain.model.Priority
 import co.tay.app.domain.model.Task
+import co.tay.app.domain.model.TaskKind
 import co.tay.app.domain.model.TaskSource
 import co.tay.app.domain.model.TaskStatus
 import com.composables.icons.lucide.AlarmClock
@@ -131,10 +132,13 @@ fun TaskCard(
                     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         DueLabel(task.dueAt, task.status, timeOnly = timeOnly, compactYear = true)
                         number?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = c.subtle, maxLines = 1) }
-                        if (showCategory && category != null) {
+                        if (!compact) {
+                            val isPersonal = task.kind == TaskKind.Individual || !showNumber
+                            val catLabel = category?.name ?: tr(if (isPersonal) "Personal" else "Work")
+                            val catColor = category?.color ?: if (isPersonal) "#d97706" else "#0891b2"
                             Row(Modifier.weight(1f, fill = false), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(6.dp).clip(CircleShape).background(parseHexColor(category.color)))
-                                Text(category.name, style = MaterialTheme.typography.labelSmall, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Box(Modifier.size(6.dp).clip(CircleShape).background(parseHexColor(catColor)))
+                                Text(catLabel, style = MaterialTheme.typography.labelSmall, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                         TaskFlags(task)
