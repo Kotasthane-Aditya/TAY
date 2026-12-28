@@ -44,7 +44,7 @@ object CalendarLogic {
         val done = t.status == TaskStatus.Completed
         when {
             selectedDay.isBefore(today) -> dueDay == selectedDay || (dueDay == null && completedDay == selectedDay)
-            selectedDay == today -> dueDay == today || (dueDay != null && dueDay.isBefore(today) && !done)
+            selectedDay == today -> dueDay == today || (dueDay != null && dueDay.isBefore(today) && !done) || (dueDay == null && !done)
             else -> dueDay == selectedDay
         }
     }.sortedBy { it.dueAt ?: "" }

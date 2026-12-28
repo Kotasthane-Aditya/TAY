@@ -159,7 +159,7 @@ class TasksViewModel @Inject constructor(
     private suspend fun fetch(s: TasksUiState, pageSize: Int, page: Int): AppResult<TaskList> = when (s.view) {
         TaskViewMode.List -> repo.list(s.filters.query(page = page, pageSize = pageSize))
         TaskViewMode.Board -> repo.listAll(s.filters.query())
-        TaskViewMode.Calendar -> repo.listAll(s.filters.query(calendar = CalendarLogic.range(s.month)))
+        TaskViewMode.Calendar -> repo.listAll(s.filters.query())
     }
 
     private fun reload(silent: Boolean = false, refreshing: Boolean = false) {

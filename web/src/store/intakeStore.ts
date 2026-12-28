@@ -29,7 +29,7 @@ import { expenseCommands } from './expenseStore'
 import { taskCommands } from './taskStore'
 import { useVoiceStore } from './voiceStore'
 import { useUiStore } from './uiStore'
-import type { TaskKind } from '@/lib/taskKind'
+import { resolveTaskKind, type TaskKind } from '@/lib/taskKind'
 
 export type IntakeStatus = 'idle' | 'listening' | 'paused' | 'extracting' | 'review' | 'saving' | 'done' | 'queued' | 'error'
 
@@ -135,7 +135,11 @@ export interface SavedItem {
   queued: boolean
 }
 
-function toDraft(c: C.TaskCandidate, userId: string): CandidateDraft {
+function toDraft(c: C.TaskCandidate, userId: string, accountType?: string): CandidateDraft {
+  const defaultKind = resolveTaskKind({
+    stored: useUiStore.getState().taskKind,
+    isBusiness: accountType === 'business',
+  })
   return {
     candidateId: c.candidateId,
     include: true,
@@ -147,7 +151,7 @@ function toDraft(c: C.TaskCandidate, userId: string): CandidateDraft {
     tags: c.tags.value,
     priority: c.priority.value,
     assigneeIds: [userId],
-    kind: useUiStore.getState().taskKind ?? 'individual',
+    kind: defaultKind,
     followUpEnabled: c.followUp.required,
     followUpNote: c.followUp.note ?? '',
     followUpDueAt: c.followUp.dueAt,
@@ -162,7 +166,7 @@ function toDraft(c: C.TaskCandidate, userId: string): CandidateDraft {
 function draftsOf(extraction: C.ExtractResponse, user: { id: string; accountType?: string }) {
   return {
     extraction,
-    candidates: extraction.candidates.map((c) => toDraft(c, user.id)),
+    candidates: extraction.candidates.map((c) => toDraft(c, user.id, user.accountType)),
     expenses: (extraction.expenses ?? []).map((c) => toExpenseDraft(c, user.accountType)),
     celebrations: (extraction.celebrations ?? []).map(candidateToDraft),
   }

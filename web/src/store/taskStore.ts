@@ -7,7 +7,7 @@ import { ApiError } from '@/api/http'
 import { taskApi } from '@/api/services'
 import { t } from '@/i18n'
 import { uid } from '@/lib/id'
-import { filterByKind } from '@/lib/taskKind'
+import { filterByKind, resolveTaskKind } from '@/lib/taskKind'
 import { connectivity } from '@/offline/connectivity'
 import { localDb, type OutboxOp } from '@/offline/db'
 import { syncEngine } from '@/offline/syncEngine'
@@ -119,7 +119,7 @@ export const taskCommands = {
     const user = useAuthStore.getState().user!
     // Individual accounts file every task as individual or organizational (default: the list they are looking at, else
     // individual); business accounts derive the kind from the assignees, so none is sent.
-    const kind = user.accountType === 'business' ? undefined : input.kind ?? useUiStore.getState().taskKind ?? 'individual'
+    const kind = input.kind ?? resolveTaskKind({ stored: useUiStore.getState().taskKind, isBusiness: user.accountType === 'business' })
     const body: C.CreateTaskRequest = { ...input, kind, clientId: uid('c') }
     return runOrQueue(() => taskApi.create(body), {
       op: { kind: 'task.create', body },

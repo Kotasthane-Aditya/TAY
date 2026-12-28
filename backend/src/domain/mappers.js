@@ -47,7 +47,7 @@ export function mapTask(row, { cipher, followUp, attachments = [] } = {}) {
     orgId: row.org_account_type === 'BUSINESS' ? row.organization_id : undefined,
     source: row.source,
     // Individual accounts store the choice; business accounts derive it client-side (created by me and assigned to nobody else).
-    kind: row.org_account_type === 'BUSINESS' ? undefined : row.kind === 'ORGANIZATIONAL' ? 'organizational' : 'individual',
+    kind: row.kind === 'ORGANIZATIONAL' ? 'organizational' : row.kind === 'INDIVIDUAL' ? 'individual' : row.org_account_type === 'BUSINESS' ? undefined : 'individual',
     followUp: followUp ?? undefined,
     carryForwardCount: Number(row.carry_forward_count ?? 0),
     attachments,

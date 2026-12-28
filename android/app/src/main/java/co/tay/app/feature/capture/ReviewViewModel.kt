@@ -132,9 +132,10 @@ class ReviewViewModel @Inject constructor(
     init {
         session.payload.value?.let(::load)
         viewModelScope.launch { lookup.load() }
-        if (_state.value.showKind) viewModelScope.launch {
-            val stored = user?.id?.let { id -> runCatching { prefs.taskKind(id) }.getOrNull() } ?: return@launch
-            _state.update { s -> s.copy(defaultKind = stored, candidates = s.candidates.map { if (it.kind == s.defaultKind) it.copy(kind = stored) else it }) }
+        viewModelScope.launch {
+            val stored = user?.id?.let { id -> runCatching { prefs.taskKind(id) }.getOrNull() }
+            val resolved = TaskKind.resolve(null, stored, user?.isBusiness == true)
+            _state.update { s -> s.copy(defaultKind = resolved, candidates = s.candidates.map { if (it.kind == s.defaultKind) it.copy(kind = resolved) else it }) }
         }
         viewModelScope.launch { lookup.categories.collect { c -> _state.update { it.copy(categories = c) } } }
         viewModelScope.launch { lookup.people.collect { p -> _state.update { it.copy(people = p.filter { e -> e.active }) } } }
@@ -224,7 +225,7 @@ class ReviewViewModel @Inject constructor(
         viewModelScope.launch {
             // Anything already saved (earlier attempt) is skipped, so a retry never creates a duplicate.
             for (c in _state.value.candidates.filter { it.include && it.savedTaskId == null }) {
-                val request = ReviewLogic.toCreateRequest(c, extractionId, payload.source, s.userId, sendKind = s.showKind)
+                val request = ReviewLogic.toCreateRequest(c, extractionId, payload.source, s.userId, sendKind = true)
                 when (val r = tasks.create(request)) {
                     is AppResult.Success -> _state.update { st ->
                         st.copy(

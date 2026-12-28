@@ -61,10 +61,10 @@ export default async function taskRoutes(app, deps) {
       where.push(q.kind === 'individual' ? "(t.kind IS NULL OR t.kind = 'INDIVIDUAL')" : "t.kind = 'ORGANIZATIONAL'");
     } else if (q.kind === 'individual') {
       // `kind` replaces `scope` (clients still send a legacy scope so older servers keep working). Visibility is applied by loadTasks.
-      where.push(INDIVIDUAL_SQL);
+      where.push(`(${INDIVIDUAL_SQL} AND (t.kind IS NULL OR t.kind = 'INDIVIDUAL'))`);
       params.push(a.userId, a.userId);
     } else if (q.kind === 'organizational') {
-      where.push(`NOT ${INDIVIDUAL_SQL}`);
+      where.push(`(t.kind = 'ORGANIZATIONAL' OR NOT ${INDIVIDUAL_SQL})`);
       params.push(a.userId, a.userId);
     } else if (scope === 'assigned') {
       where.push('EXISTS (SELECT 1 FROM task_assignees sa WHERE sa.task_id = t.id AND sa.user_id = UUID_TO_BIN(?))');

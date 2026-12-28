@@ -39,7 +39,7 @@ export function tasksForCalendarDay(tasks: Task[], selectedDay: Date, today: Dat
         return dueKey === selKey || (!dueKey && completedKey === selKey)
       }
       if (selKey === todayKey) {
-        return dueKey === selKey || (dueKey != null && dueKey < todayKey && !done)
+        return dueKey === selKey || (dueKey != null && dueKey < todayKey && !done) || (!dueKey && !done)
       }
       return dueKey === selKey
     })

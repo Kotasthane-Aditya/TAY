@@ -140,11 +140,12 @@ class TaskFormViewModel @Inject constructor(
             }
         }
         if (taskId != null) loadTask()
-        else if (_state.value.showKind) {
+        else {
             // New task: start from the list the person is looking at (their last Individual / Organizational choice).
             viewModelScope.launch {
-                val stored = user?.id?.let { id -> runCatching { prefs.taskKind(id) }.getOrNull() } ?: return@launch
-                _state.update { s -> if (s.form.kind == stored || s.form.title.isNotEmpty()) s else s.copy(form = s.form.copy(kind = stored)) }
+                val stored = user?.id?.let { id -> runCatching { prefs.taskKind(id) }.getOrNull() }
+                val resolved = TaskKind.resolve(null, stored, user?.isBusiness == true)
+                _state.update { s -> if (s.form.kind == resolved || s.form.title.isNotEmpty()) s else s.copy(form = s.form.copy(kind = resolved)) }
             }
         }
     }
@@ -201,7 +202,7 @@ class TaskFormViewModel @Inject constructor(
     }
 
     private suspend fun create(s: TaskFormUiState, another: Boolean) {
-        when (val r = repo.create(TaskFormLogic.buildCreate(s.form, s.showAssign, showKind = s.showKind))) {
+        when (val r = repo.create(TaskFormLogic.buildCreate(s.form, s.showAssign, showKind = true))) {
             is AppResult.Failure -> handleError(r.error)
             is AppResult.Success -> {
                 val task = r.value.data

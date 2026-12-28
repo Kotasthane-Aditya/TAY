@@ -17,7 +17,7 @@ import { useLookupStore } from '@/store/lookupStore'
 import { useSyncStore } from '@/store/syncStore'
 import { fetchTaskDetail, taskCommands } from '@/store/taskStore'
 import { toast, useUiStore } from '@/store/uiStore'
-import { isTaskKind, TASK_KIND_LABEL, TASK_KINDS, type TaskKind } from '@/lib/taskKind'
+import { isTaskKind, resolveTaskKind, TASK_KIND_LABEL, TASK_KINDS, type TaskKind } from '@/lib/taskKind'
 import type { Priority, Task } from '@/types/models'
 import { useT } from '@/i18n'
 
@@ -152,6 +152,7 @@ export default function TaskFormPage() {
   // Individual accounts have no one to assign to: they choose Individual / Organizational instead (business accounts derive it).
   const showKind = !!user && user.accountType !== 'business'
   const lastKind = useUiStore((s) => s.taskKind)
+  const resolvedKind = resolveTaskKind({ kind: params.get('kind'), scope: params.get('scope'), stored: lastKind, isBusiness: user?.accountType === 'business' })
   const online = useSyncStore((s) => s.online)
   const categories = useLookupStore((s) => s.categories)
   const teams = useLookupStore((s) => s.teams)
@@ -159,7 +160,7 @@ export default function TaskFormPage() {
   const detail = useAsync(() => (id ? fetchTaskDetail(id) : Promise.resolve(null)), [id])
   const task = detail.data?.task
 
-  const [form, setForm] = useState<FormState>(() => emptyForm(params, user?.id, lastKind))
+  const [form, setForm] = useState<FormState>(() => emptyForm(params, user?.id, resolvedKind))
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [formError, setFormError] = useState<string>()
   const [conflict, setConflict] = useState(false)
@@ -356,7 +357,7 @@ export default function TaskFormPage() {
       dueAt: fromLocalInput(form.dueAt),
       reminderAt: fromLocalInput(form.reminderAt),
       assigneeIds: showAssign && form.assigneeIds.length ? form.assigneeIds : undefined,
-      kind: showKind ? form.kind : undefined,
+      kind: form.kind,
       source: 'form',
       followUp: fu ? { ...fu, aiGenerated: false } : undefined,
       attachmentIds: newFiles.length ? newFiles.map((f) => f.id) : undefined,

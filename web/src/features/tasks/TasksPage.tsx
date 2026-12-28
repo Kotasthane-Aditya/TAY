@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { format, parse } from 'date-fns'
 import { CalendarDays, Columns3, List, ListChecks, Mic } from 'lucide-react'
@@ -9,7 +9,7 @@ import { authApi } from '@/api/services'
 import { activeFilterCount, parseTaskParams, TaskFilters } from '@/components/tasks/TaskFilters'
 import { TaskListView } from '@/components/tasks/TaskListView'
 import { KanbanBoard } from '@/components/tasks/KanbanBoard'
-import { CalendarView, calendarRange } from '@/components/tasks/CalendarView'
+import { CalendarView } from '@/components/tasks/CalendarView'
 import { OfflineBadge } from '@/components/tasks/taskActions'
 import { useAsync } from '@/hooks/useAsync'
 import { useTaskKind } from '@/hooks/useTaskKind'
@@ -28,8 +28,12 @@ export default function TasksPage() {
   const user = useAuthStore((s) => s.user)
   const storedView = useUiStore((s) => s.taskView)
   const setTaskView = useUiStore((s) => s.setTaskView)
+  const setTaskKind = useUiStore((s) => s.setTaskKind)
   const revision = useTaskStore((s) => s.revision)
   const kind = useTaskKind(params)
+  useEffect(() => {
+    setTaskKind(kind)
+  }, [kind, setTaskKind])
   const canViewAll = usePermission('task.view_all')
   const dismissKey = user ? `tay.rolePromptDismissed:${user.id}` : ''
   const [promptDismissed, setPromptDismissed] = useState(() => (dismissKey ? sessionStorage.getItem(dismissKey) === '1' : false))
@@ -74,14 +78,8 @@ export default function TasksPage() {
   }, [monthParam])
 
   const query = useMemo(() => {
-    const q = parseTaskParams(params, { kind, canViewAll })
-    if (view === 'calendar' && !q.dueFrom && !q.dueTo) {
-      const { from, to } = calendarRange(month)
-      q.dueFrom = from.toISOString()
-      q.dueTo = to.toISOString()
-    }
-    return q
-  }, [params, view, month, kind, canViewAll])
+    return parseTaskParams(params, { kind, canViewAll })
+  }, [params, kind, canViewAll])
   const queryKey = JSON.stringify(query)
 
   const { data, error, loading, reload } = useAsync(() => fetchTasks(query), [queryKey, revision])

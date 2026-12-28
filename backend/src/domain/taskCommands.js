@@ -202,8 +202,16 @@ export async function createTask(deps, auth, body, { requestId } = {}) {
   const source = SOURCES.includes(b.source) ? b.source : 'form';
   const tags = Array.isArray(b.tags) ? [...new Set(b.tags.filter((x) => typeof x === 'string').map((x) => x.trim()).filter(Boolean))] : [];
   const extraction = b.extraction && typeof b.extraction === 'object' ? b.extraction : null;
-  // Individual accounts record the choice (default individual); business accounts derive it from the assignees.
-  const kindColumn = auth.accountType === 'business' ? null : b.kind === 'organizational' ? 'ORGANIZATIONAL' : 'INDIVIDUAL';
+  // Respect explicit kind (individual/organizational) for all accounts; otherwise individual accounts default to INDIVIDUAL and business accounts derive it from assignees.
+  const kindColumn = othersAssigned
+    ? 'ORGANIZATIONAL'
+    : b.kind === 'organizational'
+      ? 'ORGANIZATIONAL'
+      : b.kind === 'individual'
+        ? 'INDIVIDUAL'
+        : auth.accountType === 'business'
+          ? null
+          : 'INDIVIDUAL';
   const id = newId();
 
   let task;
