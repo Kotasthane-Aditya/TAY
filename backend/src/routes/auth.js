@@ -311,7 +311,7 @@ export default async function authRoutes(app, { db, config, cipher, mailer, sms 
     language: z.string().max(16).optional(),
     timezone: z.string().max(64).optional(),
     jobRole: z.string().trim().max(120).nullable().optional(),
-    reportsTo: z.string().trim().max(160).nullable().optional(),
+    reportsTo: z.string().trim().max(500).nullable().optional(),
     notificationPrefs: z.object({ push: z.boolean(), email: z.boolean(), sms: z.boolean(), dailyDigest: z.boolean() }).optional(),
   });
   app.patch('/me', auth, async (req) => {

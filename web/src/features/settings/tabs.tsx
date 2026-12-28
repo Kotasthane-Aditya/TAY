@@ -148,8 +148,8 @@ export function ProfileTab() {
             label={t('Reports to')}
             value={reportsTo}
             onChange={setReportsTo}
-            placeholder={t('Select or type role (e.g. Senior Developer)')}
-            maxLength={160}
+            placeholder={t('Select or type roles (e.g. Senior Developer)')}
+            maxLength={500}
           />
           <Input
             label={t('Date of birth')}

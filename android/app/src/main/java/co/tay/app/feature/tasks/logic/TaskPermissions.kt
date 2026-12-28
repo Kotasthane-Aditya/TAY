@@ -26,12 +26,19 @@ object TaskPermissions {
      */
     fun canSelectForCompletion(user: User?, task: Task): Boolean = task.status != TaskStatus.Completed && canChangeStatus(user, task)
 
-    /** True when [person] reports to [user] by role, designation, or name. */
+    /** True when [person] reports to [user] by role, designation, or name (supports comma-separated targets). */
     fun isDirectReport(user: User?, person: DirectoryEntry): Boolean {
         if (user == null || person.id == user.id) return false
-        val target = person.reportsTo?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return false
-        val mine = listOfNotNull(user.jobRole, user.designationName, user.name).map { it.trim().lowercase() }.filter { it.isNotEmpty() }
-        return target in mine
+        val reportTargets = person.reportsTo
+            ?.split(',')
+            ?.map { it.trim().lowercase() }
+            ?.filter { it.isNotEmpty() }
+            ?.takeIf { it.isNotEmpty() }
+            ?: return false
+        val mine = listOfNotNull(user.jobRole, user.designationName, user.name)
+            .map { it.trim().lowercase() }
+            .filter { it.isNotEmpty() }
+        return reportTargets.any { it in mine }
     }
 
     fun hasDirectReports(user: User?, people: List<DirectoryEntry>): Boolean = people.any { isDirectReport(user, it) }

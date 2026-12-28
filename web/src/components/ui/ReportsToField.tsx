@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Check, ChevronDown } from 'lucide-react'
+import { Check, ChevronDown, X } from 'lucide-react'
 import { Input } from './primitives'
 import { cn } from '@/lib/format'
 import { useAuthStore } from '@/store/authStore'
@@ -30,13 +30,27 @@ export function useReportRoleSuggestions(): string[] {
   }, [designations, people, user?.id])
 }
 
+function parseList(raw: string): string[] {
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const part of raw.split(',')) {
+    const s = part.trim()
+    if (!s) continue
+    const k = s.toLowerCase()
+    if (seen.has(k)) continue
+    seen.add(k)
+    out.push(s)
+  }
+  return out
+}
+
 export function ReportsToField({
   label,
   value,
   onChange,
   required,
   placeholder,
-  maxLength = 160,
+  maxLength = 500,
 }: {
   label: string
   value: string
@@ -48,7 +62,11 @@ export function ReportsToField({
   const { t } = useT()
   const suggestions = useReportRoleSuggestions()
   const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
   const ref = useRef<HTMLDivElement>(null)
+
+  const selected = useMemo(() => parseList(value), [value])
+  const selectedKeys = useMemo(() => new Set(selected.map((s) => s.toLowerCase())), [selected])
 
   useEffect(() => {
     if (!open) return
@@ -59,26 +77,56 @@ export function ReportsToField({
     return () => document.removeEventListener('mousedown', onDown)
   }, [open])
 
-  const q = value.trim().toLowerCase()
+  function commit(next: string[]) {
+    const joined = next.join(', ')
+    onChange(joined.length > maxLength ? joined.slice(0, maxLength) : joined)
+  }
+
+  function toggleItem(item: string) {
+    const k = item.trim().toLowerCase()
+    if (!k) return
+    if (selectedKeys.has(k)) {
+      commit(selected.filter((s) => s.toLowerCase() !== k))
+    } else {
+      commit([...selected, item.trim()])
+    }
+  }
+
+  function addCustom() {
+    const s = query.trim()
+    if (!s) return
+    if (!selectedKeys.has(s.toLowerCase())) {
+      commit([...selected, s])
+    }
+    setQuery('')
+  }
+
+  const q = query.trim().toLowerCase()
   const matches = useMemo(
     () => (q ? suggestions.filter((s) => s.toLowerCase().includes(q)) : suggestions),
     [q, suggestions],
   )
 
   return (
-    <div ref={ref} className="relative">
+    <div ref={ref} className="relative space-y-2">
       <div className="relative">
         <Input
           label={label}
-          required={required}
-          value={value}
+          required={required && selected.length === 0}
+          value={query}
           onFocus={() => setOpen(true)}
           onChange={(e) => {
-            onChange(e.target.value)
+            setQuery(e.target.value)
             setOpen(true)
           }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && query.trim()) {
+              e.preventDefault()
+              addCustom()
+            }
+          }}
           placeholder={placeholder}
-          maxLength={maxLength}
+          maxLength={160}
           className="pr-9"
         />
         <button
@@ -90,9 +138,32 @@ export function ReportsToField({
           <ChevronDown className={cn('h-4 w-4 transition-transform', open && 'rotate-180')} aria-hidden />
         </button>
       </div>
+
+      {selected.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {selected.map((item) => (
+            <span
+              key={item}
+              className="inline-flex items-center gap-1 rounded-full border border-brand/35 bg-brand-soft px-2.5 py-0.5 text-xs font-medium text-brand-strong"
+            >
+              <span>{item}</span>
+              <button
+                type="button"
+                aria-label={t('Remove {item}', { item })}
+                onClick={() => toggleItem(item)}
+                className="cursor-pointer rounded-full p-0.5 hover:bg-brand/15"
+              >
+                <X className="h-3 w-3" aria-hidden />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+
       {open && (matches.length > 0 || q.length > 0) && (
         <div
           role="listbox"
+          aria-multiselectable="true"
           className="absolute right-0 left-0 z-40 mt-1 max-h-56 overflow-y-auto rounded-xl border border-border bg-surface p-1.5 shadow-lg"
         >
           {matches.length > 0 && (
@@ -101,17 +172,14 @@ export function ReportsToField({
             </p>
           )}
           {matches.map((s) => {
-            const active = s.toLowerCase() === q
+            const active = selectedKeys.has(s.toLowerCase())
             return (
               <button
                 key={s}
                 type="button"
                 role="option"
                 aria-selected={active}
-                onClick={() => {
-                  onChange(s)
-                  setOpen(false)
-                }}
+                onClick={() => toggleItem(s)}
                 className={cn(
                   'flex w-full cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-left text-sm transition-colors hover:bg-surface-2',
                   active && 'bg-brand-soft text-brand-strong font-medium',
@@ -125,10 +193,10 @@ export function ReportsToField({
           {q.length > 0 && !matches.some((s) => s.toLowerCase() === q) && (
             <button
               type="button"
-              onClick={() => setOpen(false)}
+              onClick={addCustom}
               className="flex w-full cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-left text-sm text-brand-strong transition-colors hover:bg-surface-2"
             >
-              <span>{t('Use “{value}”', { value: value.trim() })}</span>
+              <span>{t('Add “{value}”', { value: query.trim() })}</span>
             </button>
           )}
         </div>

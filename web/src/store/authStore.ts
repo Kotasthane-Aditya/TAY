@@ -144,7 +144,11 @@ export function isDirectReport(user: User | undefined, person: { id: string; rep
   const targets = [user.jobRole, user.designationName, user.name]
     .filter((s): s is string => !!s?.trim())
     .map((s) => s.trim().toLowerCase())
-  return targets.includes(person.reportsTo.trim().toLowerCase())
+  const reportTargets = person.reportsTo
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean)
+  return reportTargets.some((t) => targets.includes(t))
 }
 
 export function hasDirectReports(user: User | undefined, people: { id: string; reportsTo?: string }[]) {

@@ -204,8 +204,8 @@ private fun RoleReportingDialog(
                 suggestions = suggestions,
                 label = tr("Reports to"),
                 required = true,
-                placeholder = tr("Select or type role (e.g. Senior Developer)"),
-                maxLength = 160,
+                placeholder = tr("Select or type roles (e.g. Senior Developer)"),
+                maxLength = 500,
             )
             error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = TayTheme.colors.danger) }
         }

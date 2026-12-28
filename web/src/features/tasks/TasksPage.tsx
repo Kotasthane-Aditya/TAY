@@ -192,8 +192,8 @@ export default function TasksPage() {
               setReportsTo(v)
               setRoleErr(undefined)
             }}
-            placeholder={t('Select or type role (e.g. Senior Developer)')}
-            maxLength={160}
+            placeholder={t('Select or type roles (e.g. Senior Developer)')}
+            maxLength={500}
           />
           {roleErr && <p className="text-sm text-danger">{roleErr}</p>}
           <div className="flex justify-end gap-2 pt-2">

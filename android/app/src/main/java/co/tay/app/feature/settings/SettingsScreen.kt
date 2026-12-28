@@ -206,8 +206,8 @@ private fun ProfileTab(state: SettingsUiState, vm: SettingsViewModel) {
             onValueChange = { v -> vm.editProfile { it.copy(reportsTo = v) } },
             suggestions = suggestions,
             label = tr("Reports to"),
-            placeholder = tr("Select or type role (e.g. Senior Developer)"),
-            maxLength = 160,
+            placeholder = tr("Select or type roles (e.g. Senior Developer)"),
+            maxLength = 500,
         )
         DateField(
             state.profile.dateOfBirth, { d -> vm.editProfile { it.copy(dateOfBirth = d) } }, label = tr("Date of birth"), maxDate = java.time.LocalDate.now(),
