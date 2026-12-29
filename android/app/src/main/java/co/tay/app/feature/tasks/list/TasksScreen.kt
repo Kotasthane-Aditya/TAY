@@ -95,6 +95,7 @@ import com.composables.icons.lucide.CalendarDays
 import com.composables.icons.lucide.CheckCheck
 import com.composables.icons.lucide.CloudOff
 import com.composables.icons.lucide.Columns3
+import com.composables.icons.lucide.EyeOff
 import com.composables.icons.lucide.List
 import com.composables.icons.lucide.ListChecks
 import com.composables.icons.lucide.Lucide
@@ -129,6 +130,7 @@ fun TasksContent(
 ) {
     val c = TayTheme.colors
     var filterSheet by rememberSaveable { mutableStateOf(false) }
+    var showCalendar by rememberSaveable { mutableStateOf(true) }
     val list = state.view == TaskViewMode.List
     ScreenScaffold(
         title = tr("Tasks"),
@@ -145,7 +147,14 @@ fun TasksContent(
             if (state.selecting) SelectionBar(state.selected.size, state.bulkBusy, { actions.setSelecting(false) }, actions::completeSelected)
         },
     ) { padding ->
-        val header: @Composable () -> Unit = { TasksHeader(state, lookups, user, actions, onOpenFilters = { filterSheet = true }) }
+        val header: @Composable () -> Unit = {
+            TasksHeader(
+                state, lookups, user, actions,
+                onOpenFilters = { filterSheet = true },
+                showCalendar = showCalendar,
+                onToggleCalendar = { showCalendar = !showCalendar },
+            )
+        }
         Box(Modifier.fillMaxSize().padding(padding)) {
             PullRefreshBox(state.refreshing, actions::refresh, Modifier.fillMaxSize()) {
                 when {
@@ -153,7 +162,7 @@ fun TasksContent(
                         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                             ContentWidth { Column { Box(Modifier.padding(horizontal = AppDimensions.gutter, vertical = 8.dp)) { header() }; ErrorState(state.error, onRetry = actions::retry) } }
                         }
-                    state.view == TaskViewMode.Calendar -> TaskCalendarPane(state, lookups, user, actions, onOpenTask, header)
+                    state.view == TaskViewMode.Calendar -> TaskCalendarPane(state, lookups, user, actions, onOpenTask, header, showCalendar = showCalendar)
                     state.view == TaskViewMode.Board -> TaskBoardPane(state, lookups, user, actions, onOpenTask, header)
                     else -> TaskListPane(state, lookups, user, actions, onOpenTask, header, onNewTask)
                 }
@@ -229,7 +238,15 @@ private fun SelectionBar(count: Int, busy: Boolean, onCancel: () -> Unit, onComp
 
 /** Individual/Organizational switch (every account), search, filters button, view switcher and the offline banner. */
 @Composable
-fun TasksHeader(state: TasksUiState, lookups: Lookups, user: User?, actions: TasksActions, onOpenFilters: () -> Unit) {
+fun TasksHeader(
+    state: TasksUiState,
+    lookups: Lookups,
+    user: User?,
+    actions: TasksActions,
+    onOpenFilters: () -> Unit,
+    showCalendar: Boolean = true,
+    onToggleCalendar: () -> Unit = {},
+) {
     val c = TayTheme.colors
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (state.fromCache) InfoBanner(tr("Showing saved tasks (offline)"), tone = Tone.Warning, icon = Lucide.CloudOff)
@@ -241,12 +258,20 @@ fun TasksHeader(state: TasksUiState, lookups: Lookups, user: User?, actions: Tas
                 onSelect = actions::setKind, modifier = Modifier.padding(bottom = 2.dp),
             )
         }
-        // One slim line: a small search box, the filters button and the view menu (List / Board / Calendar).
+        // One slim line: a small search box, the filters button, view menu, and calendar toggle together.
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             CompactSearchField(state.filters.q, actions::setSearch, Modifier.weight(1f), placeholder = tr("Search tasks"))
             val n = state.filters.sheetCount
             TayButton(if (n > 0) tr("Filters ({n})", "n" to n) else tr("Filters"), onOpenFilters, Modifier.height(40.dp), variant = ButtonVariant.Secondary, size = ButtonSize.Sm, leadingIcon = Lucide.SlidersHorizontal)
             ViewMenu(state.view, actions::setView)
+            if (state.view == TaskViewMode.Calendar) {
+                TayIconButton(
+                    if (showCalendar) Lucide.EyeOff else Lucide.CalendarDays,
+                    if (showCalendar) tr("Hide calendar") else tr("Show calendar"),
+                    onToggleCalendar,
+                    tint = if (showCalendar) c.muted else c.brand,
+                )
+            }
         }
         val active = state.filters.activeCount
         if (state.view == TaskViewMode.List || active > 0) {

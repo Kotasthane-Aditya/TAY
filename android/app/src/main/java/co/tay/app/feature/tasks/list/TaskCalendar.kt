@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -47,11 +46,8 @@ import co.tay.app.core.designsystem.AppDimensions
 import co.tay.app.core.designsystem.AppShapes
 import co.tay.app.core.designsystem.ContentWidth
 import co.tay.app.core.designsystem.TayTheme
-import co.tay.app.core.designsystem.components.ButtonSize
-import co.tay.app.core.designsystem.components.ButtonVariant
 import co.tay.app.core.designsystem.components.EmptyState
 import co.tay.app.core.designsystem.components.SkeletonList
-import co.tay.app.core.designsystem.components.TayButton
 import co.tay.app.core.i18n.I18n
 import co.tay.app.core.i18n.tr
 import co.tay.app.domain.model.Task
@@ -61,7 +57,6 @@ import co.tay.app.feature.tasks.components.RescheduleDialog
 import co.tay.app.feature.tasks.logic.CalendarLogic
 import co.tay.app.feature.tasks.logic.TaskPermissions
 import com.composables.icons.lucide.CalendarDays
-import com.composables.icons.lucide.EyeOff
 import com.composables.icons.lucide.Lucide
 import java.time.LocalDate
 import java.time.YearMonth
@@ -77,10 +72,10 @@ fun TaskCalendarPane(
     actions: TasksActions,
     onOpenTask: (String) -> Unit,
     header: @Composable () -> Unit,
+    showCalendar: Boolean = true,
 ) {
     val today = remember { LocalDate.now() }
     var selected by rememberSaveable { mutableStateOf(today) }
-    var showCalendar by rememberSaveable { mutableStateOf(true) }
     var rescheduling by remember { mutableStateOf<Task?>(null) }
     val month = state.month
     val days = remember(month) { CalendarLogic.stripDays(month) }
@@ -96,29 +91,17 @@ fun TaskCalendarPane(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item { header() }
-            item {
-                val locale = I18n.formatLocale()
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Spacer(Modifier.weight(1f))
-                        if (showCalendar) {
+            if (showCalendar) {
+                item {
+                    val locale = I18n.formatLocale()
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                             Text(
                                 month.format(DateTimeFormatter.ofPattern("MMMM yyyy", locale)),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = TayTheme.colors.muted,
                             )
                         }
-                        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                            TayButton(
-                                text = if (showCalendar) tr("Hide calendar") else tr("Show calendar"),
-                                onClick = { showCalendar = !showCalendar },
-                                variant = ButtonVariant.Ghost,
-                                size = ButtonSize.Sm,
-                                leadingIcon = if (showCalendar) Lucide.EyeOff else Lucide.CalendarDays,
-                            )
-                        }
-                    }
-                    if (showCalendar) {
                         ScrollableDateStrip(
                             days = days,
                             selected = selected,
