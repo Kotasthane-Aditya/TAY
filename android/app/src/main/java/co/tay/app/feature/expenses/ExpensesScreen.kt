@@ -471,16 +471,15 @@ private fun MemberTotals(state: ExpensesUiState) {
 @Composable
 private fun DayGroup(day: String, items: List<Expense>, state: ExpensesUiState, onClick: (Expense) -> Unit) {
     val c = TayTheme.colors
-    TayCard(contentPadding = 0.dp) {
-        Column {
-            Row(Modifier.fillMaxWidth().background(c.surface2).padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(ExpenseStats.dayLabel(day), style = MaterialTheme.typography.labelMedium, color = c.muted)
-                Text(ExpenseStats.dayTotalText(items, state.currency, state.type), style = MaterialTheme.typography.labelMedium, color = c.muted)
-            }
-            items.forEachIndexed { i, e ->
-                if (i > 0) TayDivider()
-                ExpenseRow(e, state.team, editable = isEditable(e, state), ownership = e.ownershipFor(state.accountType), onClick = { onClick(e) })
-            }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            ExpenseStats.dayLabel(day),
+            style = MaterialTheme.typography.labelMedium,
+            color = c.muted,
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
+        items.forEach { e ->
+            ExpenseRow(e, state.team, editable = isEditable(e, state), ownership = e.ownershipFor(state.accountType), onClick = { onClick(e) })
         }
     }
 }
@@ -489,28 +488,67 @@ private fun DayGroup(day: String, items: List<Expense>, state: ExpensesUiState, 
 @Composable
 private fun ExpenseRow(e: Expense, team: Boolean, editable: Boolean, ownership: Ownership, onClick: () -> Unit) {
     val c = TayTheme.colors
-    Row(
-        Modifier.fillMaxWidth().clickable(onClickLabel = tr("Show details for {description}", "description" to e.description), role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top,
+    TayCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClickLabel = tr("Show details for {description}", "description" to e.description), role = Role.Button, onClick = onClick),
+        contentPadding = 14.dp,
     ) {
-        CategoryIcon(e.category)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(e.description, style = MaterialTheme.typography.labelLarge, color = c.fg, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (team && !e.userName.isNullOrBlank()) Text(e.userName.orEmpty(), style = MaterialTheme.typography.bodySmall, color = c.muted)
-                Text(e.category.fullLabel(), style = MaterialTheme.typography.bodySmall, color = c.subtle)
-                e.merchant?.takeIf { it.isNotBlank() }?.let { Text("· $it", style = MaterialTheme.typography.bodySmall, color = c.subtle) }
-                e.paymentMethod?.takeIf { it.isNotBlank() }?.let { Text("· $it", style = MaterialTheme.typography.bodySmall, color = c.subtle) }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    e.description,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = c.fg,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(end = 12.dp),
+                )
+                Text(
+                    AccountsCopy.money(e.type, e.amount, e.currency),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (e.type == EntryType.Income) c.success else c.fg,
+                )
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                TayBadge(ownership.label(), tone = if (ownership == Ownership.Organizational) Tone.Info else Tone.Neutral)
-                TayBadge(e.source.label())
-                if (e.pendingSync) TayBadge(tr("Waiting to sync"), tone = Tone.Warning, icon = Lucide.CloudOff)
-                if (e.taskId != null && !e.taskId!!.startsWith("local_")) TayBadge(tr("Linked task"), tone = Tone.Brand, icon = Lucide.Link2)
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        e.category.fullLabel(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (team && !e.userName.isNullOrBlank()) {
+                        Text("· ${e.userName.orEmpty()}", style = MaterialTheme.typography.bodySmall, color = c.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Text("·", style = MaterialTheme.typography.bodySmall, color = c.subtle)
+                    Text(
+                        ownership.label(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (ownership == Ownership.Organizational) c.brand else c.subtle,
+                        maxLines = 1,
+                    )
+                }
+                if (e.pendingSync) {
+                    TayBadge(tr("Waiting to sync"), tone = Tone.Warning, icon = Lucide.CloudOff)
+                } else if (e.taskId != null && !e.taskId!!.startsWith("local_")) {
+                    TayBadge(tr("Linked task"), tone = Tone.Brand, icon = Lucide.Link2)
+                }
             }
         }
-        Text(AccountsCopy.money(e.type, e.amount, e.currency), style = MaterialTheme.typography.labelLarge, color = if (e.type == EntryType.Income) c.success else c.fg)
     }
 }
 
