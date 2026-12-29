@@ -111,6 +111,8 @@ data class CaptureUiState(
 
 sealed interface CaptureEvent {
     data object OpenReview : CaptureEvent
+    data class OpenMeeting(val text: String) : CaptureEvent
+    data class OpenAppointment(val text: String) : CaptureEvent
     /** Consent was just settled (or dictation became the plan): the screen asks for the mic permission, then calls `startCapture`. */
     data object StartCapture : CaptureEvent
 }
@@ -469,6 +471,18 @@ class CaptureViewModel @Inject constructor(
         val text = s.transcript.trim()
         if (!CaptureDrafts.canQueue(text)) {
             _state.update { it.copy(error = "Say or type a little more so the assistant can understand the task.") }
+            return
+        }
+        val target = CaptureIntentDetector.detect(text)
+        if (target != null && monitor.isOnline.value) {
+            discardAudio()
+            _state.update { it.copy(error = null, aiUnavailable = false) }
+            viewModelScope.launch {
+                when (target) {
+                    CaptureTarget.Meeting -> _events.send(CaptureEvent.OpenMeeting(text))
+                    CaptureTarget.Appointment -> _events.send(CaptureEvent.OpenAppointment(text))
+                }
+            }
             return
         }
         val source = if (s.mode == CaptureMode.Voice) CaptureSource.Voice else CaptureSource.Text

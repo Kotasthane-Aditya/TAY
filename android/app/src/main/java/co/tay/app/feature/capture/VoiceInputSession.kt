@@ -42,6 +42,8 @@ data class VoiceInputState(
     val interim: String = "",
     /** The current text came (at least partly) from the microphone rather than the keyboard. */
     val usedVoice: Boolean = false,
+    /** On-device dictation state. */
+    val speechState: SpeechState = SpeechState.Idle,
     /** On-device dictation is running. */
     val dictating: Boolean = false,
     val speechIssue: SpeechIssue? = null,
@@ -72,9 +74,10 @@ data class VoiceInputState(
 ) {
     val plan: VoiceMode get() = VoicePlanner.plan(speechConfig, language, online, serverBypassed)
     val isRecording: Boolean get() = recorder != RecorderState.Idle
+    val paused: Boolean get() = speechState == SpeechState.Paused || recorder == RecorderState.Paused
     /** Recording or dictating right now (the mic button then means "stop"). */
-    val listening: Boolean get() = dictating || recorder == RecorderState.Recording
-    val isActive: Boolean get() = dictating || recorder != RecorderState.Idle
+    val listening: Boolean get() = speechState == SpeechState.Listening || recorder == RecorderState.Recording
+    val isActive: Boolean get() = speechState != SpeechState.Idle || recorder != RecorderState.Idle
     /** Auto-detect without server transcription never defaults to English: the mic is off then, and while transcribing. */
     val micAllowed: Boolean get() = plan != VoiceMode.BlockedAutoOnDevice && !transcribing
     /** Whether any voice input can work at all (server recording needs no platform recogniser). */
@@ -122,7 +125,7 @@ class VoiceInputSession(
         scope.launch { _state.update { it.copy(language = VoiceLanguages.selection(prefs.flow.first().voiceLanguage)) } }
         scope.launch { speech.finals.collect { t -> _state.update { it.copy(text = SpeechLogic.appendText(it.text, t).take(maxChars), interim = "") } } }
         scope.launch { speech.partial.collect { p -> _state.update { it.copy(interim = p) } } }
-        scope.launch { speech.state.collect { s -> _state.update { it.copy(dictating = s != SpeechState.Idle) } } }
+        scope.launch { speech.state.collect { s -> _state.update { it.copy(speechState = s, dictating = s != SpeechState.Idle) } } }
         scope.launch { speech.level.collect { l -> if (!_state.value.isRecording) _state.update { it.copy(level = l) } } }
         scope.launch { speech.issue.collect { i -> _state.update { it.copy(speechIssue = i) } } }
         scope.launch { recorder.state.collect { r -> _state.update { it.copy(recorder = r) } } }
@@ -235,6 +238,14 @@ class VoiceInputSession(
         if (!VoicePlanner.onDeviceCapable(_state.value.language)) return
         _state.update { it.copy(serverBypassed = true, transcribeNotice = null) }
         scope.launch { _events.send(VoiceInputEvent.StartCapture) }
+    }
+
+    fun pause() {
+        if (recorder.state.value == RecorderState.Recording) recorder.pause() else speech.pause()
+    }
+
+    fun resumeCapture() {
+        if (recorder.state.value == RecorderState.Paused) recorder.resume() else startCapture()
     }
 
     fun stopListening() = stopCapture(StopReason.User)

@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react'
-import { AlertCircle, Keyboard, Mic, PencilLine, Sparkles, Square } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { AlertCircle, Keyboard, Mic, Pause, PencilLine, Play, Sparkles, Square } from 'lucide-react'
 import { appointmentsApi, type ParsedAppointment } from '@/api/services'
 import { SpeechConsentDialog } from '@/components/intake/SpeechConsentDialog'
 import { Button, Card, Segmented, Spinner, Textarea } from '@/components/ui/primitives'
@@ -20,9 +20,13 @@ const mmss = (ms: number) => {
 export function QuickCaptureAppointment({
   onFillForm,
   onManual,
+  initialText,
+  onInitialConsumed,
 }: {
   onFillForm: (prefill: ParsedAppointment) => void
   onManual: () => void
+  initialText?: string
+  onInitialConsumed?: () => void
 }) {
   const { t } = useT()
   const user = useAuthStore((s) => s.user)
@@ -38,8 +42,10 @@ export function QuickCaptureAppointment({
   const micTitle = v.micBlock === 'checking' ? 'Checking voice input…' : v.micBlock === 'auto' ? AUTO_NEEDS_SERVER_MESSAGE : v.micBlock ? t('Voice input isn’t available here') : undefined
   const micDisabled = !v.active && (!!v.micBlock || v.transcribing)
 
-  async function parse() {
-    const input = text.trim()
+  const handledInitialRef = useRef<string | undefined>(undefined)
+
+  async function parse(override?: string) {
+    const input = (override ?? text).trim()
     if (input.length < 2) {
       setMessage(t('Type or speak the appointment details first, e.g. “Appointment with Praja tomorrow at 5pm”.'))
       inputRef.current?.focus()
@@ -54,7 +60,7 @@ export function QuickCaptureAppointment({
         language: v.parseLanguage,
         timezone: user?.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone,
         referenceTime: new Date().toISOString(),
-        source: v.usedVoice ? 'voice' : 'text',
+        source: override ? 'voice' : v.usedVoice ? 'voice' : 'text',
       })
       v.reset()
       setText('')
@@ -65,6 +71,16 @@ export function QuickCaptureAppointment({
       setBusy(false)
     }
   }
+
+  useEffect(() => {
+    const clean = initialText?.trim()
+    if (!clean || handledInitialRef.current === clean) return
+    handledInitialRef.current = clean
+    setText(clean)
+    onInitialConsumed?.()
+    void parse(clean)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialText])
 
   return (
     <Card className="p-4 sm:p-5">
@@ -130,14 +146,30 @@ export function QuickCaptureAppointment({
               </button>
             </div>
             <div className="flex items-center gap-3 text-sm">
-              <span className={cn('inline-flex items-center gap-1.5 font-medium', v.active ? 'text-danger' : 'text-muted')}>
-                <span className={cn('h-2 w-2 rounded-full', v.active ? 'animate-pulse bg-danger' : 'bg-surface-3')} aria-hidden />
-                {v.recording ? t('Recording') : v.dictating ? t('Listening') : v.transcribing ? t('Transcribing') : t('Tap to speak')}
+              <span className={cn('inline-flex items-center gap-1.5 font-medium', v.recording || v.dictating ? 'text-danger' : 'text-muted')}>
+                <span className={cn('h-2 w-2 rounded-full', v.recording || v.dictating ? 'animate-pulse bg-danger' : v.paused ? 'bg-warning' : 'bg-surface-3')} aria-hidden />
+                {v.recording ? t('Recording') : v.dictating ? t('Listening') : v.paused ? t('Paused') : v.transcribing ? t('Transcribing') : t('Tap to speak')}
               </span>
               <span className="font-mono text-fg tabular-nums" aria-label={t('Recording {time}', { time: mmss(v.elapsedMs) })}>
                 {mmss(v.elapsedMs)}
               </span>
             </div>
+            {v.active && (
+              <div className="flex items-center gap-2">
+                {v.paused ? (
+                  <Button type="button" size="sm" variant="secondary" icon={<Play className="h-4 w-4" aria-hidden />} onClick={v.resume}>
+                    {t('Resume')}
+                  </Button>
+                ) : (
+                  <Button type="button" size="sm" variant="secondary" icon={<Pause className="h-4 w-4" aria-hidden />} onClick={v.pause}>
+                    {t('Pause')}
+                  </Button>
+                )}
+                <Button type="button" size="sm" variant="danger" icon={<Square className="h-4 w-4" aria-hidden />} onClick={() => void v.stop()}>
+                  {t('Stop')}
+                </Button>
+              </div>
+            )}
           </div>
         )}
 

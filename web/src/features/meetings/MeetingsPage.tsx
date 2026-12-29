@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router'
 import { CalendarClock, CheckCircle2, ExternalLink, MapPin, Pencil, Play, Plus, Search, Trash2, Users, Video, XCircle } from 'lucide-react'
 import type { Meeting, MeetingMode, MeetingStatus } from '@/types/models'
 import { meetingsApi, type ParsedMeeting, type UpsertMeetingBody } from '@/api/services'
-import { Badge, Button, Card, EmptyState, ErrorState, Input, PageHeader, Segmented, Skeleton, StatCard, Tabs, Textarea } from '@/components/ui/primitives'
+import { Badge, Button, Card, EmptyState, ErrorState, Input, PageHeader, Skeleton, StatCard, Tabs, Textarea } from '@/components/ui/primitives'
 import { Modal } from '@/components/ui/Modal'
 import { AssigneePicker } from '@/components/intake/AssigneePicker'
 import { QuickCaptureMeeting } from './QuickCaptureMeeting'
@@ -38,6 +39,9 @@ function defaultRange() {
 
 export default function MeetingsPage() {
   const { t } = useT()
+  const location = useLocation()
+  const navigate = useNavigate()
+  const [pendingCaptureText, setPendingCaptureText] = useState<string | undefined>()
   const [tab, setTab] = useState<FilterTab>('all')
   const [search, setSearch] = useState('')
   const [modalOpen, setModalOpen] = useState(false)
@@ -46,6 +50,13 @@ export default function MeetingsPage() {
   const [notesTarget, setNotesTarget] = useState<Meeting | null>(null)
   const [notesText, setNotesText] = useState('')
   const [busyId, setBusyId] = useState<string | null>(null)
+
+  useEffect(() => {
+    const text = (location.state as { prefillText?: string } | null)?.prefillText?.trim()
+    if (!text) return
+    setPendingCaptureText(text)
+    navigate(location.pathname, { replace: true, state: null })
+  }, [location.pathname, location.state, navigate])
 
   const { data, error, loading, reload } = useAsync(() => meetingsApi.list(), [])
   const items = data?.items ?? []
@@ -121,6 +132,8 @@ export default function MeetingsPage() {
       />
 
       <QuickCaptureMeeting
+        initialText={pendingCaptureText}
+        onInitialConsumed={() => setPendingCaptureText(undefined)}
         onFillForm={(p) => {
           setEditing(null)
           setPrefill(p)
@@ -364,9 +377,9 @@ function MeetingModal({
   const teams = useLookupStore((s) => s.teams)
   const seedParticipants = initial?.participants ?? prefill?.participants ?? []
   const [title, setTitle] = useState(initial?.title ?? prefill?.title ?? '')
-  const [agenda, setAgenda] = useState(initial?.agenda ?? prefill?.agenda ?? '')
-  const [mode, setMode] = useState<MeetingMode>(initial?.mode ?? prefill?.mode ?? 'online')
-  const [location, setLocation] = useState(initial?.location ?? prefill?.location ?? '')
+  const [agenda] = useState(initial?.agenda ?? prefill?.agenda ?? '')
+  const [mode] = useState<MeetingMode>(initial?.mode ?? prefill?.mode ?? 'online')
+  const [location] = useState(initial?.location ?? prefill?.location ?? '')
   const [participantIds, setParticipantIds] = useState<string[]>(() =>
     seedParticipants
       .map((n) => people.find((p) => p.name.toLowerCase() === n.toLowerCase())?.id ?? `ext:${n}`)
@@ -429,24 +442,6 @@ function MeetingModal({
     <Modal open={open} onClose={onClose} title={initial ? t('Edit meeting') : t('Schedule meeting')} size="lg">
       <form onSubmit={(e) => void submit(e)} className="space-y-4">
         <Input label={t('Meeting title')} required value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('e.g. Q4 Product Roadmap Sync')} />
-        <Textarea label={t('Agenda')} rows={2} value={agenda} onChange={(e) => setAgenda(e.target.value)} placeholder={t('Topics to discuss and goals…')} />
-
-        <div className="space-y-1.5">
-          <span className="block text-sm font-medium text-fg">{t('Meeting format')}</span>
-          <Segmented<MeetingMode>
-            label={t('Meeting format')}
-            value={mode}
-            onChange={setMode}
-            options={[
-              { value: 'online', label: t('Online') },
-              { value: 'in_person', label: t('In-person') },
-            ]}
-          />
-        </div>
-
-        {mode === 'in_person' && (
-          <Input label={t('Location / Room')} value={location} onChange={(e) => setLocation(e.target.value)} placeholder={t('e.g. Conference Room 2B')} />
-        )}
 
         <div className="grid gap-3 sm:grid-cols-2">
           <Input type="datetime-local" label={t('Start time')} required value={startLocal} onChange={(e) => setStartLocal(e.target.value)} />

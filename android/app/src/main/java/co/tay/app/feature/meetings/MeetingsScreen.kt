@@ -23,6 +23,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -81,6 +82,7 @@ import co.tay.app.data.remote.dto.UpsertMeetingRequest
 import co.tay.app.domain.model.DirectoryEntry
 import co.tay.app.domain.repository.AiRepository
 import co.tay.app.domain.repository.LookupRepository
+import co.tay.app.feature.capture.PendingCapturePrefill
 import co.tay.app.feature.capture.VoiceCaptureBox
 import co.tay.app.feature.capture.VoiceConsentDialogHost
 import co.tay.app.feature.capture.VoiceInputSession
@@ -276,6 +278,13 @@ fun MeetingsScreen(vm: MeetingsViewModel = hiltViewModel()) {
     var prefill by remember { mutableStateOf<ParsedMeetingDto?>(null) }
     var minutesTarget by remember { mutableStateOf<MeetingDto?>(null) }
     var minutesText by remember { mutableStateOf("") }
+
+    LaunchedEffect(Unit) {
+        PendingCapturePrefill.consumeMeeting()?.let { pending ->
+            vm.setCaptureText(pending)
+            vm.parseAndFill { editing = null; prefill = it; sheetOpen = true }
+        }
+    }
 
     VoiceConsentDialogHost(vm.voice)
 
@@ -548,13 +557,6 @@ private fun MeetingSheet(
     TayBottomSheet(onDismiss = onDismiss, title = if (initial == null) tr("Schedule meeting") else tr("Edit meeting")) {
         Column(Modifier.verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             TayTextField(title, { title = it; error = null }, label = tr("Meeting title"), required = true, placeholder = tr("e.g. Q4 Product Roadmap Sync"))
-            TayTextField(agenda, { agenda = it }, label = tr("Agenda"), singleLine = false, minLines = 2, maxLines = 4)
-            ChoiceChips(
-                options = listOf(Option("online", tr("Online")), Option("in_person", tr("In-person"))),
-                selected = setOf(mode),
-                onToggle = { mode = it },
-            )
-            if (mode == "in_person") TayTextField(location, { location = it }, label = tr("Location / Room"), placeholder = tr("e.g. Conference Room 2B"))
             DateTimeField(startAt, { startAt = it }, label = tr("Start time"), required = true, clearable = false)
             DateTimeField(endAt, { endAt = it }, label = tr("End time"), required = true, clearable = false)
             if (pickerOptions.isNotEmpty()) {

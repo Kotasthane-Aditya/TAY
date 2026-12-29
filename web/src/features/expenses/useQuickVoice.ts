@@ -59,6 +59,7 @@ export function useQuickVoice({ setText, profileLanguage, what = 'the expense' }
   const [detectedLanguage, setDetectedLanguage] = useState<string>()
   const [captureMode, setCaptureMode] = useState<Capture>('on-device')
   const [hasRecording, setHasRecording] = useState(false)
+  const [dictatingPaused, setDictatingPaused] = useState(false)
   const lastHint = useRef<string>(AUTO)
   const retained = useRef<Retained | undefined>(undefined)
   const pendingUpload = useRef<File | undefined>(undefined)
@@ -78,8 +79,9 @@ export function useQuickVoice({ setText, profileLanguage, what = 'the expense' }
   })
 
   const recording = recorder.state === 'recording'
+  const paused = recorder.state === 'paused' || dictatingPaused
   const dictating = speech.listening && captureMode === 'on-device'
-  const active = recording || dictating
+  const active = recording || paused || dictating
 
   // Mode decision (contract §6). A quota error pins the session to on-device.
   const planConfig: PlanConfig | null = speechConfig ? { enabled: speechConfig.enabled && !quotaExceeded, consent: speechConfig.consent } : null
@@ -222,10 +224,36 @@ export function useQuickVoice({ setText, profileLanguage, what = 'the expense' }
     [recorder, speech, voiceLanguage],
   )
 
+  const pause = useCallback(() => {
+    clearLimit()
+    if (captureMode === 'server' && recorder.state === 'recording') {
+      recorder.pause()
+      setAnnounce('Paused')
+    } else if (captureMode === 'on-device' && speech.listening) {
+      speech.stop()
+      setDictatingPaused(true)
+      setAnnounce('Paused')
+    }
+  }, [captureMode, recorder, speech])
+
+  const resume = useCallback(() => {
+    if (captureMode === 'server' && recorder.state === 'paused') {
+      recorder.resume()
+      clearLimit()
+      limitTimer.current = window.setTimeout(() => void stopRef.current('limit'), Math.max(1000, MAX_RECORDING_MS - recorder.elapsedMs))
+      setAnnounce('Recording resumed')
+    } else if (captureMode === 'on-device' && dictatingPaused) {
+      setDictatingPaused(false)
+      speech.start()
+      setAnnounce('Listening resumed')
+    }
+  }, [captureMode, recorder, speech, dictatingPaused])
+
   const stop = useCallback(async (reason?: 'limit') => {
     if (stopping.current) return
     stopping.current = true
     clearLimit()
+    setDictatingPaused(false)
     if (reason === 'limit') setInfo(TOO_LONG_INFO)
     try {
       if (captureMode === 'on-device') {
@@ -264,7 +292,8 @@ export function useQuickVoice({ setText, profileLanguage, what = 'the expense' }
 
   const onMicClick = () => {
     if (transcribing) return
-    if (active) void stop()
+    if (paused) resume()
+    else if (active) void stop()
     else if (plan.mode === 'consent-needed') setConsentOpen('start')
     else if (plan.mode === 'server') void begin('server')
     else if (plan.mode === 'on-device') void begin('on-device')
@@ -294,6 +323,7 @@ export function useQuickVoice({ setText, profileLanguage, what = 'the expense' }
     retained.current = undefined
     pendingUpload.current = undefined
     setHasRecording(false)
+    setDictatingPaused(false)
     setUsedVoice(false)
     setDetectedLanguage(undefined)
     setNotice(undefined)
@@ -310,6 +340,7 @@ export function useQuickVoice({ setText, profileLanguage, what = 'the expense' }
     micBlock,
     active,
     recording,
+    paused,
     dictating,
     transcribing,
     elapsedMs: recorder.elapsedMs,
@@ -325,6 +356,9 @@ export function useQuickVoice({ setText, profileLanguage, what = 'the expense' }
     /** Language to send with /ai/parse-expense. */
     parseLanguage: parseLanguage({ usedVoice, detectedLanguage, selected: voiceLanguage, profile: profileLanguage }),
     onMicClick,
+    pause,
+    resume,
+    stop,
     transcribeUpload,
     allowConsent,
     declineConsent,

@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router'
 import { CalendarCheck2, CalendarClock, Check, CheckCircle2, Clock, MapPin, Pencil, Phone, Plus, Search, Trash2, UserRound, XCircle } from 'lucide-react'
 import type { Appointment, AppointmentStatus } from '@/types/models'
 import { appointmentsApi, type ParsedAppointment, type UpsertAppointmentBody } from '@/api/services'
-import { Badge, Button, Card, EmptyState, ErrorState, Input, PageHeader, Select, Skeleton, StatCard, Tabs, Textarea } from '@/components/ui/primitives'
+import { Badge, Button, Card, EmptyState, ErrorState, Input, PageHeader, Select, Skeleton, StatCard, Tabs } from '@/components/ui/primitives'
 import { Modal } from '@/components/ui/Modal'
 import { QuickCaptureAppointment } from './QuickCaptureAppointment'
 import { useAsync } from '@/hooks/useAsync'
@@ -44,6 +45,9 @@ function defaultTime() {
 
 export default function AppointmentsPage() {
   const { t } = useT()
+  const location = useLocation()
+  const navigate = useNavigate()
+  const [pendingCaptureText, setPendingCaptureText] = useState<string | undefined>()
   const [tab, setTab] = useState<FilterTab>('all')
   const [search, setSearch] = useState('')
   const [modalOpen, setModalOpen] = useState(false)
@@ -52,6 +56,13 @@ export default function AppointmentsPage() {
   const [rescheduleTarget, setRescheduleTarget] = useState<Appointment | null>(null)
   const [rescheduleLocal, setRescheduleLocal] = useState('')
   const [busyId, setBusyId] = useState<string | null>(null)
+
+  useEffect(() => {
+    const text = (location.state as { prefillText?: string } | null)?.prefillText?.trim()
+    if (!text) return
+    setPendingCaptureText(text)
+    navigate(location.pathname, { replace: true, state: null })
+  }, [location.pathname, location.state, navigate])
 
   const { data, error, loading, reload } = useAsync(() => appointmentsApi.list(), [])
   const items = data?.items ?? []
@@ -127,6 +138,8 @@ export default function AppointmentsPage() {
       />
 
       <QuickCaptureAppointment
+        initialText={pendingCaptureText}
+        onInitialConsumed={() => setPendingCaptureText(undefined)}
         onFillForm={(p) => {
           setEditing(null)
           setPrefill(p)
@@ -355,11 +368,11 @@ function AppointmentModal({
   const def = useMemo(() => defaultTime(), [])
   const [title, setTitle] = useState(initial?.title ?? prefill?.title ?? '')
   const [withPerson, setWithPerson] = useState(initial?.withPerson ?? prefill?.withPerson ?? '')
-  const [contactInfo, setContactInfo] = useState(initial?.contactInfo ?? prefill?.contactInfo ?? '')
-  const [venue, setVenue] = useState(initial?.venue ?? prefill?.venue ?? '')
+  const [contactInfo] = useState(initial?.contactInfo ?? prefill?.contactInfo ?? '')
+  const [venue] = useState(initial?.venue ?? prefill?.venue ?? '')
   const [scheduledLocal, setScheduledLocal] = useState(toLocalInput(initial?.scheduledAt ?? prefill?.scheduledAt ?? def))
   const [durationMinutes, setDurationMinutes] = useState(String(initial?.durationMinutes ?? prefill?.durationMinutes ?? 30))
-  const [notes, setNotes] = useState(initial?.notes ?? prefill?.notes ?? '')
+  const [notes] = useState(initial?.notes ?? prefill?.notes ?? '')
   const [saving, setSaving] = useState(false)
   const [err, setErr] = useState<string>()
 
@@ -396,16 +409,11 @@ function AppointmentModal({
     <Modal open={open} onClose={onClose} title={initial ? t('Edit appointment') : t('Book appointment')} size="lg">
       <form onSubmit={(e) => void submit(e)} className="space-y-4">
         <Input label={t('Purpose / Title')} required value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('e.g. Annual Dental Checkup')} />
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Input label={t('With (Person / Provider)')} required value={withPerson} onChange={(e) => setWithPerson(e.target.value)} placeholder={t('e.g. Dr. Meera Kulkarni')} />
-          <Input label={t('Contact phone or email')} value={contactInfo} onChange={(e) => setContactInfo(e.target.value)} placeholder="+91 98..." />
-        </div>
-        <Input label={t('Venue / Address')} value={venue} onChange={(e) => setVenue(e.target.value)} placeholder={t('e.g. SmileCare Clinic, Indiranagar')} />
+        <Input label={t('With (Person / Provider)')} required value={withPerson} onChange={(e) => setWithPerson(e.target.value)} placeholder={t('e.g. Dr. Meera Kulkarni')} />
         <div className="grid gap-3 sm:grid-cols-2">
           <Input type="datetime-local" label={t('Date & time')} required value={scheduledLocal} onChange={(e) => setScheduledLocal(e.target.value)} />
           <Select label={t('Duration')} value={durationMinutes} onChange={(e) => setDurationMinutes(e.target.value)} options={DURATION_OPTIONS} />
         </div>
-        <Textarea label={t('Notes')} rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={t('Documents to bring, prep notes…')} />
 
         {err && <p className="text-sm text-danger">{err}</p>}
 

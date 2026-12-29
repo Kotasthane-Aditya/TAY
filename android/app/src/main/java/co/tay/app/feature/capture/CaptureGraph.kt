@@ -11,6 +11,14 @@ fun NavGraphBuilder.captureGraph(nav: NavHostController) {
             onOpenReview = { nav.navigate(CaptureReview) },
             onOpenForm = { nav.navigate(TaskNew) },
             onOpenSync = { nav.navigateTopLevel(SyncCenter) },
+            onOpenMeetings = { text ->
+                PendingCapturePrefill.meetingText = text
+                nav.navigateTopLevel(Meetings)
+            },
+            onOpenAppointments = { text ->
+                PendingCapturePrefill.appointmentText = text
+                nav.navigateTopLevel(Appointments)
+            },
         )
     }
     composable<CaptureReview> {

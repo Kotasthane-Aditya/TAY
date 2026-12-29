@@ -2,7 +2,7 @@
 // 1pm tomorrow", press "Fill form", and the page's form gets the title, people, deadline and priority to review. Nothing is
 // saved here. Same one-line box and voice pipeline as the Accounts quick add; plain English like the other voice surfaces.
 import { useRef, useState } from 'react'
-import { AlertCircle, Mic, Sparkles, Square, Users } from 'lucide-react'
+import { AlertCircle, Mic, Pause, Play, Sparkles, Square, Users } from 'lucide-react'
 import { ApiError } from '@/api/http'
 import { aiApi } from '@/api/services'
 import { SpeechConsentDialog } from '@/components/intake/SpeechConsentDialog'
@@ -146,6 +146,22 @@ export function TaskVoiceBox({ onFill }: { onFill: (fill: AssignFill) => void })
             {v.transcribing ? <Spinner label="Transcribing your recording" /> : v.active ? <Square className="h-3.5 w-3.5" fill="currentColor" aria-hidden /> : <Mic className="h-4 w-4" aria-hidden />}
           </button>
         </div>
+        {v.active && (
+          <div className="flex items-center gap-2">
+            {v.paused ? (
+              <Button type="button" size="sm" variant="secondary" className="h-11" icon={<Play className="h-4 w-4" aria-hidden />} onClick={v.resume}>
+                Resume
+              </Button>
+            ) : (
+              <Button type="button" size="sm" variant="secondary" className="h-11" icon={<Pause className="h-4 w-4" aria-hidden />} onClick={v.pause}>
+                Pause
+              </Button>
+            )}
+            <Button type="button" size="sm" variant="danger" className="h-11" icon={<Square className="h-4 w-4" aria-hidden />} onClick={() => void v.stop()}>
+              Stop
+            </Button>
+          </div>
+        )}
         <div className="flex gap-2">
           <select
             aria-label="Voice language"

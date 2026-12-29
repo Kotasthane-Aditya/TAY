@@ -1,7 +1,7 @@
 // Quick add: type or say "remind me on 31 Dec to wish Aditya happy birthday" (any language), check what the assistant
 // understood, save. Typed and spoken text both go through POST /ai/parse-celebration.
 import { useRef, useState } from 'react'
-import { AlertCircle, Keyboard, Mic, PencilLine, Plus, Sparkles, Square, Trash2 } from 'lucide-react'
+import { AlertCircle, Keyboard, Mic, Pause, PencilLine, Play, Plus, Sparkles, Square, Trash2 } from 'lucide-react'
 import type { CelebrationCandidate } from '@/api/contracts'
 import { ApiError } from '@/api/http'
 import { aiApi, celebrationsApi } from '@/api/services'
@@ -187,14 +187,30 @@ export function QuickAddCelebration({ onSaved, onManual }: { onSaved: () => void
               </button>
             </div>
             <div className="flex items-center gap-3 text-sm">
-              <span className={cn('inline-flex items-center gap-1.5 font-medium', v.active ? 'text-danger' : 'text-muted')}>
-                <span className={cn('h-2 w-2 rounded-full', v.active ? 'animate-pulse bg-danger' : 'bg-surface-3')} aria-hidden />
-                {v.recording ? t('Recording') : v.dictating ? t('Listening') : v.transcribing ? t('Transcribing') : t('Tap to speak')}
+              <span className={cn('inline-flex items-center gap-1.5 font-medium', v.recording || v.dictating ? 'text-danger' : 'text-muted')}>
+                <span className={cn('h-2 w-2 rounded-full', v.recording || v.dictating ? 'animate-pulse bg-danger' : v.paused ? 'bg-warning' : 'bg-surface-3')} aria-hidden />
+                {v.recording ? t('Recording') : v.dictating ? t('Listening') : v.paused ? t('Paused') : v.transcribing ? t('Transcribing') : t('Tap to speak')}
               </span>
               <span className="font-mono text-fg tabular-nums" aria-label={t('Recording {time}', { time: mmss(v.elapsedMs) })}>
                 {mmss(v.elapsedMs)}
               </span>
             </div>
+            {v.active && (
+              <div className="flex items-center gap-2">
+                {v.paused ? (
+                  <Button type="button" size="sm" variant="secondary" icon={<Play className="h-4 w-4" aria-hidden />} onClick={v.resume}>
+                    {t('Resume')}
+                  </Button>
+                ) : (
+                  <Button type="button" size="sm" variant="secondary" icon={<Pause className="h-4 w-4" aria-hidden />} onClick={v.pause}>
+                    {t('Pause')}
+                  </Button>
+                )}
+                <Button type="button" size="sm" variant="danger" icon={<Square className="h-4 w-4" aria-hidden />} onClick={() => void v.stop()}>
+                  {t('Stop')}
+                </Button>
+              </div>
+            )}
           </div>
         )}
 

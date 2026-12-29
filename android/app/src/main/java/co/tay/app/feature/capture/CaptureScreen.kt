@@ -92,7 +92,14 @@ import com.composables.icons.lucide.Square
 import com.composables.icons.lucide.WandSparkles
 
 @Composable
-fun CaptureScreen(onOpenReview: () -> Unit, onOpenForm: () -> Unit, onOpenSync: () -> Unit, vm: CaptureViewModel = hiltViewModel()) {
+fun CaptureScreen(
+    onOpenReview: () -> Unit,
+    onOpenForm: () -> Unit,
+    onOpenSync: () -> Unit,
+    onOpenMeetings: (String) -> Unit = {},
+    onOpenAppointments: (String) -> Unit = {},
+    vm: CaptureViewModel = hiltViewModel(),
+) {
     val state by vm.state.collectAsStateWithLifecycle()
     val mic = rememberMicPermission()
     val context = LocalContext.current
@@ -100,6 +107,8 @@ fun CaptureScreen(onOpenReview: () -> Unit, onOpenForm: () -> Unit, onOpenSync: 
         vm.events.collect {
             when (it) {
                 CaptureEvent.OpenReview -> onOpenReview()
+                is CaptureEvent.OpenMeeting -> onOpenMeetings(it.text)
+                is CaptureEvent.OpenAppointment -> onOpenAppointments(it.text)
                 CaptureEvent.StartCapture -> mic.ensure { vm.startCapture() }
             }
         }

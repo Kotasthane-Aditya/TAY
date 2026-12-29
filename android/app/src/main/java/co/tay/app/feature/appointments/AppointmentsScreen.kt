@@ -21,6 +21,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -75,6 +76,7 @@ import co.tay.app.data.remote.dto.ParseAppointmentRequest
 import co.tay.app.data.remote.dto.ParsedAppointmentDto
 import co.tay.app.data.remote.dto.UpsertAppointmentRequest
 import co.tay.app.domain.repository.AiRepository
+import co.tay.app.feature.capture.PendingCapturePrefill
 import co.tay.app.feature.capture.VoiceCaptureBox
 import co.tay.app.feature.capture.VoiceConsentDialogHost
 import co.tay.app.feature.capture.VoiceInputSession
@@ -263,6 +265,13 @@ fun AppointmentsScreen(vm: AppointmentsViewModel = hiltViewModel()) {
     var prefill by remember { mutableStateOf<ParsedAppointmentDto?>(null) }
     var reschedTarget by remember { mutableStateOf<AppointmentDto?>(null) }
     var reschedTime by remember { mutableStateOf<LocalDateTime?>(null) }
+
+    LaunchedEffect(Unit) {
+        PendingCapturePrefill.consumeAppointment()?.let { pending ->
+            vm.setCaptureText(pending)
+            vm.parseAndFill { editing = null; prefill = it; sheetOpen = true }
+        }
+    }
 
     VoiceConsentDialogHost(vm.voice)
 
@@ -516,8 +525,6 @@ private fun AppointmentSheet(
         Column(Modifier.verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             TayTextField(title, { title = it; error = null }, label = tr("Purpose / Title"), required = true, placeholder = tr("e.g. Annual Dental Checkup"))
             TayTextField(withPerson, { withPerson = it; error = null }, label = tr("With (Person / Provider)"), required = true, placeholder = tr("e.g. Dr. Meera Kulkarni"))
-            TayTextField(contactInfo, { contactInfo = it }, label = tr("Contact phone or email"), placeholder = "+91 98...")
-            TayTextField(venue, { venue = it }, label = tr("Venue / Address"), placeholder = tr("e.g. SmileCare Clinic"))
             DateTimeField(scheduledAt, { scheduledAt = it }, label = tr("Date & time"), required = true, clearable = false)
             ChoiceChips(
                 options = listOf(15, 30, 45, 60, 90).map { Option(it, "$it min") },
@@ -525,7 +532,6 @@ private fun AppointmentSheet(
                 onToggle = { duration = it },
                 scrollable = true,
             )
-            TayTextField(notes, { notes = it }, label = tr("Notes"), singleLine = false, minLines = 2, maxLines = 4)
             error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = TayTheme.colors.danger) }
             Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.End) {
                 TayButton(tr("Cancel"), onDismiss, variant = ButtonVariant.Ghost, enabled = !saving)

@@ -68,6 +68,8 @@ import com.composables.icons.lucide.CircleAlert
 import com.composables.icons.lucide.Info
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Mic
+import com.composables.icons.lucide.Pause
+import com.composables.icons.lucide.Play
 import com.composables.icons.lucide.Square
 
 /** What the voice box can ask its owner to do. */
@@ -81,6 +83,9 @@ data class VoiceCaptureActions(
     val dismissIssue: () -> Unit,
     /** The box left the screen: stop any recording. */
     val leave: () -> Unit,
+    val pause: () -> Unit = {},
+    val resume: () -> Unit = {},
+    val stop: () -> Unit = {},
 )
 
 /** The compact language selector shared by every voice box: Auto / English / Hindi / Marathi, plus the saved language if it is another. */
@@ -146,7 +151,11 @@ fun VoiceCaptureBox(
             val ring by pulse.animateFloat(1f, 1.45f, infiniteRepeatable(tween(1400), RepeatMode.Restart), label = "boxRing")
             val ringAlpha by pulse.animateFloat(0.35f, 0f, infiniteRepeatable(tween(1400), RepeatMode.Restart), label = "boxRingAlpha")
             val micEnabled = (state.micAllowed && !busy && state.micUsable) || state.isActive
-            val micLabel = if (state.listening) tr("Stop recording") else micDescription
+            val micLabel = when {
+                state.listening -> tr("Stop recording")
+                state.paused -> tr("Resume recording")
+                else -> micDescription
+            }
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.size(128.dp).alpha(if (micEnabled) 1f else 0.45f), contentAlignment = Alignment.Center) {
                     if (state.listening && !reduced) Box(Modifier.size(92.dp).scale(ring).alpha(ringAlpha).clip(CircleShape).background(c.brand))
@@ -162,11 +171,12 @@ fun VoiceCaptureBox(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(8.dp).clip(CircleShape).background(if (state.listening) c.danger else c.surface3))
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(when { state.listening -> c.danger; state.paused -> c.warning; else -> c.surface3 }))
                         Text(
                             when {
                                 state.transcribing -> tr("Transcribing…")
                                 state.listening -> if (state.isRecording) tr("Recording") else tr("Listening")
+                                state.paused -> tr("Paused")
                                 state.elapsedMs > 0 -> tr("Recorded")
                                 else -> tr("Tap to speak")
                             },
@@ -177,6 +187,13 @@ fun VoiceCaptureBox(
                     Text(clock, style = MaterialTheme.typography.labelLarge, color = c.fg)
                 }
                 AudioVisualizer(state.level, state.listening, Modifier.fillMaxWidth())
+                if (state.isActive) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (state.listening) TayButton(tr("Pause"), actions.pause, variant = ButtonVariant.Secondary, leadingIcon = Lucide.Pause)
+                        else TayButton(tr("Resume"), actions.resume, variant = ButtonVariant.Secondary, leadingIcon = Lucide.Play)
+                        TayButton(tr("Stop"), actions.stop, variant = ButtonVariant.Danger, leadingIcon = Lucide.Square)
+                    }
+                }
             }
             if (state.transcribing) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -267,6 +284,7 @@ fun rememberVoiceCapture(session: VoiceInputSession): VoiceCaptureActions {
                 val state = session.state.value
                 when {
                     state.listening -> session.stopListening()
+                    state.paused -> mic.ensure { session.resumeCapture() }
                     state.plan == VoiceMode.ConsentNeeded -> session.showConsent()
                     else -> mic.ensure { session.startCapture() }
                 }
@@ -274,6 +292,9 @@ fun rememberVoiceCapture(session: VoiceInputSession): VoiceCaptureActions {
             setLanguage = session::setLanguage, retry = session::retryTranscription, dictateOnDevice = session::dictateOnDevice,
             allowTranscription = session::showConsent, dismissNotices = session::dismissNotices, dismissIssue = session::dismissSpeechIssue,
             leave = session::onBackgrounded,
+            pause = session::pause,
+            resume = { mic.ensure { session.resumeCapture() } },
+            stop = session::stopListening,
         )
     }
 }

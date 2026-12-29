@@ -1,6 +1,6 @@
 // "Rough book" quick add: type or dictate "Spent 450 on a cab", confirm the parsed entries, save.
 import { useRef, useState } from 'react'
-import { AlertCircle, Info, Keyboard, Mic, PencilLine, Plus, RotateCcw, Square } from 'lucide-react'
+import { AlertCircle, Info, Keyboard, Mic, Pause, PencilLine, Play, Plus, RotateCcw, Square } from 'lucide-react'
 import type { ExpenseCandidate } from '@/api/contracts'
 import { ApiError } from '@/api/http'
 import { aiApi } from '@/api/services'
@@ -223,14 +223,30 @@ export function QuickAddExpense({ currency, onManual }: { currency: string; onMa
               </button>
             </div>
             <div className="flex items-center gap-3 text-sm">
-              <span className={cn('inline-flex items-center gap-1.5 font-medium', v.active ? 'text-danger' : 'text-muted')}>
-                <span className={cn('h-2 w-2 rounded-full', v.active ? 'animate-pulse bg-danger' : 'bg-surface-3')} aria-hidden />
-                {v.recording ? 'Recording' : v.dictating ? 'Listening' : v.transcribing ? 'Transcribing' : 'Tap to speak'}
+              <span className={cn('inline-flex items-center gap-1.5 font-medium', v.recording || v.dictating ? 'text-danger' : 'text-muted')}>
+                <span className={cn('h-2 w-2 rounded-full', v.recording || v.dictating ? 'animate-pulse bg-danger' : v.paused ? 'bg-warning' : 'bg-surface-3')} aria-hidden />
+                {v.recording ? 'Recording' : v.dictating ? 'Listening' : v.paused ? 'Paused' : v.transcribing ? 'Transcribing' : 'Tap to speak'}
               </span>
               <span className="font-mono text-fg tabular-nums" aria-label={`Recording ${mmss(v.elapsedMs)}`}>
                 {mmss(v.elapsedMs)}
               </span>
             </div>
+            {v.active && (
+              <div className="flex items-center gap-2">
+                {v.paused ? (
+                  <Button type="button" size="sm" variant="secondary" icon={<Play className="h-4 w-4" aria-hidden />} onClick={v.resume}>
+                    Resume
+                  </Button>
+                ) : (
+                  <Button type="button" size="sm" variant="secondary" icon={<Pause className="h-4 w-4" aria-hidden />} onClick={v.pause}>
+                    Pause
+                  </Button>
+                )}
+                <Button type="button" size="sm" variant="danger" icon={<Square className="h-4 w-4" aria-hidden />} onClick={() => void v.stop()}>
+                  Stop
+                </Button>
+              </div>
+            )}
           </div>
         )}
 
