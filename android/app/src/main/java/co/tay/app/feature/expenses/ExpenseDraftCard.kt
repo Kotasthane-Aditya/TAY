@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -19,6 +20,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import co.tay.app.core.designsystem.AppShapes
 import co.tay.app.core.designsystem.TayTheme
@@ -83,16 +85,20 @@ fun ExpenseDraftCard(
     Column(modifier.fillMaxWidth().border(1.dp, c.border, AppShapes.card).background(c.surface, AppShapes.card)) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CategoryIcon(draft.category, size = 28.dp)
-                Text(title, style = MaterialTheme.typography.titleSmall, color = c.fg, modifier = Modifier.semantics { heading() })
-                Icon(Lucide.Sparkles, contentDescription = null, tint = c.brandStrong, modifier = Modifier.size(14.dp))
-                Text(if (draft.converted) "Switched by you" else "AI suggested", style = MaterialTheme.typography.labelMedium, color = c.brandStrong)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CategoryIcon(draft.category, size = 28.dp)
+                    Text(title, style = MaterialTheme.typography.titleSmall, color = c.fg, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Icon(Lucide.Sparkles, contentDescription = null, tint = c.brandStrong, modifier = Modifier.size(14.dp))
+                    Text(if (draft.converted) "Switched by you" else "AI suggested", style = MaterialTheme.typography.labelMedium, color = c.brandStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
             when (mode) {
-                DraftCardMode.Include -> TayCheckboxRow(draft.include, { v -> onEdit(null) { it.copy(include = v) } }, "Include", enabled = !disabled)
+                DraftCardMode.Include -> TayCheckboxRow(draft.include, { v -> onEdit(null) { it.copy(include = v) } }, "Include", Modifier.widthIn(max = 120.dp), enabled = !disabled)
                 DraftCardMode.Remove -> onRemove?.let { TayIconButton(Lucide.Trash2, "Remove expense ${index + 1}", it, enabled = !disabled) }
             }
         }
