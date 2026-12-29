@@ -13,6 +13,7 @@ export function useReportRoleSuggestions(): string[] {
 
   return useMemo(() => {
     const seen = new Set<string>()
+    const occupiedPosts = new Set<string>()
     const out: string[] = []
     const add = (raw?: string) => {
       const s = raw?.trim()
@@ -22,10 +23,25 @@ export function useReportRoleSuggestions(): string[] {
       seen.add(k)
       out.push(s)
     }
-    designations.forEach((d) => add(d.name))
-    people.filter((p) => p.id !== user?.id).forEach((p) => add(p.jobRole))
-    people.filter((p) => p.id !== user?.id).forEach((p) => add(p.designationName))
-    people.filter((p) => p.id !== user?.id).forEach((p) => add(p.name))
+    people
+      .filter((p) => p.id !== user?.id)
+      .forEach((p) => {
+        const post = p.jobRole?.trim() || p.designationName?.trim()
+        const name = p.name?.trim()
+        if (post && name) {
+          occupiedPosts.add(post.toLowerCase())
+          add(`${post} — ${name}`)
+        } else if (post) {
+          occupiedPosts.add(post.toLowerCase())
+          add(post)
+        } else {
+          add(name)
+        }
+      })
+    designations.forEach((d) => {
+      const name = d.name?.trim()
+      if (name && !occupiedPosts.has(name.toLowerCase())) add(name)
+    })
     return out
   }, [designations, people, user?.id])
 }

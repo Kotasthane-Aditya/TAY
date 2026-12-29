@@ -267,8 +267,6 @@ fun ExpensesContent(state: ExpensesUiState, quickAdd: @Composable () -> Unit, ac
                     }
                     item { SummaryCards(state) }
                     item { FiltersCard(state, actions) }
-                    item { ChartsSection(state) }
-                    if (state.team) item { MemberTotals(state) }
 
                     item {
                         val items = state.items
@@ -304,6 +302,8 @@ fun ExpensesContent(state: ExpensesUiState, quickAdd: @Composable () -> Unit, ac
                                 DayGroup(day, xs, state, onClick = { e -> selected = e })
                             }
                     }
+                    item { ChartsSection(state) }
+                    if (state.team) item { MemberTotals(state) }
                     }
                 }
             }

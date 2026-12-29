@@ -48,15 +48,30 @@ fun buildReportRoleSuggestions(
     people: List<DirectoryEntry>,
 ): List<String> {
     val seen = HashSet<String>()
+    val occupiedPosts = HashSet<String>()
     val out = mutableListOf<String>()
     fun add(raw: String?) {
         val s = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return
         if (seen.add(s.lowercase())) out += s
     }
-    designations.forEach { add(it.name) }
-    people.filter { it.id != meId }.forEach { add(it.jobRole) }
-    people.filter { it.id != meId }.forEach { add(it.designationName) }
-    people.filter { it.id != meId }.forEach { add(it.name) }
+    people.filter { it.id != meId }.forEach { p ->
+        val post = p.jobRole?.trim()?.takeIf { it.isNotEmpty() }
+            ?: p.designationName?.trim()?.takeIf { it.isNotEmpty() }
+        val name = p.name.trim()
+        if (post != null && name.isNotEmpty()) {
+            occupiedPosts += post.lowercase()
+            add("$post — $name")
+        } else if (post != null) {
+            occupiedPosts += post.lowercase()
+            add(post)
+        } else {
+            add(name)
+        }
+    }
+    designations.forEach { d ->
+        val name = d.name.trim()
+        if (name.isNotEmpty() && name.lowercase() !in occupiedPosts) add(name)
+    }
     return out
 }
 

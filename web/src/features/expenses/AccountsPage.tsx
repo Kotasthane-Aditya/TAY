@@ -392,43 +392,6 @@ export default function AccountsPage() {
             </div>
           </Card>
 
-          {/* Charts */}
-          <div className="grid gap-4 lg:grid-cols-5">
-            <ChartCard
-              className="lg:col-span-2"
-              title={t('By category')}
-              subtitle={income ? per([tx('Income this week'), tx('Income this month'), tx('Income in the last 30 days'), tx('Income {from} – {to}')]) : per([tx('Spending this week'), tx('Spending this month'), tx('Spending in the last 30 days'), tx('Spending {from} – {to}')])}
-              summary={
-                byCategory.length
-                  ? income
-                    ? per([tx('Income by category for this week: {list}.'), tx('Income by category for this month: {list}.'), tx('Income by category for the last 30 days: {list}.'), tx('Income by category for {from} – {to}: {list}.')], { list: byCategory.map((r) => `${r.name} ${fmtMoney(r.value, currency)}`).join(', ') })
-                    : per([tx('Spending by category for this week: {list}.'), tx('Spending by category for this month: {list}.'), tx('Spending by category for the last 30 days: {list}.'), tx('Spending by category for {from} – {to}: {list}.')], { list: byCategory.map((r) => `${r.name} ${fmtMoney(r.value, currency)}`).join(', ') })
-                  : income
-                    ? per([tx('No income for this week.'), tx('No income for this month.'), tx('No income for the last 30 days.'), tx('No income for {from} – {to}.')])
-                    : per([tx('No expenses for this week.'), tx('No expenses for this month.'), tx('No expenses for the last 30 days.'), tx('No expenses for {from} – {to}.')])
-              }
-              height={200}
-              footer={<ChartLegend items={byCategory.map((r) => ({ label: r.name, color: r.color, value: fmtMoney(r.value, currency) }))} />}
-            >
-              <StatusDonut data={byCategory.map((r) => ({ name: r.name, value: r.value, color: r.color }))} center={fmtMoneyCompact(total, currency)} centerLabel={entries(t, itemsMain.length)} valueFormatter={(v) => fmtMoney(v, currency)} />
-            </ChartCard>
-            <ChartCard
-              className="lg:col-span-3"
-              title={t('Daily trend')}
-              subtitle={t('Last 30 days')}
-              summary={(() => {
-                const max = [...trend].sort((a, b) => b.total - a.total)[0]
-                const vars = { total: fmtMoney(sum(ovMain.filter((e) => e.spentOn >= trend[0].date)), currency), highest: max && max.total ? t('{date} at {amount}', { date: fmtYmd(max.date, 'd MMM'), amount: fmtMoney(max.total, currency) }) : t('none') }
-                return income ? t('Daily income over the last 30 days. Total {total}; highest day {highest}.', vars) : t('Daily spending over the last 30 days. Total {total}; highest day {highest}.', vars)
-              })()}
-              height={200}
-            >
-              <TrendChart data={trend} xKey="date" series={[{ key: 'total', label: t(copy.trendSeries), color: income ? 'var(--success)' : 'var(--brand)' }]} xFormatter={(v) => fmtYmd(v, 'd MMM')} yFormatter={(v) => fmtMoneyCompact(v, currency)} valueFormatter={(v) => fmtMoney(v, currency)} allowDecimals />
-            </ChartCard>
-          </div>
-
-          {team && <MemberTotals summary={summaryData} loading={teamSummary.loading} error={teamSummary.error} currency={currency} type={type} />}
-
           {/* List */}
           <section aria-labelledby="expense-list-h">
             <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
@@ -480,6 +443,43 @@ export default function AccountsPage() {
               </div>
             )}
           </section>
+
+          {/* Charts */}
+          <div className="grid gap-4 lg:grid-cols-5">
+            <ChartCard
+              className="lg:col-span-2"
+              title={t('By category')}
+              subtitle={income ? per([tx('Income this week'), tx('Income this month'), tx('Income in the last 30 days'), tx('Income {from} – {to}')]) : per([tx('Spending this week'), tx('Spending this month'), tx('Spending in the last 30 days'), tx('Spending {from} – {to}')])}
+              summary={
+                byCategory.length
+                  ? income
+                    ? per([tx('Income by category for this week: {list}.'), tx('Income by category for this month: {list}.'), tx('Income by category for the last 30 days: {list}.'), tx('Income by category for {from} – {to}: {list}.')], { list: byCategory.map((r) => `${r.name} ${fmtMoney(r.value, currency)}`).join(', ') })
+                    : per([tx('Spending by category for this week: {list}.'), tx('Spending by category for this month: {list}.'), tx('Spending by category for the last 30 days: {list}.'), tx('Spending by category for {from} – {to}: {list}.')], { list: byCategory.map((r) => `${r.name} ${fmtMoney(r.value, currency)}`).join(', ') })
+                  : income
+                    ? per([tx('No income for this week.'), tx('No income for this month.'), tx('No income for the last 30 days.'), tx('No income for {from} – {to}.')])
+                    : per([tx('No expenses for this week.'), tx('No expenses for this month.'), tx('No expenses for the last 30 days.'), tx('No expenses for {from} – {to}.')])
+              }
+              height={200}
+              footer={<ChartLegend items={byCategory.map((r) => ({ label: r.name, color: r.color, value: fmtMoney(r.value, currency) }))} />}
+            >
+              <StatusDonut data={byCategory.map((r) => ({ name: r.name, value: r.value, color: r.color }))} center={fmtMoneyCompact(total, currency)} centerLabel={entries(t, itemsMain.length)} valueFormatter={(v) => fmtMoney(v, currency)} />
+            </ChartCard>
+            <ChartCard
+              className="lg:col-span-3"
+              title={t('Daily trend')}
+              subtitle={t('Last 30 days')}
+              summary={(() => {
+                const max = [...trend].sort((a, b) => b.total - a.total)[0]
+                const vars = { total: fmtMoney(sum(ovMain.filter((e) => e.spentOn >= trend[0].date)), currency), highest: max && max.total ? t('{date} at {amount}', { date: fmtYmd(max.date, 'd MMM'), amount: fmtMoney(max.total, currency) }) : t('none') }
+                return income ? t('Daily income over the last 30 days. Total {total}; highest day {highest}.', vars) : t('Daily spending over the last 30 days. Total {total}; highest day {highest}.', vars)
+              })()}
+              height={200}
+            >
+              <TrendChart data={trend} xKey="date" series={[{ key: 'total', label: t(copy.trendSeries), color: income ? 'var(--success)' : 'var(--brand)' }]} xFormatter={(v) => fmtYmd(v, 'd MMM')} yFormatter={(v) => fmtMoneyCompact(v, currency)} valueFormatter={(v) => fmtMoney(v, currency)} allowDecimals />
+            </ChartCard>
+          </div>
+
+          {team && <MemberTotals summary={summaryData} loading={teamSummary.loading} error={teamSummary.error} currency={currency} type={type} />}
         </>
       )}
 

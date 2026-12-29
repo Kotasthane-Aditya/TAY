@@ -73,12 +73,20 @@ export async function assertCanAssign(q, auth, orgId, assigneeIds) {
     [orgId, ...others],
   );
   if (rows.length !== others.length) forbidden('Missing permission: task.assign');
+  const myName = typeof auth.user?.name === 'string' ? auth.user.name.trim().toLowerCase() : '';
   const allDirectReports = rows.every((r) => {
     if (r.manager_id === auth.userId) return true;
     const reportTargets = r.reports_to
       ? r.reports_to.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean)
       : [];
-    return reportTargets.some((t) => targets.includes(t));
+    return reportTargets.some((t) => {
+      if (targets.includes(t)) return true;
+      const sep = t.indexOf(' — ');
+      if (sep !== -1 && myName) {
+        return t.slice(sep + 3).trim() === myName;
+      }
+      return false;
+    });
   });
   if (!allDirectReports) forbidden('Missing permission: task.assign');
 }
