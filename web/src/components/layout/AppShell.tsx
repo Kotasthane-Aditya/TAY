@@ -205,19 +205,25 @@ function UserMenu() {
       </button>
       {open && (
         <div role="menu" className="animate-slide-in absolute right-0 z-50 mt-2 w-60 rounded-xl border border-border bg-surface p-1.5 shadow-[var(--shadow-pop)]">
-          <div className="border-b border-border px-3 py-2.5">
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => (setOpen(false), navigate('/app/settings'))}
+            className="block w-full rounded-t-lg border-b border-border px-3 py-2.5 text-left transition-colors hover:bg-surface-2"
+          >
             <p className="truncate text-sm font-medium text-fg">{user.name}</p>
             {user.designationName && <p className="truncate text-xs text-muted">{user.designationName}</p>}
             <p className="truncate text-xs text-subtle">{contactOf(user)}</p>
             <p className="mt-1 text-xs text-brand-strong">{roleLabel}</p>
-          </div>
+          </button>
           {[
+            [t('Profile'), '/app/settings'],
             [t('Settings'), '/app/settings'],
             [t('Support center'), '/app/help/support'],
             [t('Terms of use'), '/app/help/terms'],
             [t('Privacy policy'), '/app/help/privacy'],
           ].map(([label, to]) => (
-            <button key={to} role="menuitem" onClick={() => (setOpen(false), navigate(to))} className="block w-full rounded-lg px-3 py-2 text-left text-sm text-muted hover:bg-surface-2 hover:text-fg">
+            <button key={label} role="menuitem" onClick={() => (setOpen(false), navigate(to))} className="block w-full rounded-lg px-3 py-2 text-left text-sm text-muted hover:bg-surface-2 hover:text-fg">
               {label}
             </button>
           ))}

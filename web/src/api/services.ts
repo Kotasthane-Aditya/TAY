@@ -28,6 +28,7 @@ export interface DirectoryEntry {
   id: string
   name: string
   email: string
+  phone?: string
   avatarColor: string
   active: boolean
   role: User['role']

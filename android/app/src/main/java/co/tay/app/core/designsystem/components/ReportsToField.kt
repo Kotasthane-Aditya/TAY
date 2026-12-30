@@ -58,15 +58,11 @@ fun buildReportRoleSuggestions(
         val post = p.jobRole?.trim()?.takeIf { it.isNotEmpty() }
             ?: p.designationName?.trim()?.takeIf { it.isNotEmpty() }
         val name = p.name.trim()
-        if (post != null && name.isNotEmpty()) {
-            occupiedPosts += post.lowercase()
-            add("$post — $name")
-        } else if (post != null) {
-            occupiedPosts += post.lowercase()
-            add(post)
-        } else {
-            add(name)
-        }
+        val phone = p.phone?.trim()?.takeIf { it.isNotEmpty() }
+        if (post != null) occupiedPosts += post.lowercase()
+        val head = if (post != null && name.isNotEmpty()) "$post — $name" else name.ifEmpty { post.orEmpty() }
+        val value = listOfNotNull(head.takeIf { it.isNotEmpty() }, phone).joinToString(" · ")
+        add(value)
     }
     designations.forEach { d ->
         val name = d.name.trim()
@@ -167,11 +163,30 @@ fun ReportsToField(
                 }
                 matches.forEach { option ->
                     val active = option.lowercase() in selectedKeys
+                    val sepIdx = option.indexOf(" — ")
+                    val titleText: String
+                    val subtitleText: String?
+                    if (sepIdx != -1) {
+                        val rolePart = option.substring(0, sepIdx).trim()
+                        val restParts = option.substring(sepIdx + 3).split(" · ").map { it.trim() }.filter { it.isNotEmpty() }
+                        titleText = restParts.firstOrNull() ?: option
+                        val phonePart = restParts.drop(1).joinToString(" · ")
+                        subtitleText = listOf(rolePart, phonePart).filter { it.isNotEmpty() }.joinToString(" · ").ifEmpty { null }
+                    } else {
+                        val parts = option.split(" · ").map { it.trim() }.filter { it.isNotEmpty() }
+                        titleText = parts.firstOrNull() ?: option
+                        subtitleText = parts.drop(1).joinToString(" · ").ifEmpty { null }
+                    }
                     DropdownMenuItem(
-                        text = { Text(option, style = MaterialTheme.typography.bodyMedium, color = if (active) c.brandStrong else c.fg) },
+                        text = {
+                            Column {
+                                Text(titleText, style = MaterialTheme.typography.bodyMedium, color = if (active) c.brandStrong else c.fg)
+                                subtitleText?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.muted) }
+                            }
+                        },
                         trailingIcon = { if (active) Icon(Lucide.Check, null, Modifier.size(16.dp), tint = c.brandStrong) },
                         onClick = { toggleItem(option) },
-                        modifier = Modifier.widthIn(min = 220.dp),
+                        modifier = Modifier.widthIn(min = 240.dp),
                     )
                 }
                 if (q.isNotEmpty() && matches.none { it.lowercase() == q }) {

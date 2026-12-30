@@ -73,7 +73,9 @@ export async function assertCanAssign(q, auth, orgId, assigneeIds) {
     [orgId, ...others],
   );
   if (rows.length !== others.length) forbidden('Missing permission: task.assign');
+  const normPhone = (s) => (typeof s === 'string' ? s.replace(/\D/g, '').slice(-10) : '');
   const myName = typeof auth.user?.name === 'string' ? auth.user.name.trim().toLowerCase() : '';
+  const myPhone = normPhone(auth.user?.phone);
   const allDirectReports = rows.every((r) => {
     if (r.manager_id === auth.userId) return true;
     const reportTargets = r.reports_to
@@ -81,9 +83,11 @@ export async function assertCanAssign(q, auth, orgId, assigneeIds) {
       : [];
     return reportTargets.some((t) => {
       if (targets.includes(t)) return true;
+      if (myPhone && normPhone(t) === myPhone && /\d{7,}/.test(t.replace(/\D/g, ''))) return true;
       const sep = t.indexOf(' — ');
       if (sep !== -1 && myName) {
-        return t.slice(sep + 3).trim() === myName;
+        const rhs = t.slice(sep + 3).split('·')[0].trim();
+        if (rhs === myName) return true;
       }
       return false;
     });

@@ -461,6 +461,7 @@ data class DirectoryEntry(
     val id: String,
     val name: String,
     val email: String = "",
+    val phone: String? = null,
     val avatarColor: String = "#4f46e5",
     val active: Boolean = true,
     val role: SystemRole = SystemRole.Employee,

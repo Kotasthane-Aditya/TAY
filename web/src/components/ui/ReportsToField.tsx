@@ -1,12 +1,27 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Check, ChevronDown, X } from 'lucide-react'
+import { Check, ChevronDown, Search, X } from 'lucide-react'
 import { Input } from './primitives'
 import { cn } from '@/lib/format'
 import { useAuthStore } from '@/store/authStore'
 import { useLookupStore } from '@/store/lookupStore'
 import { useT } from '@/i18n'
 
+export interface ReportRoleOption {
+  /** Stored value written to `reportsTo` (includes mobile number when available for reverse lookup). */
+  value: string
+  /** Primary bold line (person name, or designation name if unoccupied). */
+  title: string
+  /** Secondary muted line (e.g. `Product Manager · 9876543210`). */
+  subtitle?: string
+  /** Searchable text covering name, role, and mobile number. */
+  search: string
+}
+
 export function useReportRoleSuggestions(): string[] {
+  return useReportRoleOptions().map((o) => o.value)
+}
+
+export function useReportRoleOptions(): ReportRoleOption[] {
   const user = useAuthStore((s) => s.user)
   const people = useLookupStore((s) => s.people)
   const designations = useLookupStore((s) => s.designations)
@@ -14,33 +29,39 @@ export function useReportRoleSuggestions(): string[] {
   return useMemo(() => {
     const seen = new Set<string>()
     const occupiedPosts = new Set<string>()
-    const out: string[] = []
-    const add = (raw?: string) => {
-      const s = raw?.trim()
-      if (!s) return
-      const k = s.toLowerCase()
+    const out: ReportRoleOption[] = []
+    const push = (opt: ReportRoleOption) => {
+      const k = opt.value.toLowerCase()
       if (seen.has(k)) return
       seen.add(k)
-      out.push(s)
+      out.push(opt)
     }
+
     people
       .filter((p) => p.id !== user?.id)
       .forEach((p) => {
-        const post = p.jobRole?.trim() || p.designationName?.trim()
-        const name = p.name?.trim()
-        if (post && name) {
-          occupiedPosts.add(post.toLowerCase())
-          add(`${post} — ${name}`)
-        } else if (post) {
-          occupiedPosts.add(post.toLowerCase())
-          add(post)
-        } else {
-          add(name)
-        }
+        const post = p.jobRole?.trim() || p.designationName?.trim() || ''
+        const name = p.name?.trim() || ''
+        const phone = p.phone?.trim() || ''
+        if (post) occupiedPosts.add(post.toLowerCase())
+        const subtitleParts = [post, phone].filter(Boolean)
+        const subtitle = subtitleParts.length ? subtitleParts.join(' · ') : undefined
+        const valueParts = [post && name ? `${post} — ${name}` : name || post, phone].filter(Boolean)
+        const value = valueParts.join(' · ')
+        if (!value) return
+        push({
+          value,
+          title: name || post,
+          subtitle,
+          search: `${name} ${post} ${phone}`.toLowerCase(),
+        })
       })
+
     designations.forEach((d) => {
       const name = d.name?.trim()
-      if (name && !occupiedPosts.has(name.toLowerCase())) add(name)
+      if (name && !occupiedPosts.has(name.toLowerCase())) {
+        push({ value: name, title: name, search: name.toLowerCase() })
+      }
     })
     return out
   }, [designations, people, user?.id])
@@ -76,7 +97,7 @@ export function ReportsToField({
   maxLength?: number
 }) {
   const { t } = useT()
-  const suggestions = useReportRoleSuggestions()
+  const options = useReportRoleOptions()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const ref = useRef<HTMLDivElement>(null)
@@ -119,8 +140,8 @@ export function ReportsToField({
 
   const q = query.trim().toLowerCase()
   const matches = useMemo(
-    () => (q ? suggestions.filter((s) => s.toLowerCase().includes(q)) : suggestions),
-    [q, suggestions],
+    () => (q ? options.filter((o) => o.search.includes(q)) : options),
+    [q, options],
   )
 
   return (
@@ -141,7 +162,8 @@ export function ReportsToField({
               addCustom()
             }
           }}
-          placeholder={placeholder}
+          leading={<Search className="h-4 w-4" aria-hidden />}
+          placeholder={placeholder ?? t('Search by name, role or mobile')}
           maxLength={160}
           className="pr-9"
         />
@@ -180,37 +202,40 @@ export function ReportsToField({
         <div
           role="listbox"
           aria-multiselectable="true"
-          className="absolute right-0 left-0 z-40 mt-1 max-h-56 overflow-y-auto rounded-xl border border-border bg-surface p-1.5 shadow-lg"
+          className="absolute right-0 left-0 z-40 mt-1 max-h-60 overflow-y-auto rounded-xl border border-border bg-surface p-1.5 shadow-lg"
         >
           {matches.length > 0 && (
             <p className="px-2.5 py-1 text-[10px] font-semibold tracking-wider text-subtle uppercase">
               {t('Existing roles & people')}
             </p>
           )}
-          {matches.map((s) => {
-            const active = selectedKeys.has(s.toLowerCase())
+          {matches.map((o) => {
+            const active = selectedKeys.has(o.value.toLowerCase())
             return (
               <button
-                key={s}
+                key={o.value}
                 type="button"
                 role="option"
                 aria-selected={active}
-                onClick={() => toggleItem(s)}
+                onClick={() => toggleItem(o.value)}
                 className={cn(
-                  'flex w-full cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-left text-sm transition-colors hover:bg-surface-2',
-                  active && 'bg-brand-soft text-brand-strong font-medium',
+                  'flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-3 py-2 text-left transition-colors hover:bg-surface-2',
+                  active && 'bg-brand-soft text-brand-strong',
                 )}
               >
-                <span className="truncate">{s}</span>
-                {active && <Check className="h-4 w-4 shrink-0" aria-hidden />}
+                <div className="min-w-0 flex-1">
+                  <p className={cn('truncate text-sm font-semibold', active ? 'text-brand-strong' : 'text-fg')}>{o.title}</p>
+                  {o.subtitle && <p className="truncate text-xs text-muted">{o.subtitle}</p>}
+                </div>
+                {active && <Check className="h-4 w-4 shrink-0 text-brand-strong" aria-hidden />}
               </button>
             )
           })}
-          {q.length > 0 && !matches.some((s) => s.toLowerCase() === q) && (
+          {q.length > 0 && !matches.some((o) => o.value.toLowerCase() === q) && (
             <button
               type="button"
               onClick={addCustom}
-              className="flex w-full cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-left text-sm text-brand-strong transition-colors hover:bg-surface-2"
+              className="flex w-full cursor-pointer items-center justify-between rounded-lg px-3 py-2 text-left text-sm text-brand-strong transition-colors hover:bg-surface-2"
             >
               <span>{t('Add “{value}”', { value: query.trim() })}</span>
             </button>
