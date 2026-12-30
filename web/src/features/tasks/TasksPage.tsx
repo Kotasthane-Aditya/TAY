@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { format, parse } from 'date-fns'
-import { CalendarDays, Columns3, List, ListChecks, Mic } from 'lucide-react'
+import { CalendarDays, CalendarOff, Columns3, List, ListChecks, Mic } from 'lucide-react'
 import { Button, EmptyState, ErrorState, Input, PageHeader, Segmented, Skeleton } from '@/components/ui/primitives'
 import { ReportsToField } from '@/components/ui/ReportsToField'
 import { Modal } from '@/components/ui/Modal'
@@ -37,6 +37,7 @@ export default function TasksPage() {
   const canViewAll = usePermission('task.view_all')
   const dismissKey = user ? `tay.rolePromptDismissed:${user.id}` : ''
   const [promptDismissed, setPromptDismissed] = useState(() => (dismissKey ? sessionStorage.getItem(dismissKey) === '1' : false))
+  const [showCalendar, setShowCalendar] = useState(true)
   const [jobRole, setJobRole] = useState('')
   const [reportsTo, setReportsTo] = useState('')
   const [roleSaving, setRoleSaving] = useState(false)
@@ -120,7 +121,7 @@ export default function TasksPage() {
         loading={loading}
         hideDueRange={view === 'calendar'}
         afterSearch={
-          <div className="overflow-x-auto">
+          <div className="flex items-center gap-2 overflow-x-auto">
             <Segmented<View>
               label={t('Task view')}
               value={view}
@@ -131,6 +132,19 @@ export default function TasksPage() {
                 { value: 'calendar', label: t('Calendar'), icon: <CalendarDays className="h-4 w-4" aria-hidden /> },
               ]}
             />
+            {view === 'calendar' && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="icon"
+                className="h-9 w-9 shrink-0"
+                title={showCalendar ? t('Hide calendar') : t('Show calendar')}
+                aria-label={showCalendar ? t('Hide calendar') : t('Show calendar')}
+                onClick={() => setShowCalendar((v) => !v)}
+              >
+                {showCalendar ? <CalendarDays className="h-4 w-4 text-brand" aria-hidden /> : <CalendarOff className="h-4 w-4 text-muted" aria-hidden />}
+              </Button>
+            )}
           </div>
         }
       />
@@ -144,7 +158,7 @@ export default function TasksPage() {
           ))}
         </div>
       ) : view === 'calendar' ? (
-        <CalendarView tasks={tasks} month={month} onMonthChange={setMonth} />
+        <CalendarView tasks={tasks} month={month} onMonthChange={setMonth} showCalendar={showCalendar} />
       ) : !tasks.length ? (
         <EmptyState
           icon={<ListChecks className="h-5 w-5" />}

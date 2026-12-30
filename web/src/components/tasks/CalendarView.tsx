@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { addDays, eachDayOfInterval, endOfMonth, format, isSameDay, startOfDay, startOfMonth, subDays } from 'date-fns'
-import { CalendarDays, CalendarOff } from 'lucide-react'
+import { CalendarDays } from 'lucide-react'
 import type { Task } from '@/types/models'
-import { Button, EmptyState } from '@/components/ui/primitives'
+import { EmptyState } from '@/components/ui/primitives'
 import { cn, fmtDate, fmtPattern } from '@/lib/format'
 import { useAuthStore } from '@/store/authStore'
 import { taskCommands } from '@/store/taskStore'
@@ -52,12 +52,21 @@ export function tasksForCalendarDay(tasks: Task[], selectedDay: Date, today: Dat
     })
 }
 
-export function CalendarView({ tasks, month, onMonthChange }: { tasks: Task[]; month: Date; onMonthChange: (d: Date) => void }) {
+export function CalendarView({
+  tasks,
+  month,
+  onMonthChange,
+  showCalendar = true,
+}: {
+  tasks: Task[]
+  month: Date
+  onMonthChange: (d: Date) => void
+  showCalendar?: boolean
+}) {
   const { t } = useT()
   const user = useAuthStore((s) => s.user)
   const today = useMemo(() => startOfDay(new Date()), [])
   const [selected, setSelected] = useState<Date>(() => today)
-  const [showCalendar, setShowCalendar] = useState(true)
   const [dragId, setDragId] = useState<string>()
   const [overKey, setOverKey] = useState<string>()
   const stripRef = useRef<HTMLDivElement>(null)
@@ -112,32 +121,17 @@ export function CalendarView({ tasks, month, onMonthChange }: { tasks: Task[]; m
   }
 
   return (
-    <div className="space-y-4">
-      <div className="space-y-1.5">
-        <div className="grid grid-cols-3 items-center">
-          <div />
-          <p className="text-center text-xs font-medium text-muted">
-            {showCalendar ? fmtPattern(month, 'MMMM yyyy', { month: 'long', year: 'numeric' }) : ''}
+    <div className="space-y-3">
+      {/* Horizontal scrollable date strip */}
+      {showCalendar && (
+        <div className="rounded-[var(--radius-card)] border border-border bg-surface px-3 pt-2 pb-2 shadow-[var(--shadow-card)]">
+          <p className="mb-1 text-center text-xs font-medium text-muted">
+            {fmtPattern(month, 'MMMM yyyy', { month: 'long', year: 'numeric' })}
           </p>
-          <div className="flex justify-end">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              icon={showCalendar ? <CalendarDays className="h-4 w-4" aria-hidden /> : <CalendarOff className="h-4 w-4" aria-hidden />}
-              onClick={() => setShowCalendar((v) => !v)}
-            >
-              {showCalendar ? t('Hide calendar') : t('Show calendar')}
-            </Button>
-          </div>
-        </div>
-        {/* Horizontal scrollable date strip */}
-        {showCalendar && (
-        <div className="rounded-[var(--radius-card)] border border-border bg-surface p-3 shadow-[var(--shadow-card)]">
-        <div
-          ref={stripRef}
-          className="scroll-thin flex items-center gap-2.5 overflow-x-auto px-1 py-2"
-          role="listbox"
+          <div
+            ref={stripRef}
+            className="scroll-thin flex items-center gap-2 overflow-x-auto px-1 py-1"
+            role="listbox"
           aria-label={t('Select date')}
         >
           {days.map((d) => {
@@ -195,8 +189,7 @@ export function CalendarView({ tasks, month, onMonthChange }: { tasks: Task[]; m
           })}
         </div>
         </div>
-        )}
-      </div>
+      )}
 
       {/* Timeline list for selected day */}
       {selectedTasks.length === 0 ? (
