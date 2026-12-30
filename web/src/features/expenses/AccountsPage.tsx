@@ -47,7 +47,6 @@ import { useLookupStore } from '@/store/lookupStore'
 import { toast } from '@/store/uiStore'
 import type { EntryCategory, EntryType, Expense } from '@/types/models'
 import { ExpenseFormModal } from './ExpenseFormModal'
-import { QuickAddExpense } from './QuickAddExpense'
 import { useT, tx } from '@/i18n'
 
 type Preset = 'week' | 'month' | '30d' | 'custom'
@@ -153,14 +152,14 @@ export default function AccountsPage() {
     if (canTeam) void useLookupStore.getState().load()
   }, [canTeam])
 
-  // Personal / organizational filter: "My ..." views only (the team views only ever hold the organization's money). Kept in the URL too.
-  const ownershipFilter: OwnershipFilter = team ? 'all' : parseOwnershipFilter(params.get('ownership'))
+  // Personal / organizational filter: "My ..." views default to personal so organizational entries never bleed into Individual.
+  const rawOwnership = params.get('ownership')
+  const ownershipFilter: OwnershipFilter = team ? 'all' : rawOwnership === null ? 'personal' : parseOwnershipFilter(rawOwnership)
   const changeOwnership = (o: OwnershipFilter) =>
     setParams(
       (prev) => {
         const next = new URLSearchParams(prev)
-        if (o === 'all') next.delete('ownership')
-        else next.set('ownership', o)
+        next.set('ownership', o)
         return next
       },
       { replace: true },
@@ -276,7 +275,7 @@ export default function AccountsPage() {
   // One complete sentence per type and period (word order differs between languages: never glue a period phrase into a sentence).
   const rangeVars = { from: fmtYmd(range.from, 'd MMM'), to: fmtYmd(range.to, 'd MMM yyyy') }
   const per = (keys: [string, string, string, string], extra?: Record<string, string>) => t(({ week: keys[0], month: keys[1], '30d': keys[2], custom: keys[3] })[preset], { ...rangeVars, ...extra })
-  const filtered = !!(q || catFilter.length || members.length || ownershipFilter !== 'all')
+  const filtered = !!(q || catFilter.length || members.length || (!team && ownershipFilter !== 'personal' && ownershipFilter !== 'all'))
   const nothingReceived = filtered ? '' : `${per([tx('Nothing received this week.'), tx('Nothing received this month.'), tx('Nothing received in the last 30 days.'), tx('Nothing received {from} – {to}.')])} `
   const emptyBody = team ? t(copy.emptyTeamHint) : income ? nothingReceived + t(copy.emptyHint) : t(copy.emptyHint)
   const Icon = income ? HandCoins : Wallet
@@ -318,7 +317,6 @@ export default function AccountsPage() {
         </div>
       )}
 
-      {!team && !income && <QuickAddExpense currency={currency} onManual={(prefill) => setModal({ prefill })} />}
       {team && !unavailable && <p className="rounded-lg bg-info-soft px-3 py-2 text-sm text-info">{t(copy.teamNote)}</p>}
 
       {unavailable && (

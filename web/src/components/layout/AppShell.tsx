@@ -13,6 +13,7 @@ import { cn } from '@/lib/format'
 import { PRODUCT_NAME, TayMark, TayWordmark } from '@/components/brand/TayLogo'
 import { env } from '@/config/env'
 import { useT } from '@/i18n'
+import { setCaptureSourceTarget } from '@/lib/captureIntent'
 import { contactOf } from '@/lib/loginIdentifier'
 
 function useBadges() {
@@ -119,7 +120,14 @@ function Sidebar({ mobileOpen, onClose }: { mobileOpen: boolean; onClose: () => 
         </div>
 
         <div className="p-3">
-          <Link to="/app/capture" onClick={onClose}>
+          <Link
+            to="/app/capture"
+            onClick={() => {
+              const p = location.pathname
+              setCaptureSourceTarget(p.startsWith('/app/meetings') ? 'meeting' : p.startsWith('/app/appointments') ? 'appointment' : null)
+              onClose?.()
+            }}
+          >
             <Button className="w-full" icon={<Mic className="h-4 w-4" />} size={collapsed ? 'icon' : 'md'} aria-label={t('Capture a task by voice')}>
               {!collapsed && t('Capture task')}
             </Button>

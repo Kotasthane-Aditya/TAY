@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { detectCaptureTarget } from '@/lib/captureIntent'
+import { consumeCaptureSourceTarget, detectCaptureTarget } from '@/lib/captureIntent'
 import { AlertCircle, ArrowRight, CheckCircle2, FileText, Info, Keyboard, Mic, Pause, Play, RotateCcw, Sparkles, Square, WandSparkles } from 'lucide-react'
 import { aiApi } from '@/api/services'
 import { SAMPLE_UTTERANCES } from '@/api/mock/nlp'
@@ -323,7 +323,7 @@ export default function VoiceCapturePage() {
     if (isActive) await stop()
     setInfo(undefined)
     const clean = useIntakeStore.getState().transcript.trim()
-    const target = online ? detectCaptureTarget(clean) : null
+    const target = online ? (consumeCaptureSourceTarget() ?? detectCaptureTarget(clean)) : null
     if (target) {
       navigate(target === 'meeting' ? '/app/meetings' : '/app/appointments', { state: { prefillText: clean } })
       return

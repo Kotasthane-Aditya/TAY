@@ -219,7 +219,12 @@ fun ExpensesContent(state: ExpensesUiState, quickAdd: @Composable () -> Unit, ac
 
     ScreenScaffold(
         title = AccountsCopy.PAGE_TITLE,
-        actions = { TayIconButton(Lucide.Download, AccountsCopy.exportLabel(state.type), actions.export, enabled = state.items.isNotEmpty() && !state.exporting) },
+        actions = {
+            if (!state.team && !state.incomeUnavailable) {
+                TayIconButton(Lucide.Plus, AccountsCopy.addLabel(state.type), actions.openNew)
+            }
+            TayIconButton(Lucide.Download, AccountsCopy.exportLabel(state.type), actions.export, enabled = state.items.isNotEmpty() && !state.exporting)
+        },
     ) { padding ->
         ContentWidth {
             PullRefreshBox(refreshing = (state.list as? Loadable.Content)?.refreshing == true, onRefresh = actions.refresh) {
@@ -248,8 +253,8 @@ fun ExpensesContent(state: ExpensesUiState, quickAdd: @Composable () -> Unit, ac
                     when {
                         state.incomeUnavailable -> {}
                         state.team -> item { InfoBanner(AccountsCopy.teamReadOnly(state.type)) }
-                        state.type == EntryType.Expense -> item { quickAdd() }
-                        else -> item { AddIncomeCard(onAdd = { actions.openNew() }) }
+                        state.type == EntryType.Income -> item { AddIncomeCard(onAdd = { actions.openNew() }) }
+                        else -> {}
                     }
 
                     if (state.incomeUnavailable) item {

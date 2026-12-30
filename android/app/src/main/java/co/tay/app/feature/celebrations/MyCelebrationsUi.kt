@@ -21,6 +21,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import co.tay.app.core.common.Loadable
 import co.tay.app.core.designsystem.TayTheme
+import co.tay.app.core.designsystem.components.ButtonSize
 import co.tay.app.core.designsystem.components.ButtonVariant
 import co.tay.app.core.designsystem.components.ConfirmDialog
 import co.tay.app.core.designsystem.components.EmptyState
@@ -69,7 +70,6 @@ class MyDatesActions(
 
 /** The quick-add card, then the "My dates" list (Today / This week / Later). Added to the screen's LazyColumn. */
 fun LazyListScope.myDatesItems(my: MyCelebrationsState, quick: CelebrationQuickAddState, a: MyDatesActions) {
-    item(key = "my-quick-add") { QuickAddCard(quick, a) }
     item(key = "my-title") {
         val c = TayTheme.colors
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -77,6 +77,7 @@ fun LazyListScope.myDatesItems(my: MyCelebrationsState, quick: CelebrationQuickA
                 Text(tr("My dates"), style = MaterialTheme.typography.titleMedium, color = c.fg)
                 Text(tr("Birthdays and anniversaries of people you know. Only you can see them."), style = MaterialTheme.typography.bodySmall, color = c.subtle)
             }
+            TayButton(tr("Add"), a.openAdd, variant = ButtonVariant.Secondary, size = ButtonSize.Sm, leadingIcon = Lucide.Plus)
         }
     }
     when (val load = my.load) {

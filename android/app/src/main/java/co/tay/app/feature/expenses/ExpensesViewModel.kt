@@ -55,13 +55,13 @@ data class ExpenseFilters(
     val categories: Set<ExpenseCategory> = emptySet(),
     val members: Set<String> = emptySet(),
     val query: String = "",
-    /** The "My …" views only: null shows both, otherwise just personal or just organizational entries. */
-    val ownership: Ownership? = null,
+    /** The "My …" views only: defaults to Personal so organizational entries don't bleed into the Individual tab. */
+    val ownership: Ownership? = Ownership.Personal,
 ) {
     val type: EntryType get() = view.type
     val range: DateRange get() = ExpenseStats.rangeFor(preset, customFrom, customTo)
     val customInvalid: Boolean get() = ExpenseStats.customInvalid(preset, customFrom, customTo)
-    val hasFilters: Boolean get() = query.isNotBlank() || categories.isNotEmpty() || members.isNotEmpty() || ownership != null
+    val hasFilters: Boolean get() = query.isNotBlank() || categories.isNotEmpty() || members.isNotEmpty() || (ownership != null && ownership != Ownership.Personal)
 }
 
 data class ExpensesUiState(
@@ -139,7 +139,7 @@ class ExpensesViewModel @Inject constructor(
         val target = AccountsView.resolve(view, canTeam)
         if (target == _state.value.filters.view) return
         // The ownership filter belongs to the "My …" views: it is dropped when moving to a team view.
-        _state.update { it.copy(filters = it.filters.copy(view = target, categories = emptySet(), members = emptySet(), ownership = it.filters.ownership.takeIf { !target.team }), list = Loadable.Loading, cards = null, summary = null, summaryError = null) }
+        _state.update { it.copy(filters = it.filters.copy(view = target, categories = emptySet(), members = emptySet(), ownership = if (target.team) null else (it.filters.ownership ?: Ownership.Personal)), list = Loadable.Loading, cards = null, summary = null, summaryError = null) }
     }
     fun setPreset(p: DatePreset) = updateFilters { it.copy(preset = p) }
     fun setCustomFrom(d: LocalDate?) = updateFilters { it.copy(customFrom = d) }
@@ -148,7 +148,7 @@ class ExpensesViewModel @Inject constructor(
     fun setMembers(m: Set<String>) = updateFilters { it.copy(members = m) }
     fun setQuery(q: String) = updateFilters { it.copy(query = q) }
     fun setOwnership(o: Ownership?) = updateFilters { it.copy(ownership = o) }
-    fun clearFilters() = updateFilters { it.copy(categories = emptySet(), members = emptySet(), query = "", ownership = null) }
+    fun clearFilters() = updateFilters { it.copy(categories = emptySet(), members = emptySet(), query = "", ownership = if (it.view.team) null else Ownership.Personal) }
 
     private fun updateFilters(change: (ExpenseFilters) -> ExpenseFilters) = _state.update { it.copy(filters = change(it.filters)) }
 
@@ -173,7 +173,7 @@ class ExpensesViewModel @Inject constructor(
         val today = LocalDate.now()
         val listD = async { expenses.list(query) }
         val summaryD = async { expenses.summary(query) }
-        val overviewD = async { expenses.list(ExpenseQuery(type = view.type, scope = scope, from = ExpenseStats.overviewFrom(today).toString(), to = today.toString())) }
+        val overviewD = async { expenses.list(ExpenseQuery(type = view.type, scope = scope, from = ExpenseStats.overviewFrom(today).toString(), to = today.toString(), ownership = if (team) null else f.ownership)) }
 
         when (val r = listD.await()) {
             is AppResult.Success -> {
@@ -194,7 +194,7 @@ class ExpensesViewModel @Inject constructor(
 
     fun openNew(description: String = "") {
         if (_state.value.incomeUnavailable) return
-        _state.update { it.copy(form = ExpenseForm.forNew(currency, description.take(200), it.type, it.defaultOwnership)) }
+        _state.update { it.copy(form = ExpenseForm.forNew(currency, description.take(200), it.type, if (it.team) Ownership.Organizational else (it.filters.ownership ?: Ownership.Personal))) }
         loadLinkableTasks()
     }
 

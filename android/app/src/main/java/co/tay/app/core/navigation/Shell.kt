@@ -82,6 +82,8 @@ import com.composables.icons.lucide.Mic
 import com.composables.icons.lucide.RefreshCw
 import com.composables.icons.lucide.TriangleAlert
 import co.tay.app.core.i18n.tr
+import co.tay.app.feature.capture.CaptureTarget
+import co.tay.app.feature.capture.PendingCapturePrefill
 import co.tay.app.core.utilities.BrandName
 
 private fun roleLabel(role: SystemRole) = when (role) {
@@ -228,7 +230,16 @@ fun AppBottomBar(user: User, current: NavDestination?, badges: Badges, onNavigat
             val selected = current.isRoute(e.route::class) || (e.route is Dashboard && current.isRoute(AdminDashboard::class))
             NavigationBarItem(
                 modifier = Modifier.testTag("nav_${e.label}"),
-                selected = selected, onClick = { onNavigate(e.route) },
+                selected = selected, onClick = {
+                    if (e.route is Capture) {
+                        PendingCapturePrefill.sourceTarget = when {
+                            current.isRoute(Meetings::class) -> CaptureTarget.Meeting
+                            current.isRoute(Appointments::class) -> CaptureTarget.Appointment
+                            else -> null
+                        }
+                    }
+                    onNavigate(e.route)
+                },
                 icon = { TabIcon(e, badges.of(e.badge)) },
                 label = { Text(e.label, maxLines = 1, style = MaterialTheme.typography.labelSmall) },
                 colors = NavigationBarItemDefaults.colors(selectedIconColor = c.brandStrong, selectedTextColor = c.brandStrong, indicatorColor = c.brandSoftOpaque, unselectedIconColor = c.muted, unselectedTextColor = c.muted),
@@ -252,7 +263,16 @@ fun AppRail(user: User, current: NavDestination?, badges: Badges, onNavigate: (A
         NavCatalog.bottomTabs(user).forEach { e ->
             val selected = current.isRoute(e.route::class) || (e.route is Dashboard && current.isRoute(AdminDashboard::class))
             NavigationRailItem(
-                selected = selected, onClick = { onNavigate(e.route) },
+                selected = selected, onClick = {
+                    if (e.route is Capture) {
+                        PendingCapturePrefill.sourceTarget = when {
+                            current.isRoute(Meetings::class) -> CaptureTarget.Meeting
+                            current.isRoute(Appointments::class) -> CaptureTarget.Appointment
+                            else -> null
+                        }
+                    }
+                    onNavigate(e.route)
+                },
                 icon = { TabIcon(e, badges.of(e.badge)) }, label = { Text(e.label, maxLines = 1, style = MaterialTheme.typography.labelSmall) },
                 colors = NavigationRailItemDefaults.colors(selectedIconColor = c.brandStrong, selectedTextColor = c.brandStrong, indicatorColor = c.brandSoftOpaque, unselectedIconColor = c.muted, unselectedTextColor = c.muted),
             )

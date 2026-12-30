@@ -473,7 +473,7 @@ class CaptureViewModel @Inject constructor(
             _state.update { it.copy(error = "Say or type a little more so the assistant can understand the task.") }
             return
         }
-        val target = CaptureIntentDetector.detect(text)
+        val target = PendingCapturePrefill.consumeSourceTarget() ?: CaptureIntentDetector.detect(text)
         if (target != null && monitor.isOnline.value) {
             discardAudio()
             _state.update { it.copy(error = null, aiUnavailable = false) }

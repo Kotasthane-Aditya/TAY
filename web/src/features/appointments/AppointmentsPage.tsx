@@ -5,7 +5,6 @@ import type { Appointment, AppointmentStatus } from '@/types/models'
 import { appointmentsApi, type ParsedAppointment, type UpsertAppointmentBody } from '@/api/services'
 import { Badge, Button, Card, EmptyState, ErrorState, Input, PageHeader, Select, Skeleton, StatCard, Tabs } from '@/components/ui/primitives'
 import { Modal } from '@/components/ui/Modal'
-import { QuickCaptureAppointment } from './QuickCaptureAppointment'
 import { useAsync } from '@/hooks/useAsync'
 import { fmtDate, fromLocalInput, toLocalInput } from '@/lib/format'
 import { toast } from '@/store/uiStore'
@@ -47,7 +46,6 @@ export default function AppointmentsPage() {
   const { t } = useT()
   const location = useLocation()
   const navigate = useNavigate()
-  const [pendingCaptureText, setPendingCaptureText] = useState<string | undefined>()
   const [tab, setTab] = useState<FilterTab>('all')
   const [search, setSearch] = useState('')
   const [modalOpen, setModalOpen] = useState(false)
@@ -60,9 +58,24 @@ export default function AppointmentsPage() {
   useEffect(() => {
     const text = (location.state as { prefillText?: string } | null)?.prefillText?.trim()
     if (!text) return
-    setPendingCaptureText(text)
     navigate(location.pathname, { replace: true, state: null })
-  }, [location.pathname, location.state, navigate])
+    void (async () => {
+      try {
+        const res = await appointmentsApi.parse({
+          text,
+          language: 'en-IN',
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          referenceTime: new Date().toISOString(),
+          source: 'voice',
+        })
+        setEditing(null)
+        setPrefill(res.appointment)
+        setModalOpen(true)
+      } catch (e) {
+        toast({ kind: 'error', title: t('Could not parse appointment'), body: (e as Error).message })
+      }
+    })()
+  }, [location.pathname, location.state, navigate, t])
 
   const { data, error, loading, reload } = useAsync(() => appointmentsApi.list(), [])
   const items = data?.items ?? []
@@ -135,21 +148,6 @@ export default function AppointmentsPage() {
             {t('Book appointment')}
           </Button>
         }
-      />
-
-      <QuickCaptureAppointment
-        initialText={pendingCaptureText}
-        onInitialConsumed={() => setPendingCaptureText(undefined)}
-        onFillForm={(p) => {
-          setEditing(null)
-          setPrefill(p)
-          setModalOpen(true)
-        }}
-        onManual={() => {
-          setEditing(null)
-          setPrefill(null)
-          setModalOpen(true)
-        }}
       />
 
       <div className="grid grid-cols-3 gap-3">

@@ -12,7 +12,6 @@ import { toast } from '@/store/uiStore'
 import { useT } from '@/i18n'
 import { dayMonth, KindIcon, whenLabel } from '@/features/admin/components/celebrations'
 import { CelebrationFormModal } from './CelebrationFormModal'
-import { QuickAddCelebration } from './QuickAddCelebration'
 
 function EntryRow({ entry, onEdit, onDelete }: { entry: CelebrationEntry; onEdit: () => void; onDelete: () => void }) {
   const { t } = useT()
@@ -101,7 +100,6 @@ export function MyDates({ onChanged }: { onChanged?: () => void } = {}) {
         </h2>
         <p className="text-sm text-muted">{t('Birthdays and anniversaries you want to remember. Type or say them in any language, and you get a reminder on the day.')}</p>
       </div>
-      <QuickAddCelebration onSaved={() => void refreshAll()} onManual={(prefill) => setForm({ prefill })} />
 
       {error && !data ? (
         <ErrorState error={error} onRetry={() => void reload()} />

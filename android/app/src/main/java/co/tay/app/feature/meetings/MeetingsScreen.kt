@@ -319,44 +319,6 @@ fun MeetingsScreen(vm: MeetingsViewModel = hiltViewModel()) {
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             item {
-                                TayCard {
-                                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        VoiceCaptureBox(
-                                            state = voiceState,
-                                            actions = voiceActions,
-                                            onText = vm::setCaptureText,
-                                            placeholder = tr("e.g. Product sync with Rahul tomorrow at 11am"),
-                                            fieldDescription = tr("Describe your meeting"),
-                                            micDescription = tr("Speak meeting details"),
-                                            idleHint = "",
-                                            offlineHint = tr("You're offline. Connect to parse by AI, or schedule manually."),
-                                            busy = state.parsing,
-                                            onSubmit = { vm.parseAndFill { editing = null; prefill = it; sheetOpen = true } },
-                                        ) {
-                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                TayButton(
-                                                    tr("Fill form"),
-                                                    { vm.parseAndFill { editing = null; prefill = it; sheetOpen = true } },
-                                                    Modifier.weight(1f),
-                                                    loading = state.parsing,
-                                                    enabled = !state.parsing && !voiceState.isActive && !voiceState.transcribing,
-                                                    leadingIcon = Lucide.Sparkles,
-                                                )
-                                                TayButton(
-                                                    tr("Schedule manually"),
-                                                    { editing = null; prefill = null; sheetOpen = true },
-                                                    Modifier.weight(1f),
-                                                    variant = ButtonVariant.Secondary,
-                                                    enabled = !state.parsing,
-                                                    leadingIcon = Lucide.PencilLine,
-                                                )
-                                            }
-                                        }
-                                        state.captureError?.let { InfoBanner(it, tone = Tone.Warning, icon = Lucide.CircleAlert) }
-                                    }
-                                }
-                            }
-                            item {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     StatTile(tr("Scheduled"), "${all.count { it.status == "scheduled" }}", Modifier.weight(1f), Tone.Info)
                                     StatTile(tr("In progress"), "${all.count { it.status == "in_progress" }}", Modifier.weight(1f), Tone.Warning)

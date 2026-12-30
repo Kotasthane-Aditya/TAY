@@ -6,7 +6,6 @@ import { meetingsApi, type ParsedMeeting, type UpsertMeetingBody } from '@/api/s
 import { Badge, Button, Card, EmptyState, ErrorState, Input, PageHeader, Skeleton, StatCard, Tabs, Textarea } from '@/components/ui/primitives'
 import { Modal } from '@/components/ui/Modal'
 import { AssigneePicker } from '@/components/intake/AssigneePicker'
-import { QuickCaptureMeeting } from './QuickCaptureMeeting'
 import { useAsync } from '@/hooks/useAsync'
 import { cn, fmtDate, fromLocalInput, toLocalInput } from '@/lib/format'
 import { useLookupStore } from '@/store/lookupStore'
@@ -41,7 +40,6 @@ export default function MeetingsPage() {
   const { t } = useT()
   const location = useLocation()
   const navigate = useNavigate()
-  const [pendingCaptureText, setPendingCaptureText] = useState<string | undefined>()
   const [tab, setTab] = useState<FilterTab>('all')
   const [search, setSearch] = useState('')
   const [modalOpen, setModalOpen] = useState(false)
@@ -54,9 +52,24 @@ export default function MeetingsPage() {
   useEffect(() => {
     const text = (location.state as { prefillText?: string } | null)?.prefillText?.trim()
     if (!text) return
-    setPendingCaptureText(text)
     navigate(location.pathname, { replace: true, state: null })
-  }, [location.pathname, location.state, navigate])
+    void (async () => {
+      try {
+        const res = await meetingsApi.parse({
+          text,
+          language: 'en-IN',
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          referenceTime: new Date().toISOString(),
+          source: 'voice',
+        })
+        setEditing(null)
+        setPrefill(res.meeting)
+        setModalOpen(true)
+      } catch (e) {
+        toast({ kind: 'error', title: t('Could not parse meeting'), body: (e as Error).message })
+      }
+    })()
+  }, [location.pathname, location.state, navigate, t])
 
   const { data, error, loading, reload } = useAsync(() => meetingsApi.list(), [])
   const items = data?.items ?? []
@@ -129,21 +142,6 @@ export default function MeetingsPage() {
             {t('Schedule meeting')}
           </Button>
         }
-      />
-
-      <QuickCaptureMeeting
-        initialText={pendingCaptureText}
-        onInitialConsumed={() => setPendingCaptureText(undefined)}
-        onFillForm={(p) => {
-          setEditing(null)
-          setPrefill(p)
-          setModalOpen(true)
-        }}
-        onManual={() => {
-          setEditing(null)
-          setPrefill(null)
-          setModalOpen(true)
-        }}
       />
 
       <div className="grid grid-cols-3 gap-3">

@@ -30,9 +30,11 @@ object CaptureIntentDetector {
 
 /** One-shot handoff from Capture to Meetings / Appointments so the captured text immediately pre-fills the form. */
 object PendingCapturePrefill {
+    var sourceTarget: CaptureTarget? = null
     var meetingText: String? = null
     var appointmentText: String? = null
 
+    fun consumeSourceTarget(): CaptureTarget? = sourceTarget.also { sourceTarget = null }
     fun consumeMeeting(): String? = meetingText.also { meetingText = null }
     fun consumeAppointment(): String? = appointmentText.also { appointmentText = null }
 }

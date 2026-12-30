@@ -306,44 +306,6 @@ fun AppointmentsScreen(vm: AppointmentsViewModel = hiltViewModel()) {
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             item {
-                                TayCard {
-                                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        VoiceCaptureBox(
-                                            state = voiceState,
-                                            actions = voiceActions,
-                                            onText = vm::setCaptureText,
-                                            placeholder = tr("e.g. Appointment with Praja tomorrow at 5pm"),
-                                            fieldDescription = tr("Describe your appointment"),
-                                            micDescription = tr("Speak appointment details"),
-                                            idleHint = "",
-                                            offlineHint = tr("You're offline. Connect to parse by AI, or book manually."),
-                                            busy = state.parsing,
-                                            onSubmit = { vm.parseAndFill { editing = null; prefill = it; sheetOpen = true } },
-                                        ) {
-                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                TayButton(
-                                                    tr("Fill form"),
-                                                    { vm.parseAndFill { editing = null; prefill = it; sheetOpen = true } },
-                                                    Modifier.weight(1f),
-                                                    loading = state.parsing,
-                                                    enabled = !state.parsing && !voiceState.isActive && !voiceState.transcribing,
-                                                    leadingIcon = Lucide.Sparkles,
-                                                )
-                                                TayButton(
-                                                    tr("Book manually"),
-                                                    { editing = null; prefill = null; sheetOpen = true },
-                                                    Modifier.weight(1f),
-                                                    variant = ButtonVariant.Secondary,
-                                                    enabled = !state.parsing,
-                                                    leadingIcon = Lucide.PencilLine,
-                                                )
-                                            }
-                                        }
-                                        state.captureError?.let { InfoBanner(it, tone = Tone.Warning, icon = Lucide.CircleAlert) }
-                                    }
-                                }
-                            }
-                            item {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     StatTile(tr("Pending"), "${all.count { it.status == "pending" }}", Modifier.weight(1f), Tone.Warning)
                                     StatTile(tr("Confirmed"), "${all.count { it.status == "confirmed" }}", Modifier.weight(1f), Tone.Info)

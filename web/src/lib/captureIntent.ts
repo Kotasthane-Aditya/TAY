@@ -11,3 +11,15 @@ export function detectCaptureTarget(text: string): CaptureTarget | null {
   if (MEETING_RE.test(clean)) return 'meeting'
   return null
 }
+
+let pendingSourceTarget: CaptureTarget | null = null
+
+export function setCaptureSourceTarget(target: CaptureTarget | null) {
+  pendingSourceTarget = target
+}
+
+export function consumeCaptureSourceTarget(): CaptureTarget | null {
+  const t = pendingSourceTarget
+  pendingSourceTarget = null
+  return t
+}
