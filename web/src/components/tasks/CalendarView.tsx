@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { addDays, eachDayOfInterval, endOfMonth, format, isSameDay, startOfDay, startOfMonth, subDays } from 'date-fns'
-import { CalendarDays, EyeOff } from 'lucide-react'
+import { CalendarDays, CalendarOff } from 'lucide-react'
 import type { Task } from '@/types/models'
 import { Button, EmptyState } from '@/components/ui/primitives'
 import { cn, fmtDate, fmtPattern } from '@/lib/format'
@@ -43,7 +43,13 @@ export function tasksForCalendarDay(tasks: Task[], selectedDay: Date, today: Dat
       }
       return dueKey === selKey
     })
-    .sort((a, b) => (a.dueAt ?? '').localeCompare(b.dueAt ?? ''))
+    .sort((a, b) => {
+      const aKey = a.dueAt ?? a.createdAt ?? ''
+      const bKey = b.dueAt ?? b.createdAt ?? ''
+      const cmp = bKey.localeCompare(aKey)
+      if (cmp !== 0) return cmp
+      return (b.createdAt ?? '').localeCompare(a.createdAt ?? '')
+    })
 }
 
 export function CalendarView({ tasks, month, onMonthChange }: { tasks: Task[]; month: Date; onMonthChange: (d: Date) => void }) {
@@ -118,7 +124,7 @@ export function CalendarView({ tasks, month, onMonthChange }: { tasks: Task[]; m
               type="button"
               variant="ghost"
               size="sm"
-              icon={showCalendar ? <EyeOff className="h-4 w-4" aria-hidden /> : <CalendarDays className="h-4 w-4" aria-hidden />}
+              icon={showCalendar ? <CalendarDays className="h-4 w-4" aria-hidden /> : <CalendarOff className="h-4 w-4" aria-hidden />}
               onClick={() => setShowCalendar((v) => !v)}
             >
               {showCalendar ? t('Hide calendar') : t('Show calendar')}

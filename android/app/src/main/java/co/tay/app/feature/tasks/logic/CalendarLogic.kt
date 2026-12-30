@@ -47,7 +47,10 @@ object CalendarLogic {
             selectedDay == today -> dueDay == today || (dueDay != null && dueDay.isBefore(today) && !done) || (dueDay == null && !done)
             else -> dueDay == selectedDay
         }
-    }.sortedBy { it.dueAt ?: "" }
+    }.sortedWith(
+        compareByDescending<Task> { it.dueAt ?: it.createdAt ?: "" }
+            .thenByDescending { it.createdAt ?: "" },
+    )
 
     fun gridDays(month: YearMonth): List<LocalDate> {
         val (from, to) = range(month)
@@ -58,7 +61,7 @@ object CalendarLogic {
     fun groupByDay(tasks: List<Task>, zone: ZoneId = ZoneId.systemDefault()): Map<LocalDate, List<Task>> =
         tasks.mapNotNull { t -> Format.parse(t.dueAt)?.withZoneSameInstant(zone)?.let { it.toLocalDate() to t } }
             .groupBy({ it.first }, { it.second })
-            .mapValues { (_, list) -> list.sortedBy { it.dueAt } }
+            .mapValues { (_, list) -> list.sortedByDescending { it.dueAt ?: it.createdAt ?: "" } }
 
     /** Days of [month] that have at least one task (used by the phone agenda). */
     fun daysWithTasks(month: YearMonth, byDay: Map<LocalDate, List<Task>>): List<LocalDate> =

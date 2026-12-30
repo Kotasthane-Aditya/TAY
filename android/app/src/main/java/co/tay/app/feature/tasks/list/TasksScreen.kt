@@ -92,10 +92,10 @@ import co.tay.app.feature.tasks.logic.TaskFilterState
 import co.tay.app.feature.tasks.logic.TaskPermissions
 import co.tay.app.feature.tasks.logic.TaskSort
 import com.composables.icons.lucide.CalendarDays
+import com.composables.icons.lucide.CalendarOff
 import com.composables.icons.lucide.CheckCheck
 import com.composables.icons.lucide.CloudOff
 import com.composables.icons.lucide.Columns3
-import com.composables.icons.lucide.EyeOff
 import com.composables.icons.lucide.List
 import com.composables.icons.lucide.ListChecks
 import com.composables.icons.lucide.Lucide
@@ -266,10 +266,10 @@ fun TasksHeader(
             ViewMenu(state.view, actions::setView)
             if (state.view == TaskViewMode.Calendar) {
                 TayIconButton(
-                    if (showCalendar) Lucide.EyeOff else Lucide.CalendarDays,
+                    if (showCalendar) Lucide.CalendarDays else Lucide.CalendarOff,
                     if (showCalendar) tr("Hide calendar") else tr("Show calendar"),
                     onToggleCalendar,
-                    tint = if (showCalendar) c.muted else c.brand,
+                    tint = if (showCalendar) c.brand else c.muted,
                 )
             }
         }
