@@ -467,7 +467,48 @@ export function CandidateCard({ draft: c, index, total, active, onActivate }: Ca
         )}
 
         {canAssign && (
-          <AssigneePicker id={ids.assignees} label="Assignee" hint="Defaults to you" value={c.assigneeIds} onChange={(assigneeIds) => set({ assigneeIds }, 'assigneeIds')} />
+          <div className="space-y-3">
+            <AssigneePicker id={ids.assignees} label="Assignee" hint="Defaults to you" value={c.assigneeIds} onChange={(assigneeIds) => set({ assigneeIds }, 'assigneeIds')} />
+            {c.kind === 'organizational' && meId && (
+              <div className="space-y-1.5">
+                <span className="block text-sm font-medium text-fg">{t('Show in your Organizational tab')}</span>
+                <Segmented<'others' | 'me_and_others'>
+                  label={t('Task visibility')}
+                  value={c.assigneeIds.includes(meId) ? 'me_and_others' : 'others'}
+                  onChange={(mode) => {
+                    const existingOthers = c.assigneeIds.filter((id) => id !== meId)
+                    const normPhone = (s?: string) => (s ?? '').replace(/\D/g, '').slice(-10)
+                    const myName = user?.name?.trim().toLowerCase() || ''
+                    const myPhone = normPhone(user?.phone)
+                    const myRoles = [user?.jobRole, user?.designationName]
+                      .filter((s): s is string => !!s?.trim())
+                      .map((s) => s.trim().toLowerCase())
+                    const autoReports = people
+                      .filter((p) => p.active && p.id !== meId && p.reportsTo)
+                      .filter((p) =>
+                        p.reportsTo!
+                          .split(',')
+                          .map((x) => x.trim().toLowerCase())
+                          .filter(Boolean)
+                          .some((token) => {
+                            if (myPhone && normPhone(token) === myPhone && /\d{7,}/.test(token.replace(/\D/g, ''))) return true
+                            if (myName && token.includes(' — ') && token.slice(token.indexOf(' — ') + 3).split('·')[0].trim() === myName) return true
+                            if (myName && token === myName) return true
+                            return myRoles.includes(token)
+                          }),
+                      )
+                      .map((p) => p.id)
+                    const others = existingOthers.length ? existingOthers : autoReports
+                    set({ assigneeIds: mode === 'me_and_others' ? [meId, ...others] : others }, 'assigneeIds')
+                  }}
+                  options={[
+                    { value: 'others', label: t('Others only') },
+                    { value: 'me_and_others', label: t('Me & others') },
+                  ]}
+                />
+              </div>
+            )}
+          </div>
         )}
         <div className="flex justify-end border-t border-border pt-3">
           <Button type="button" variant="secondary" size="sm" onClick={() => setEditing(false)}>

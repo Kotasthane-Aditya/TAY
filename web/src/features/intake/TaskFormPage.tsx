@@ -558,7 +558,26 @@ export default function TaskFormPage() {
           <TagInput label={t('Tags')} value={form.tags} onChange={(v) => set('tags', v)} />
 
           {showAssign && (
-            <AssigneePicker label={t('Assignees')} value={form.assigneeIds} onChange={(v) => set('assigneeIds', v)} teams={teams} error={errors.assigneeIds} hint={t('Add people individually or a whole team at once.')} />
+            <div className="space-y-3">
+              <AssigneePicker label={t('Assignees')} value={form.assigneeIds} onChange={(v) => set('assigneeIds', v)} teams={teams} error={errors.assigneeIds} hint={t('Add people individually or a whole team at once.')} />
+              {form.kind === 'organizational' && user?.id && form.assigneeIds.some((id) => id !== user.id) && (
+                <div className="space-y-1.5">
+                  <span className="block text-sm font-medium text-fg">{t('Show in your Organizational tab')}</span>
+                  <Segmented<'others' | 'me_and_others'>
+                    label={t('Task visibility')}
+                    value={form.assigneeIds.includes(user.id) ? 'me_and_others' : 'others'}
+                    onChange={(mode) => {
+                      const others = form.assigneeIds.filter((id) => id !== user.id)
+                      set('assigneeIds', mode === 'me_and_others' ? [user.id, ...others] : others)
+                    }}
+                    options={[
+                      { value: 'others', label: t('Others only') },
+                      { value: 'me_and_others', label: t('Me & others') },
+                    ]}
+                  />
+                </div>
+              )}
+            </div>
           )}
 
           {/* Attachments */}

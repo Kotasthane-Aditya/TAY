@@ -64,8 +64,8 @@ export default async function taskRoutes(app, deps) {
       where.push(`(${INDIVIDUAL_SQL} AND (t.kind IS NULL OR t.kind = 'INDIVIDUAL'))`);
       params.push(a.userId, a.userId);
     } else if (q.kind === 'organizational') {
-      where.push(`(t.kind = 'ORGANIZATIONAL' OR NOT ${INDIVIDUAL_SQL})`);
-      params.push(a.userId, a.userId);
+      where.push(`((t.kind = 'ORGANIZATIONAL' OR NOT ${INDIVIDUAL_SQL}) AND EXISTS (SELECT 1 FROM task_assignees oa WHERE oa.task_id = t.id AND oa.user_id = UUID_TO_BIN(?)))`);
+      params.push(a.userId, a.userId, a.userId);
     } else if (scope === 'assigned') {
       where.push('EXISTS (SELECT 1 FROM task_assignees sa WHERE sa.task_id = t.id AND sa.user_id = UUID_TO_BIN(?))');
       params.push(a.userId);

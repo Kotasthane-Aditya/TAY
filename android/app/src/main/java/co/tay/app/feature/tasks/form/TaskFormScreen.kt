@@ -42,6 +42,7 @@ import co.tay.app.core.designsystem.components.FullScreenLoader
 import co.tay.app.core.designsystem.components.InfoBanner
 import co.tay.app.core.designsystem.components.Option
 import co.tay.app.core.designsystem.components.ScreenScaffold
+import co.tay.app.core.designsystem.components.SegmentedControl
 import co.tay.app.core.designsystem.components.TayButton
 import co.tay.app.core.designsystem.components.TayCard
 import co.tay.app.core.designsystem.components.TayDropdown
@@ -238,7 +239,7 @@ fun TaskFormContent(
 
                             TagInput(form.tags, { v -> actions.edit { it.copy(tags = v) } })
 
-                            if (state.showAssign) AssigneeSection(form, lookups, state.errors["assigneeIds"]) { actions.edit(it) }
+                            if (state.showAssign) AssigneeSection(form, lookups, state.errors["assigneeIds"], { actions.edit(it) }, currentUserId = co.tay.app.core.navigation.LocalCurrentUser.current?.id)
                             if (state.showKind) {
                                 FieldFrame(tr("Task kind")) {
                                     ChoiceChips(
@@ -284,7 +285,7 @@ private fun WarningLine(text: String) {
 }
 
 @Composable
-private fun AssigneeSection(form: TaskFormState, lookups: Lookups, error: String?, edit: ((TaskFormState) -> TaskFormState) -> Unit) {
+private fun AssigneeSection(form: TaskFormState, lookups: Lookups, error: String?, edit: ((TaskFormState) -> TaskFormState) -> Unit, currentUserId: String? = null) {
     val people = lookups.people.filter { it.active || it.id in form.assigneeIds }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (lookups.teams.isNotEmpty()) {
@@ -305,6 +306,23 @@ private fun AssigneeSection(form: TaskFormState, lookups: Lookups, error: String
             onChange = { sel -> edit { it.copy(assigneeIds = sel.toList()) } }, label = tr("Assignees"), placeholder = tr("Choose people"), sheetTitle = tr("Assignees"),
             error = error, hint = tr("Add people individually or a whole team at once."),
         )
+        if (form.kind == TaskKind.Organizational && currentUserId != null && form.assigneeIds.any { it != currentUserId }) {
+            FieldFrame(tr("Show in your Organizational tab")) {
+                SegmentedControl(
+                    options = listOf(
+                        Option(false, tr("Others only")),
+                        Option(true, tr("Me & others")),
+                    ),
+                    selected = currentUserId in form.assigneeIds,
+                    onSelect = { includeMe ->
+                        edit { f ->
+                            val others = f.assigneeIds.filterNot { it == currentUserId }
+                            f.copy(assigneeIds = if (includeMe) listOf(currentUserId) + others else others)
+                        }
+                    },
+                )
+            }
+        }
     }
 }
 

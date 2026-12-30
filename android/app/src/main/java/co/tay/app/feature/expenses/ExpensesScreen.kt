@@ -270,7 +270,6 @@ fun ExpensesContent(state: ExpensesUiState, quickAdd: @Composable () -> Unit, ac
                     if ((state.list as? Loadable.Content)?.fromCache == true) item {
                         InfoBanner(AccountsCopy.offlineBanner(state.type), tone = Tone.Warning, icon = Lucide.CloudOff)
                     }
-                    item { SummaryCards(state) }
                     item { FiltersCard(state, actions) }
 
                     item {
@@ -307,6 +306,7 @@ fun ExpensesContent(state: ExpensesUiState, quickAdd: @Composable () -> Unit, ac
                                 DayGroup(day, xs, state, onClick = { e -> selected = e })
                             }
                     }
+                    item { SummaryCards(state) }
                     item { ChartsSection(state) }
                     if (state.team) item { MemberTotals(state) }
                     }

@@ -334,23 +334,6 @@ export default function AccountsPage() {
 
       {!unavailable && (
         <>
-          {/* Summary cards */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            {(
-              [
-                ['today', t('Today'), cards.today],
-                ['week', t('This week'), cards.week],
-                ['month', t('This month'), cards.month],
-              ] as const
-            ).map(([id, label, xs]) =>
-              !overviewData ? (
-                <Skeleton key={id} className="h-20" />
-              ) : (
-                <StatCard key={id} label={label} value={fmtMoney(sum(inCurrency(xs, currency)), currency)} hint={cardHint(xs)} icon={<Icon className="h-5 w-5" aria-hidden />} tone={income ? 'success' : id === 'today' ? 'brand' : 'neutral'} />
-              ),
-            )}
-          </div>
-
           {otherNote && (
             <p role="note" className="rounded-lg bg-info-soft px-3 py-2 text-sm text-info">
               {t('Cards, charts and totals add up {currency} only. Entries in other currencies are listed but not included: {others}.', { currency, others: otherNote })}
@@ -441,6 +424,23 @@ export default function AccountsPage() {
               </div>
             )}
           </section>
+
+          {/* Summary cards */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            {(
+              [
+                ['today', t('Today'), cards.today],
+                ['week', t('This week'), cards.week],
+                ['month', t('This month'), cards.month],
+              ] as const
+            ).map(([id, label, xs]) =>
+              !overviewData ? (
+                <Skeleton key={id} className="h-20" />
+              ) : (
+                <StatCard key={id} label={label} value={fmtMoney(sum(inCurrency(xs, currency)), currency)} hint={cardHint(xs)} icon={<Icon className="h-5 w-5" aria-hidden />} tone={income ? 'success' : id === 'today' ? 'brand' : 'neutral'} />
+              ),
+            )}
+          </div>
 
           {/* Charts */}
           <div className="grid gap-4 lg:grid-cols-5">
