@@ -32,7 +32,7 @@ class OfflineQueueTest : TayUiTest() {
     @Test fun taskCreatedOfflineIsQueuedThenSyncedExactlyOnce() {
         val title = "Offline e2e ${System.currentTimeMillis()}"
         signIn()
-        waitForText("Good", substring = true)
+        waitForText("Onboarding kit for October joiners")
 
         monitor.setSimulatedOffline(true)                       // behave as if the network were down
         compose.onNodeWithTag("nav_Tasks").performClick()

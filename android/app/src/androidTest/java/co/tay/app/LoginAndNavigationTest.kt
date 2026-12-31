@@ -35,18 +35,15 @@ class LoginAndNavigationTest : TayUiTest() {
         assertTrue(session.state.value is SessionState.Anonymous)
     }
 
-    @Test fun signInLandsOnTheDashboardWithBottomNavigationAndLiveData() {
+    @Test fun signInLandsOnTasksWithBottomNavigation() {
         signIn()
-        waitForText("Good", substring = true)
-        compose.onAllNodes(androidx.compose.ui.test.hasText("Overdue"))[0].assertIsDisplayed()
+        waitForText("Onboarding kit for October joiners")
         compose.onNodeWithTag("nav_Tasks").assertIsDisplayed()   // bottom bar (compact window)
         assertTrue(session.state.value is SessionState.Authenticated)
     }
 
     @Test fun tasksTabShowsSeededTasksAndTheDrawerOpensAndCloses() {
         signIn()
-        waitForText("Good", substring = true)
-        compose.onNodeWithTag("nav_Tasks").performClick()
         waitForText("Onboarding kit for October joiners")
         // The scrim (content description "Close navigation menu") exists only while the drawer is open.
         val scrim = { compose.onAllNodes(hasContentDescription("Close navigation menu")).fetchSemanticsNodes().size }
@@ -63,7 +60,7 @@ class LoginAndNavigationTest : TayUiTest() {
 
     @Test fun settingsDestinationsStayHiddenUntilTheSettingsGroupIsExpanded() {
         signIn()
-        waitForText("Good", substring = true)
+        waitForText("Onboarding kit for October joiners")
         compose.onNode(hasContentDescription("Open navigation menu")).performClick()
         compose.waitForIdle()
 
@@ -75,9 +72,24 @@ class LoginAndNavigationTest : TayUiTest() {
         compose.onNodeWithText("Voice assistant").assertIsNotDisplayed()
     }
 
+    @Test fun adminSectionsStayCollapsedUntilExpanded() {
+        signIn(email = "admin@acme.test")
+        waitForText("Tasks")
+        compose.onNode(hasContentDescription("Open navigation menu")).performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Admin dashboard").assertIsNotDisplayed()
+        compose.onNodeWithText("ORGANISATION").performClick()
+        compose.onNodeWithText("Admin dashboard").assertIsDisplayed()
+
+        compose.onNodeWithText("Employees").assertIsNotDisplayed()
+        compose.onNodeWithText("SETUP").performClick()
+        compose.onNodeWithText("Employees").assertIsDisplayed()
+    }
+
     @Test fun signOutReturnsToLoginAndClearsTheSession() {
         signIn()
-        waitForText("Good", substring = true)
+        waitForText("Onboarding kit for October joiners")
         compose.onNode(hasContentDescription("Open navigation menu")).performClick()
         waitForText("Sign out")
         compose.onNodeWithText("Sign out").performScrollTo().performClick()

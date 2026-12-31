@@ -131,10 +131,35 @@ fun NavSidebar(
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             TayButton(tr("Capture task"), { onNavigate(Capture) }, Modifier.fillMaxWidth(), leadingIcon = Lucide.Mic)
             NavCatalog.sectionsFor(user).forEach { section ->
+                val sectionExpandedState = rememberSaveable(section.title) { mutableStateOf(false) }
+                val sectionActive = section.items.any { current.isRoute(it.route::class) }
+                LaunchedEffect(section.title, sectionActive) {
+                    if (sectionActive) sectionExpandedState.value = true
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    section.title?.let { Text(it.uppercase(), Modifier.padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall, color = c.subtle) }
-                    section.items.forEach { e ->
+                    if (section.collapsible && section.title != null) {
+                        Row(
+                            Modifier.fillMaxWidth().clip(AppShapes.control)
+                                .clickable(role = Role.Button) { sectionExpandedState.value = !sectionExpandedState.value }
+                                .heightIn(min = 40.dp).padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(section.title.uppercase(), Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = c.subtle)
+                            Text("${section.items.size}", style = MaterialTheme.typography.labelSmall, color = c.subtle)
+                            Icon(
+                                Lucide.ChevronDown,
+                                contentDescription = if (sectionExpandedState.value) tr("Collapse menu") else tr("Expand menu"),
+                                modifier = Modifier.size(16.dp).rotate(if (sectionExpandedState.value) 180f else 0f),
+                                tint = c.muted,
+                            )
+                        }
+                    } else {
+                        section.title?.let { Text(it.uppercase(), Modifier.padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall, color = c.subtle) }
+                    }
+                    if (!section.collapsible || sectionExpandedState.value) section.items.forEach { e ->
                         if (e.route is Settings) {
+                            val visibleSettingsChildren = NavCatalog.settingsChildren.filter { NavCatalog.visible(user, it) }
                             Row(
                                 Modifier.fillMaxWidth().clip(AppShapes.control)
                                     .background(if (settingsRouteActive) c.brandSoftOpaque else androidx.compose.ui.graphics.Color.Transparent)
@@ -150,6 +175,7 @@ fun NavSidebar(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
+                                Text("${visibleSettingsChildren.size}", style = MaterialTheme.typography.labelSmall, color = c.subtle)
                                 IconButton(onClick = { settingsExpanded = !settingsExpanded }, modifier = Modifier.size(36.dp)) {
                                     Icon(
                                         Lucide.ChevronDown,
@@ -160,7 +186,7 @@ fun NavSidebar(
                                 }
                             }
                             if (settingsExpanded) {
-                                NavCatalog.settingsChildren.filter { NavCatalog.visible(user, it) }.forEach { child ->
+                                visibleSettingsChildren.forEach { child ->
                                     SidebarItem(
                                         child,
                                         current.isRoute(child.route::class),

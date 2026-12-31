@@ -21,7 +21,7 @@ data class NavEntry(
     val badge: BadgeKey? = null,
 )
 
-data class NavSection(val title: String?, val items: List<NavEntry>)
+data class NavSection(val title: String?, val items: List<NavEntry>, val collapsible: Boolean = false)
 
 /** Single source of truth for navigation (port of web/src/routes/nav.ts). Drawer, rail and route guards all use it. */
 object NavCatalog {
@@ -30,8 +30,8 @@ object NavCatalog {
         listOf(
             NavEntry(Tasks, tr("Tasks"), Lucide.ListChecks),
             NavEntry(Dashboard, tr("Dashboard"), Lucide.LayoutDashboard),
-            NavEntry(Expenses, tr("Accounts"), Lucide.Wallet),
             NavEntry(Celebrations, tr("Birthdays & anniversaries"), Lucide.Cake),
+            NavEntry(Expenses, tr("Accounts"), Lucide.Wallet),
             NavEntry(MyExtensions, tr("My extension requests"), Lucide.Hourglass, accountTypes = listOf(AccountType.Business), roles = listOf(SystemRole.Employee, SystemRole.Manager)),
         ),
     )
@@ -56,6 +56,7 @@ object NavCatalog {
                 NavEntry(AdminReports, tr("Reports & analytics"), Lucide.TrendingUp, perms = listOf(Perm.REPORT_VIEW)),
                 NavEntry(AdminCelebrations, tr("Birthdays & anniversaries"), Lucide.Cake, perms = listOf(Perm.EMPLOYEE_MANAGE, Perm.TASK_VIEW_ALL), accountTypes = listOf(AccountType.Business)),
             ),
+            collapsible = true,
         ),
         NavSection(
             tr("Setup"),
@@ -68,6 +69,7 @@ object NavCatalog {
                 NavEntry(AdminNotificationRules, tr("Notification rules"), Lucide.BellRing, perms = listOf(Perm.NOTIFICATION_RULES_MANAGE)),
                 NavEntry(AdminOrganization, tr("Organisation & branding"), Lucide.Building2, perms = listOf(Perm.ORG_MANAGE, Perm.BRANDING_MANAGE)),
             ),
+            collapsible = true,
         ),
     )
 
