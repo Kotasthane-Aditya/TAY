@@ -377,6 +377,7 @@ export default async function authRoutes(app, { db, config, cipher, mailer, sms 
       active: u.active,
       role: u.role,
       departmentId: u.departmentId,
+      managerId: u.managerId,
       designationId: u.designationId,
       designationName: u.designationName,
       jobRole: u.jobRole,

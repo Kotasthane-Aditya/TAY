@@ -471,6 +471,7 @@ data class DirectoryEntry(
     val designationName: String? = null,
     val jobRole: String? = null,
     val reportsTo: String? = null,
+    val managerId: String? = null,
 )
 
 /** Server-side conflict payload holder (kept generic: the server sends the task copy in `error.current`). */

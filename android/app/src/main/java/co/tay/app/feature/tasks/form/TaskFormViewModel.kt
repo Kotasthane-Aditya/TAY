@@ -41,8 +41,24 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import co.tay.app.data.remote.dto.AudienceMode
+import co.tay.app.data.remote.dto.AudienceTask
+import co.tay.app.data.remote.dto.SuggestAssigneesRequest
+import co.tay.app.feature.tasks.logic.Audience
+import co.tay.app.feature.tasks.logic.AudienceInfo
+import co.tay.app.feature.tasks.logic.AudienceStatus
+import co.tay.app.feature.tasks.voice.TaskFill
 import java.util.TimeZone
 import javax.inject.Inject
 import co.tay.app.core.i18n.tr
@@ -74,10 +90,34 @@ data class TaskFormUiState(
     /** Bumped by "Save & add another" so the screen can refocus the title. */
     val resetTick: Int = 0,
     val userId: String? = null,
+    /** What the AI is doing about who the task is for (organisation tasks). */
+    val audience: AudienceInfo = AudienceInfo(),
+    /** The mode chosen by the person; null while it follows the assignees. */
+    val fixedMode: AudienceMode? = null,
+    /** The AI wants other people but found nobody, so the mode cannot be read from the assignees. */
+    val wantedMode: AudienceMode? = null,
+    /** The person picked the people: the AI leaves them alone until it is asked. */
+    val handPicked: Boolean = false,
+    /** What was said to fill the form; dropped once the title is edited. */
+    val saidText: String? = null,
 ) {
+    /** Organisation tasks can be for only me, only others, or both. */
+    val showAudience: Boolean get() = showAssign && userId != null && form.kind == TaskKind.Organizational
+    val audienceMode: AudienceMode get() = fixedMode ?: wantedMode ?: Audience.modeOf(form.assigneeIds, userId.orEmpty())
+    val canSuggest: Boolean get() = showAudience && online && form.title.trim().length >= MIN_AUDIENCE_TITLE
+    val audienceIncomplete: Boolean get() = showAudience && Audience.lacksPeople(form.assigneeIds, audienceMode, userId.orEmpty())
+    /** What to ask the AI while the task is being written; null when the AI should not choose by itself. */
+    val autoRequest: AudienceQuestion? get() = if (!editing && canSuggest && !handPicked && fixedMode != AudienceMode.Me) question() else null
+    fun question(mode: AudienceMode? = fixedMode) = AudienceQuestion(form.title.trim(), form.description.trim().take(5000), saidText?.take(2000), mode?.takeIf { it != AudienceMode.Me })
+
     /** Moving the deadline of a task other people work on needs a reason (server: 422 `changeReason`). */
     val needsReason: Boolean get() = editing && TaskPermissions.needsChangeReason(userId, task, TaskFormLogic.dueChanged(form, task))
 }
+
+private const val MIN_AUDIENCE_TITLE = 4
+private const val AUDIENCE_DEBOUNCE_MS = 900L
+
+data class AudienceQuestion(val title: String, val description: String, val saidText: String?, val mode: AudienceMode?)
 
 sealed interface FormEffect {
     /** Saved. [taskId] is the id to open (null → just go back, e.g. a task that only exists offline). */
@@ -87,6 +127,12 @@ sealed interface FormEffect {
 interface TaskFormActions {
     fun edit(change: (TaskFormState) -> TaskFormState)
     fun save(another: Boolean = false)
+    /** Puts what the voice box understood into the form. */
+    fun fill(fill: TaskFill)
+    /** Only me / only others / me and others. Without anyone to keep, the AI looks for the people. */
+    fun chooseAudience(mode: AudienceMode)
+    fun chooseAssignees(ids: List<String>, teamId: String?)
+    fun suggestAudience()
     fun reloadLatest()
     fun retryLoad()
     fun improve()
@@ -141,6 +187,14 @@ class TaskFormViewModel @Inject constructor(
         }
         if (taskId != null) loadTask()
         else {
+            // While an organisation task is being written the AI keeps "who is this for" up to date, until the person decides.
+            viewModelScope.launch {
+                _state.map { it.autoRequest }.distinctUntilChanged().collectLatest { q ->
+                    if (q == null || q == askedFor) return@collectLatest
+                    delay(AUDIENCE_DEBOUNCE_MS)
+                    if (q != askedFor) ask(q)
+                }
+            }
             // New task: start from the list the person is looking at (their last Individual / Organizational choice).
             viewModelScope.launch {
                 val stored = user?.id?.let { id -> runCatching { prefs.taskKind(id) }.getOrNull() }
@@ -176,19 +230,99 @@ class TaskFormViewModel @Inject constructor(
             val next = change(s.form)
             val before = errorKeyValues(s.form)
             val after = errorKeyValues(next)
-            s.copy(form = next, errors = s.errors.filterKeys { k -> before[k] == after[k] })
+            s.copy(form = next, errors = s.errors.filterKeys { k -> before[k] == after[k] }, saidText = s.saidText.takeIf { next.title == s.form.title })
         }
     }
 
+    // ---------- who the task is for ----------
+
+    private var askedFor: AudienceQuestion? = null
+    private var asking: Deferred<Boolean>? = null
+    /** People recognised by name on the device: kept when the AI finds nobody. */
+    private var heardIds: List<String> = emptyList()
+
+    override fun fill(fill: TaskFill) {
+        val canAssign = _state.value.showAssign
+        edit { TaskFormLogic.applyFill(it, fill, canAssign) }
+        heardIds = if (canAssign) fill.assigneeIds.toList() else emptyList()
+        _state.update { it.copy(saidText = fill.sourceText, handPicked = false, fixedMode = null, wantedMode = null) }
+    }
+
+    /** Asks who the task is for and puts the answer into the form. The result is true when the assignees changed. */
+    private fun ask(q: AudienceQuestion): Deferred<Boolean> {
+        asking?.cancel()
+        askedFor = q
+        _state.update { it.copy(audience = AudienceInfo(AudienceStatus.Thinking)) }
+        val job = viewModelScope.async {
+            val request = SuggestAssigneesRequest(listOf(AudienceTask("form", q.title, q.description.ifEmpty { null }, q.saidText)), q.mode, user?.language?.ifEmpty { null })
+            val answer = (ai.suggestAssignees(request) as? AppResult.Success)?.value?.suggestions?.firstOrNull()
+            ensureActive()
+            if (answer == null) { _state.update { it.copy(audience = AudienceInfo(AudienceStatus.Failed)) }; return@async false }
+            val before = _state.value.form.assigneeIds.toSet()
+            if (heardIds.isNotEmpty() && q.mode == null && (answer.needsPeople || answer.mode == AudienceMode.Me)) {
+                _state.update { it.copy(audience = AudienceInfo()) }
+                return@async false
+            }
+            _state.update {
+                it.copy(
+                    audience = AudienceInfo.of(answer),
+                    // "Me and others" with nobody found is still that choice, not "only me".
+                    wantedMode = answer.mode.takeIf { answer.needsPeople },
+                    form = it.form.copy(assigneeIds = answer.assigneeIds, teamId = null), errors = it.errors - "assigneeIds",
+                )
+            }
+            before != answer.assigneeIds.toSet()
+        }
+        asking = job
+        return job
+    }
+
+    private fun stopAsking() {
+        asking?.cancel()
+        asking = null
+        heardIds = emptyList()
+    }
+
+    override fun chooseAudience(mode: AudienceMode) {
+        val me = _state.value.userId ?: return
+        stopAsking()
+        edit { f -> f.copy(assigneeIds = Audience.apply(f.assigneeIds, mode, me), teamId = f.teamId.takeIf { mode != AudienceMode.Me }) }
+        // People already in the form are kept: only an empty choice needs the AI now.
+        askedFor = _state.value.question(mode)
+        _state.update { it.copy(fixedMode = mode, wantedMode = null, audience = AudienceInfo()) }
+        if (_state.value.audienceIncomplete && _state.value.canSuggest) ask(_state.value.question(mode))
+    }
+
+    override fun chooseAssignees(ids: List<String>, teamId: String?) {
+        stopAsking()
+        _state.update { it.copy(handPicked = true, fixedMode = null, wantedMode = null, audience = AudienceInfo()) }
+        edit { it.copy(assigneeIds = ids, teamId = teamId) }
+    }
+
+    override fun suggestAudience() {
+        if (!_state.value.canSuggest) return
+        heardIds = emptyList()
+        _state.update { it.copy(handPicked = false, fixedMode = it.fixedMode.takeIf { m -> m != AudienceMode.Me }) }
+        ask(_state.value.question())
+    }
+
+    /** Before saving: finishes a suggestion that is due, so nobody is notified by surprise. True when the assignees just changed. */
+    private suspend fun settleAudience(): Boolean {
+        val q = _state.value.autoRequest ?: return false
+        val job = if (q != askedFor) ask(q) else asking?.takeIf { it.isActive } ?: return false
+        return try { job.await() } catch (e: CancellationException) { currentCoroutineContext().ensureActive(); false }
+    }
+
     override fun save(another: Boolean) {
-        val s = _state.value
-        if (s.saving != Saving.None || queue.busy) return
-        _state.update { it.copy(formError = null) }
-        val errors = TaskFormLogic.validate(s.form, s.needsReason)
-        if (errors.isNotEmpty()) { _state.update { it.copy(errors = errors, errorTick = it.errorTick + 1) }; return }
-        _state.update { it.copy(saving = if (another) Saving.Another else Saving.Save) }
+        if (_state.value.saving != Saving.None || queue.busy) return
+        _state.update { it.copy(formError = null, saving = if (another) Saving.Another else Saving.Save) }
         viewModelScope.launch {
             try {
+                // Saved before the AI finished: show who it picked first, because these people are notified.
+                if (settleAudience()) { _state.update { it.copy(formError = tr("Check who this task is for, then save it.")) }; return@launch }
+                val s = _state.value
+                val errors = TaskFormLogic.validate(s.form, s.needsReason) + if (s.audienceIncomplete) mapOf("assigneeIds" to tr("Choose at least one person")) else emptyMap()
+                if (errors.isNotEmpty()) { _state.update { it.copy(errors = errors, errorTick = it.errorTick + 1) }; return@launch }
                 if (s.editing) update(s) else create(s, another)
             } finally {
                 _state.update { it.copy(saving = Saving.None) }
@@ -210,7 +344,9 @@ class TaskFormViewModel @Inject constructor(
                 if (r.value.queued) messenger.warning(tr("Saved offline"), tr("The task will sync when you’re back online."))
                 else messenger.success(tr("Task created"), if (task.number != null) "${task.number} · ${task.title}" else task.title)
                 if (another) {
-                    _state.update { it.copy(form = TaskFormLogic.emptyForm(user?.id, s.form.kind).copy(categoryId = s.form.categoryId, assigneeIds = s.form.assigneeIds, teamId = s.form.teamId), errors = emptyMap(), polish = null, resetTick = it.resetTick + 1) }
+                    stopAsking()
+                    askedFor = null
+                    _state.update { it.copy(audience = AudienceInfo(), fixedMode = null, wantedMode = null, handPicked = false, saidText = null, form = TaskFormLogic.emptyForm(user?.id, s.form.kind).copy(categoryId = s.form.categoryId, assigneeIds = s.form.assigneeIds, teamId = s.form.teamId), errors = emptyMap(), polish = null, resetTick = it.resetTick + 1) }
                     queue.clear()
                 } else _effects.send(FormEffect.Saved(task.id.takeUnless { Ids.isLocal(it) }, created = true))
             }

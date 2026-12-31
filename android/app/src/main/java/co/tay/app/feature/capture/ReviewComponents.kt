@@ -1,5 +1,9 @@
 package co.tay.app.feature.capture
 
+import co.tay.app.data.remote.dto.AudienceMode
+import co.tay.app.feature.tasks.components.AudienceControl
+import co.tay.app.feature.tasks.components.AudienceNote
+import co.tay.app.core.i18n.tr
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -74,7 +78,6 @@ import co.tay.app.core.designsystem.components.DateTimeField
 import co.tay.app.core.designsystem.components.InfoBanner
 import co.tay.app.core.designsystem.components.FieldFrame
 import co.tay.app.core.designsystem.components.Option
-import co.tay.app.core.designsystem.components.SegmentedControl
 import co.tay.app.core.designsystem.components.TayBadge
 import co.tay.app.core.designsystem.components.TayButton
 import co.tay.app.core.designsystem.components.TayCheckboxRow
@@ -304,6 +307,10 @@ fun CandidateCard(
     sourceQuote: Boolean,
     disabled: Boolean,
     showKind: Boolean = false,
+    meId: String = "",
+    onAudience: (AudienceMode) -> Unit = {},
+    onAssignees: (List<String>) -> Unit = {},
+    onSuggestAudience: () -> Unit = {},
     onEdit: (EditableField?, (CandidateDraft) -> CandidateDraft) -> Unit,
     onReset: (EditableField) -> Unit,
     onPickAlternative: (String) -> Unit,
@@ -322,6 +329,12 @@ fun CandidateCard(
     var editing by rememberSaveable(draft.candidateId) { mutableStateOf(false) }
     var quickField by rememberSaveable(draft.candidateId) { mutableStateOf<String?>(null) }
     var prioMenu by remember { mutableStateOf(false) }
+
+    val showAudience = canAssign && draft.kind == TaskKind.Organizational && meId.isNotEmpty()
+    val audienceMode = draft.modeFor(meId)
+    val audienceControl: @Composable (Boolean) -> Unit = { enabled ->
+        AudienceControl(audienceMode, onAudience, draft.audience, onSuggestAudience, canSuggest = draft.title.trim().length >= 2, enabled = enabled)
+    }
 
     if (!editing) {
         val assignees = draft.assigneeIds.mapNotNull { id -> people.firstOrNull { it.id == id } }.map { AvatarPerson(it.name, it.avatarColor) }
@@ -356,7 +369,8 @@ fun CandidateCard(
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            // Wraps when the date and several people do not fit on one line.
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(
                     Modifier.clip(AppShapes.chip)
                         .background(if (quickField == "deadline") c.brandSoft else c.surface2)
@@ -393,12 +407,14 @@ fun CandidateCard(
                     DeadlineEditor(draft, onPickAlternative, onSetDeadline, onChipDeadline, enabled = !disabled)
                 }
             }
+            if (showAudience && quickField != "assignee") AudienceNote(draft.audience)
             if (quickField == "assignee" && canAssign) {
-                TayPickerField(
+                if (showAudience) audienceControl(!disabled)
+                if (!showAudience || audienceMode != AudienceMode.Me) TayPickerField(
                     options = people.map { Option(it.id, it.name, hint = it.email.ifBlank { null }) },
                     selected = draft.assigneeIds.toSet(),
-                    onChange = { s -> onEdit(EditableField.AssigneeIds) { it.copy(assigneeIds = s.toList()) } },
-                    placeholder = "Defaults to you",
+                    onChange = { s -> onAssignees(s.toList()) },
+                    placeholder = if (showAudience) tr("Choose people") else "Defaults to you",
                     sheetTitle = "Assign to",
                     enabled = !disabled,
                 )
@@ -513,49 +529,13 @@ fun CandidateCard(
                 }
             }
             if (canAssign) {
-                val meId = co.tay.app.core.navigation.LocalCurrentUser.current?.id
-                AiField("Assign to", draft.edited(EditableField.AssigneeIds), aiSuggested = false) {
+                if (showAudience) audienceControl(fieldsEnabled)
+                if (!showAudience || audienceMode != AudienceMode.Me) AiField("Assign to", draft.edited(EditableField.AssigneeIds), aiSuggested = false) {
                     TayPickerField(
                         options = people.map { Option(it.id, it.name, hint = it.email.ifBlank { null }) }, selected = draft.assigneeIds.toSet(),
-                        onChange = { s -> onEdit(EditableField.AssigneeIds) { it.copy(assigneeIds = s.toList()) } },
-                        placeholder = "Defaults to you", sheetTitle = "Assign to", enabled = fieldsEnabled, error = serverErrors["assigneeIds"],
+                        onChange = { s -> onAssignees(s.toList()) },
+                        placeholder = if (showAudience) tr("Choose people") else "Defaults to you", sheetTitle = "Assign to", enabled = fieldsEnabled, error = serverErrors["assigneeIds"],
                     )
-                }
-                if (draft.kind == TaskKind.Organizational && meId != null) {
-                    val meUser = co.tay.app.core.navigation.LocalCurrentUser.current
-                    FieldFrame("Show in your Organizational tab") {
-                        SegmentedControl(
-                            options = listOf(
-                                Option(false, "Others only"),
-                                Option(true, "Me & others"),
-                            ),
-                            selected = meId in draft.assigneeIds,
-                            onSelect = { includeMe ->
-                                onEdit(EditableField.AssigneeIds) { d ->
-                                    val existingOthers = d.assigneeIds.filterNot { it == meId }
-                                    val myName = meUser?.name?.trim()?.lowercase().orEmpty()
-                                    val myPhone = meUser?.phone?.filter { it.isDigit() }?.takeLast(10).orEmpty()
-                                    val myRoles = listOfNotNull(meUser?.jobRole, meUser?.designationName).map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
-                                    val autoReports = people
-                                        .filter { it.active && it.id != meId && !it.reportsTo.isNullOrBlank() }
-                                        .filter { p ->
-                                            p.reportsTo!!.split(",").map { it.trim().lowercase() }.filter { it.isNotEmpty() }.any { token ->
-                                                val tDigits = token.filter { it.isDigit() }
-                                                when {
-                                                    myPhone.isNotEmpty() && tDigits.length >= 7 && tDigits.takeLast(10) == myPhone -> true
-                                                    myName.isNotEmpty() && token.contains(" — ") && token.substringAfter(" — ").substringBefore("·").trim() == myName -> true
-                                                    myName.isNotEmpty() && token == myName -> true
-                                                    else -> token in myRoles
-                                                }
-                                            }
-                                        }
-                                        .map { it.id }
-                                    val others = if (existingOthers.isNotEmpty()) existingOthers else autoReports
-                                    d.copy(assigneeIds = if (includeMe) listOf(meId) + others else others)
-                                }
-                            },
-                        )
-                    }
                 }
             }
             TayDivider()

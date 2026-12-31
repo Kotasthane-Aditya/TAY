@@ -545,6 +545,33 @@ export interface PolishTaskResponse {
   followUp?: { note: string; dueAt: string; urgency: Priority }
 }
 
+/** Who is a task for? The people come only from those under the caller. Business accounts only; nothing is assigned by this call. */
+export interface SuggestAssigneesRequest {
+  /** `sourceText`: what was actually said or typed, when the title is a cleaned-up version of it. */
+  tasks: { key: string; title: string; description?: string; sourceText?: string }[]
+  /** The writer already chose; the AI then only picks the people. */
+  mode?: 'others' | 'me_and_others'
+  language?: string
+}
+export interface AssigneeSuggestion {
+  key: string
+  mode: 'me' | 'others' | 'me_and_others'
+  /** Ready to save: includes the caller unless `mode` is 'others'. */
+  assigneeIds: string[]
+  /** Who it is for, e.g. "Backend developers". */
+  group?: string
+  /** Others are meant, but nobody under the caller fits. */
+  needsPeople: boolean
+  confidence: number
+}
+export interface SuggestAssigneesResponse {
+  /** Absent when nobody is under the caller (no AI run). */
+  extractionId?: string
+  provider: 'gemini' | 'heuristic'
+  poolSize: number
+  suggestions: AssigneeSuggestion[]
+}
+
 export interface ParseExpenseRequest {
   text: string
   language: string

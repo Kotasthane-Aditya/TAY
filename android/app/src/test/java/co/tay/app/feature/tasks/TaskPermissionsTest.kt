@@ -70,4 +70,13 @@ class TaskPermissionsTest {
         assertEquals(listOf(TaskStatus.Pending, TaskStatus.InProgress), TaskPermissions.statusTargets(TaskStatus.Completed))
         assertEquals(listOf(TaskStatus.Pending, TaskStatus.InProgress, TaskStatus.Completed), TaskPermissions.statusTargets(TaskStatus.Overdue))
     }
+
+    @Test fun directReportsAreReadFromEveryFormOfReportsTo() {
+        val lead = user("me").copy(name = "Asha Rane", designationName = "Tech Lead", phone = "+91 98765 43210")
+        fun reports(reportsTo: String? = null, managerId: String? = null) = TaskPermissions.isDirectReport(lead, DirectoryEntry("p", "P", reportsTo = reportsTo, managerId = managerId))
+        listOf("Tech Lead", "asha rane", "Tech Lead — Asha Rane", "Other post — Asha Rane · 1234567890", "CEO, Tech Lead", "Boss — A. Rane · 9876543210").forEach { assertTrue(it, reports(it)) }
+        assertTrue(reports(managerId = "me"))
+        listOf(null, "", "CEO", "Tech Lead — Someone Else", "Boss — Asha Kumar · 1234567890").forEach { assertFalse(it.orEmpty(), reports(it)) }
+        assertFalse(TaskPermissions.isDirectReport(lead, DirectoryEntry("me", "Asha Rane", reportsTo = "Tech Lead")))
+    }
 }

@@ -1,5 +1,8 @@
 package co.tay.app.feature.capture
 
+import co.tay.app.data.remote.dto.AudienceMode
+import co.tay.app.data.remote.dto.AudienceSuggestion
+import co.tay.app.data.remote.dto.SuggestAssigneesResponse
 import co.tay.app.core.common.ApiError
 import co.tay.app.core.common.AppResult
 import co.tay.app.core.common.ErrorKind
@@ -46,6 +49,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class ReviewViewModelTest {
     private val dispatcher = UnconfinedTestDispatcher()
+    private var me = User(id = "me", name = "Me", email = "m@x.in")
     private val session = ReviewSession(TayJson)
     private val tasks = mockk<TaskRepository>()
     private val expenses = mockk<ExpenseRepository>(relaxed = true)
@@ -61,13 +65,13 @@ class ReviewViewModelTest {
             every { categories } returns MutableStateFlow(emptyList())
             every { people } returns MutableStateFlow(emptyList())
         }
-        val auth = mockk<SessionManager> { every { currentUser } returns User(id = "me", name = "Me", email = "m@x.in") }
+        val auth = mockk<SessionManager> { every { currentUser } returns me }
         val output = mockk<SpeechOutput>(relaxed = true) {
             every { speaking } returns MutableStateFlow(false)
             every { notice } returns MutableStateFlow(null)
         }
         val voice = mockk<VoiceFactory> { every { speechOutput() } returns output }
-        return ReviewViewModel(session, tasks, expenses, celebrations, ai, lookup, auth, mockk<co.tay.app.core.datastore.UserPreferences>(relaxed = true), FakeNetworkMonitor(true), voice, CoroutineScope(SupervisorJob() + dispatcher))
+        return ReviewViewModel(session, tasks, expenses, celebrations, ai, lookup, auth, mockk<co.tay.app.core.datastore.UserPreferences>(relaxed = true) { coEvery { taskKind(any()) } returns null }, FakeNetworkMonitor(true), voice, CoroutineScope(SupervisorJob() + dispatcher))
     }
 
     @Before fun setUp() {
@@ -233,5 +237,56 @@ class ReviewViewModelTest {
         vm.save()
         assertEquals(ReviewStatus.Done, vm.state.value.status)
         coVerify(exactly = 0) { celebrations.create(any()) }
+    }
+
+    // ---------------------------------------------------------------- who the tasks are for
+
+    private val manager = User(id = "me", name = "Me", email = "m@x.in", accountType = co.tay.app.domain.model.AccountType.Business, orgId = "org", permissions = listOf(co.tay.app.domain.model.Perm.TASK_ASSIGN))
+
+    private fun answers(vararg s: AudienceSuggestion) = coEvery { ai.suggestAssignees(any()) } returns AppResult.Success(SuggestAssigneesResponse(suggestions = s.toList()))
+
+    @Test fun organisationTasksGetTheirPeopleInOneRequest() {
+        me = manager
+        answers(AudienceSuggestion("c1", AudienceMode.MeAndOthers, listOf("me", "b1"), "Backend"), AudienceSuggestion("c2", AudienceMode.Others, listOf("d1"), "Design"))
+        open(candidate("c1", "Discuss backend"), candidate("c2", "Share the logo"))
+        val vm = vm()
+        coVerify(exactly = 1) { ai.suggestAssignees(match { r -> r.tasks.map { it.key } == listOf("c1", "c2") && r.mode == null }) }
+        vm.save()
+        assertEquals(listOf(listOf("me", "b1"), listOf("d1")), created.map { it.assigneeIds })
+        // The AI's own pick is not a correction.
+        assertEquals(emptyList<String>(), created[0].extraction?.corrections)
+    }
+
+    @Test fun nobodyFoundBlocksSavingUntilSomebodyIsChosen() {
+        me = manager
+        answers(AudienceSuggestion("c1", AudienceMode.MeAndOthers, listOf("me"), "Design", needsPeople = true))
+        open(candidate("c1", "Discuss design"))
+        val vm = vm()
+        assertEquals(IssueKind.People, vm.state.value.issues.single().kind)
+        vm.save()
+        assertTrue(created.isEmpty())
+        vm.chooseAudience("c1", AudienceMode.Me)
+        assertTrue(vm.state.value.issues.isEmpty())
+        vm.save()
+        assertEquals(listOf("me"), created.single().assigneeIds)
+    }
+
+    @Test fun aLateAnswerDoesNotReplacePeopleChosenByHand() {
+        me = manager
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        coEvery { ai.suggestAssignees(any()) } coAnswers { gate.await(); AppResult.Success(SuggestAssigneesResponse(suggestions = listOf(AudienceSuggestion("c1", AudienceMode.Others, listOf("b1"))))) }
+        open(candidate("c1", "Discuss backend"))
+        val vm = vm()
+        assertTrue(vm.state.value.blocked)
+        vm.chooseAssignees("c1", listOf("z"))
+        gate.complete(Unit)
+        assertEquals(listOf("z"), vm.state.value.candidates.single().assigneeIds)
+        assertTrue(!vm.state.value.blocked)
+    }
+
+    @Test fun individualsAreNeverAsked() {
+        open(candidate("c1", "Discuss backend"))
+        vm()
+        coVerify(exactly = 0) { ai.suggestAssignees(any()) }
     }
 }

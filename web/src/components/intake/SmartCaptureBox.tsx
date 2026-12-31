@@ -34,6 +34,8 @@ const fallsBack = (e: unknown) => !(e instanceof ApiError) || e.status === 0 || 
 export interface SmartFill {
   fill: FormFill
   basicRules: boolean
+  /** The words the task came from. */
+  sourceText: string
 }
 
 export function SmartCaptureBox({ onFill }: { onFill: (fill: SmartFill) => void }) {
@@ -118,7 +120,7 @@ export function SmartCaptureBox({ onFill }: { onFill: (fill: SmartFill) => void 
       v.reset()
       setText('')
       setResult({ counts: captureCounts({ tasks: 1, money: [], dates: [] }), filled: filledFieldNames(fill), basicRules })
-      onFill({ fill, basicRules })
+      onFill({ fill, basicRules, sourceText: said })
     } catch (e) {
       setMessage((e as Error).message || 'Something went wrong. Please try again.')
     } finally {

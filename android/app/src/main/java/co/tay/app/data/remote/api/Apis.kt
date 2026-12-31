@@ -81,6 +81,7 @@ interface ExtensionApi {
 interface AiApi {
     @POST("ai/extract") suspend fun extract(@Body body: ExtractRequest): ExtractResponse
     @POST("ai/polish-task") suspend fun polishTask(@Body body: PolishTaskRequest): PolishTaskResponse
+    @POST("ai/suggest-assignees") suspend fun suggestAssignees(@Body body: SuggestAssigneesRequest): SuggestAssigneesResponse
     @POST("ai/parse-expense") suspend fun parseExpense(@Body body: ParseExpenseRequest): ParseExpenseResponse
     @POST("ai/parse-celebration") suspend fun parseCelebration(@Body body: ParseCelebrationRequest): ParseCelebrationResponse
     @POST("ai/feedback") suspend fun feedback(@Body body: AiFeedbackRequest): OkResponse

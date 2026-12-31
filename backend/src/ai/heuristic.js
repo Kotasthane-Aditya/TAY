@@ -8,6 +8,7 @@
 // awareness). Limitation: chrono itself applies a single fixed offset (the one in effect at
 // referenceTime), so a phrase like "in 3 weeks at 9am" that crosses a DST change may be off
 // by the DST delta for explicit-time results. Day-only phrases are unaffected.
+import { suggestAudience } from './audience.js';
 import crypto from 'node:crypto';
 import * as chrono from 'chrono-node';
 import {
@@ -435,6 +436,11 @@ export class HeuristicAiProvider {
     const tz = isValidTimezone(timezone) ? timezone : 'UTC';
     const appointment = appointmentFrom(text, { ref, tz });
     return { provider: 'heuristic', modelVersion: this.modelVersion, promptVersion: 'appointment-v1', appointment };
+  }
+
+  /** Who each task is for, by post / role / department / team words and names (see audience.js). */
+  async suggestAssignees({ tasks, people, mode }) {
+    return { provider: 'heuristic', modelVersion: this.modelVersion, promptVersion: 'audience-v1', suggestions: tasks.map((t) => suggestAudience(t, people, mode)) };
   }
 
   async parseMeeting({ text, timezone = 'UTC', referenceTime }) {

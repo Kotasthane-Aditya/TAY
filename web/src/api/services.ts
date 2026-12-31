@@ -33,6 +33,7 @@ export interface DirectoryEntry {
   active: boolean
   role: User['role']
   departmentId?: string
+  managerId?: string
   /** The person's post (see `hierarchyApi.list`); absent for individuals and people without a post. */
   designationId?: string
   designationName?: string
@@ -121,6 +122,8 @@ export const aiApi = {
   extract: (b: C.ExtractRequest) => http.post<C.ExtractResponse>('/ai/extract', b),
   /** 'Improve with AI' on the task form. Never saves anything. */
   polishTask: (b: C.PolishTaskRequest) => http.post<C.PolishTaskResponse>('/ai/polish-task', b),
+  /** Only me / only others / me and others, plus the matching people under the caller. Never assigns anything. */
+  suggestAssignees: (b: C.SuggestAssigneesRequest) => http.post<C.SuggestAssigneesResponse>('/ai/suggest-assignees', b),
   /** Turns 'spent 450 on a cab' into expense candidates for confirmation. */
   parseExpense: (b: C.ParseExpenseRequest) => http.post<C.ParseExpenseResponse>('/ai/parse-expense', b),
   /** Turns 'remind me on 31 Dec to wish Aditya happy birthday' into birthday / anniversary candidates for confirmation. */

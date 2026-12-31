@@ -3,6 +3,7 @@
 import { fail, forbidden, notFound, validate } from '../http/errors.js';
 import { iso, isUuid, newId, toDate } from '../lib/ids.js';
 import { logActivity, notify } from './activity.js';
+import { reportsDirectlyTo } from './reporting.js';
 import { hydrate } from './tasks.js';
 import { PRIORITY_IN, TASK_COLUMNS, TASK_FROM } from './mappers.js';
 import { userNames } from './users.js';
@@ -63,9 +64,6 @@ export async function namesOf(q, ids) {
 export async function assertCanAssign(q, auth, orgId, assigneeIds) {
   const others = assigneeIds.filter((id) => id !== auth.userId);
   if (!others.length || auth.can('task.assign')) return;
-  const targets = [auth.user?.jobRole, auth.user?.designationName, auth.user?.name]
-    .filter((s) => typeof s === 'string' && s.trim())
-    .map((s) => s.trim().toLowerCase());
   const [rows] = await q.query(
     `SELECT BIN_TO_UUID(u.id) id, BIN_TO_UUID(m.manager_user_id) manager_id, u.reports_to
        FROM users u JOIN organization_memberships m ON m.user_id = u.id AND m.organization_id = UUID_TO_BIN(?)
@@ -73,25 +71,8 @@ export async function assertCanAssign(q, auth, orgId, assigneeIds) {
     [orgId, ...others],
   );
   if (rows.length !== others.length) forbidden('Missing permission: task.assign');
-  const normPhone = (s) => (typeof s === 'string' ? s.replace(/\D/g, '').slice(-10) : '');
-  const myName = typeof auth.user?.name === 'string' ? auth.user.name.trim().toLowerCase() : '';
-  const myPhone = normPhone(auth.user?.phone);
-  const allDirectReports = rows.every((r) => {
-    if (r.manager_id === auth.userId) return true;
-    const reportTargets = r.reports_to
-      ? r.reports_to.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean)
-      : [];
-    return reportTargets.some((t) => {
-      if (targets.includes(t)) return true;
-      if (myPhone && normPhone(t) === myPhone && /\d{7,}/.test(t.replace(/\D/g, ''))) return true;
-      const sep = t.indexOf(' — ');
-      if (sep !== -1 && myName) {
-        const rhs = t.slice(sep + 3).split('·')[0].trim();
-        if (rhs === myName) return true;
-      }
-      return false;
-    });
-  });
+  const me = { ...auth.user, id: auth.userId };
+  const allDirectReports = rows.every((r) => reportsDirectlyTo({ managerId: r.manager_id, reportsTo: r.reports_to }, me));
   if (!allDirectReports) forbidden('Missing permission: task.assign');
 }
 

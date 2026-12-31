@@ -64,7 +64,7 @@ class TasksBulkCompleteTest {
     private fun vm(): TasksViewModel {
         val session = mockk<SessionManager>(relaxed = true) { every { currentUser } returns me }
         val prefs = mockk<UserPreferences>(relaxed = true) { every { flow } returns flowOf(UiPrefs()) }
-        return TasksViewModel(repo, actions, prefs, session, mockk<ReminderScheduler>(relaxed = true), messenger, TaskFilterHandoff(), lookup)
+        return TasksViewModel(repo, mockk<co.tay.app.domain.repository.AuthRepository>(relaxed = true), actions, prefs, session, mockk<ReminderScheduler>(relaxed = true), messenger, TaskFilterHandoff(), lookup)
             .also { it.setSelecting(true) }
     }
 

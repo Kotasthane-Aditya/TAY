@@ -2970,5 +2970,16 @@
   "Your session has expired": "ನಿಮ್ಮ ಸೆಷನ್ ಮುಕ್ತಾಯವಾಗಿದೆ",
   "Your session has expired. Please sign in again.": "ನಿಮ್ಮ ಸೆಷನ್ ಮುಕ್ತಾಯವಾಗಿದೆ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಸೈನ್ ಇನ್ ಮಾಡಿ.",
   "Your team": "ನಿಮ್ಮ ತಂಡ",
-  "yyyy-mm-dd (or a date cell). Date-only deadlines default to 6:00 PM.": "yyyy-mm-dd (ಅಥವಾ ದಿನಾಂಕ ಕೋಶ). ದಿನಾಂಕ ಮಾತ್ರ ಇರುವ ಗಡುವುಗಳು ಡೀಫಾಲ್ಟ್ ಆಗಿ ಸಂಜೆ 6:00 ಆಗಿರುತ್ತವೆ."
+  "yyyy-mm-dd (or a date cell). Date-only deadlines default to 6:00 PM.": "yyyy-mm-dd (ಅಥವಾ ದಿನಾಂಕ ಕೋಶ). ದಿನಾಂಕ ಮಾತ್ರ ಇರುವ ಗಡುವುಗಳು ಡೀಫಾಲ್ಟ್ ಆಗಿ ಸಂಜೆ 6:00 ಆಗಿರುತ್ತವೆ.",
+  "Who is this task for?": "ಈ ಕಾರ್ಯ ಯಾರಿಗಾಗಿ?",
+  "Only me": "ನಾನು ಮಾತ್ರ",
+  "Only others": "ಇತರರು ಮಾತ್ರ",
+  "Me & others": "ನಾನು ಮತ್ತು ಇತರರು",
+  "AI is choosing who this is for…": "ಇದು ಯಾರಿಗಾಗಿ ಎಂದು AI ಆಯ್ಕೆ ಮಾಡುತ್ತಿದೆ…",
+  "AI picked: {group}": "AI ಆಯ್ಕೆ: {group}",
+  "Nobody under you matches “{group}”. Choose people yourself.": "ನಿಮ್ಮ ಅಡಿಯಲ್ಲಿ “{group}” ಗೆ ಹೊಂದುವವರು ಯಾರೂ ಇಲ್ಲ. ಜನರನ್ನು ನೀವೇ ಆಯ್ಕೆಮಾಡಿ.",
+  "Choose at least one person": "ಕನಿಷ್ಠ ಒಬ್ಬ ವ್ಯಕ್ತಿಯನ್ನು ಆಯ್ಕೆಮಾಡಿ",
+  "Suggest people with AI": "AI ಮೂಲಕ ಜನರನ್ನು ಸೂಚಿಸಿ",
+  "Couldn’t suggest people. Choose them yourself.": "ಜನರನ್ನು ಸೂಚಿಸಲು ಆಗಲಿಲ್ಲ. ನೀವೇ ಆಯ್ಕೆಮಾಡಿ.",
+  "Check who this task is for, then save it.": "ಈ ಕಾರ್ಯ ಯಾರಿಗಾಗಿ ಎಂದು ಪರಿಶೀಲಿಸಿ, ನಂತರ ಉಳಿಸಿ."
 }

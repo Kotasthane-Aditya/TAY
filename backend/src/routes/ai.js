@@ -48,6 +48,24 @@ const parseAppointmentSchema = z.object({
   ...commonSchema,
 });
 
+const suggestAssigneesSchema = z.object({
+  tasks: z
+    .array(
+      z.object({
+        key: z.string().trim().min(1).max(80),
+        title: z.string({ required_error: 'Type a title first', invalid_type_error: 'Type a title first' }).trim().min(2, 'Type a title first').max(500, 'Use at most 500 characters'),
+        description: z.string().trim().max(5000, 'Use at most 5,000 characters').nullish().transform((v) => v || undefined),
+        /** What was actually said or typed: the cleaned title may have lost "we" or "with the backend team". */
+        sourceText: z.string().trim().max(2000).nullish().transform((v) => v || undefined),
+      }),
+    )
+    .min(1, 'Send at least one task')
+    .max(20, 'Send at most 20 tasks')
+    .refine((list) => new Set(list.map((t) => t.key)).size === list.length, 'Task keys must be unique'),
+  mode: z.enum(['others', 'me_and_others']).nullish().transform((v) => v || undefined),
+  language: commonSchema.language,
+});
+
 const feedbackSchema = z.object({
   extractionId: z.string().min(1, 'Required'),
   candidateId: z.string().min(1, 'Required').max(64),
@@ -166,6 +184,13 @@ export default async function aiRoutes(app, { db, cipher, aiProvider }) {
       referenceTime: b.referenceTime ?? new Date().toISOString(),
       source: b.source,
     });
+  });
+
+  // Who is this task for? Only me / only others / me and others, plus the matching people under the caller. Nothing is assigned here.
+  app.post('/ai/suggest-assignees', auth, async (req) => {
+    req.auth.requireBusiness();
+    const b = parse(suggestAssigneesSchema, req.body);
+    return service.suggestAssignees(req.auth, { tasks: b.tasks, mode: b.mode, language: langFor(b, req.auth) });
   });
 
   app.post('/ai/feedback', auth, async (req) => {

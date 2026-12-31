@@ -495,6 +495,29 @@ data class PolishTaskResponse(
     val followUp: PolishFollowUp? = null,
 )
 
+/** Who a task is for. */
+@Serializable
+enum class AudienceMode {
+    @SerialName("me") Me, @SerialName("others") Others, @SerialName("me_and_others") MeAndOthers,
+}
+
+@Serializable data class AudienceTask(val key: String, val title: String, val description: String? = null, val sourceText: String? = null)
+
+/** [mode] is set when the person already chose "Only others" or "Me & others"; the assistant then only finds the people. */
+@Serializable data class SuggestAssigneesRequest(val tasks: List<AudienceTask>, val mode: AudienceMode? = null, val language: String? = null)
+
+@Serializable
+data class AudienceSuggestion(
+    val key: String,
+    val mode: AudienceMode = AudienceMode.Me,
+    val assigneeIds: List<String> = emptyList(),
+    val group: String? = null,
+    val needsPeople: Boolean = false,
+    val confidence: Double = 1.0,
+)
+
+@Serializable data class SuggestAssigneesResponse(val provider: String = "heuristic", val poolSize: Int = 0, val suggestions: List<AudienceSuggestion> = emptyList())
+
 @Serializable
 data class ParseExpenseRequest(val text: String, val language: String, val timezone: String, val referenceTime: String, val source: String)
 

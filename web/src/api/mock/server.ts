@@ -8,6 +8,7 @@ import type * as C from '../contracts'
 import type { ActivityEntry, ActivityType, AppNotification, Category, Designation, EntryCategory, EntryType, Expense, OrgInvite, Ownership, Permission, Priority, RoleDef, Task, TaskStatus, User } from '@/types/models'
 import { categoriesFor as entryCategoriesFor, isCategoryOf, onlyType } from '@/lib/accounts'
 import { db, persist, type StoredCelebration, type StoredDesignation, type StoredInvite, type StoredJoinRequest } from './db'
+import { isDirectReport } from '@/lib/reporting'
 import { extract, parseCelebrations, parseExpenses, polishTask } from './nlp'
 import { env } from '@/config/env'
 import { uid } from '@/lib/id'
@@ -180,7 +181,8 @@ function createTask(u: User, b: C.CreateTaskRequest): Task {
     if (existing) return existing
   }
   const assignees = b.assigneeIds?.length ? b.assigneeIds : [u.id]
-  if (assignees.some((a) => a !== u.id)) requirePerm(u, 'task.assign')
+  // People may assign to their own direct reports without the permission.
+  if (assignees.some((a) => a !== u.id && !isDirectReport(u, db().users.find((x) => x.id === a) ?? { id: a }))) requirePerm(u, 'task.assign')
   if (b.numberOverride) requirePerm(u, 'task.assign')
   const cat = categoriesFor(u).find((c) => c.id === b.categoryId)
   const id = uid('t')
@@ -481,7 +483,7 @@ route('POST', '/me/onboarding', ({ user, body }) => {
 route('GET', '/directory', ({ user }) => {
   // People awaiting approval (or rejected) aren't assignable and don't appear in pickers.
   const list = user.orgId ? db().users.filter((u) => u.orgId === user.orgId && u.membershipStatus !== 'pending' && u.membershipStatus !== 'rejected') : [user]
-  return list.map((u) => ({ id: u.id, name: u.name, email: u.email, avatarColor: u.avatarColor, active: u.active, role: u.role, departmentId: u.departmentId, designationId: u.designationId }))
+  return list.map((u) => ({ id: u.id, name: u.name, email: u.email, avatarColor: u.avatarColor, active: u.active, role: u.role, departmentId: u.departmentId, managerId: u.managerId, designationId: u.designationId, designationName: u.designationName, jobRole: u.jobRole, reportsTo: u.reportsTo }))
 })
 
 // ----- Tasks -----
@@ -877,6 +879,38 @@ route('POST', '/ai/parse-celebration', ({ body }) => {
   validate({ text: (!b?.text || b.text.trim().length < 2) && 'Say or type the date, e.g. “Remind me on 31 Dec to wish Aditya happy birthday”' })
   const celebrations = parseCelebrations(b.text, new Date(b.referenceTime || nowIso()))
   return { extractionId: uid('pce'), provider: 'heuristic', celebrations } satisfies C.ParseCelebrationResponse
+})
+
+/** Demo stand-in for "who is this task for?": words of a person's post, department or team, and names. The real rules are in the backend. */
+route('POST', '/ai/suggest-assignees', ({ user, body }) => {
+  const b = body as C.SuggestAssigneesRequest
+  if (user.accountType !== 'business') fail(403, 'FORBIDDEN', 'Business account required')
+  validate({ tasks: !b?.tasks?.length && 'Send at least one task' })
+  const others = db().users.filter((u) => u.orgId === user.orgId && u.active && u.id !== user.id && u.membershipStatus !== 'pending' && u.membershipStatus !== 'rejected')
+  const under = new Set<string>()
+  const walk = (lead: User) => others.filter((p) => !under.has(p.id) && isDirectReport(lead, p)).forEach((p) => (under.add(p.id), can(user, 'task.assign') && walk(p)))
+  walk(user)
+  const pool = under.size || !can(user, 'task.assign') ? others.filter((p) => under.has(p.id)) : others
+  const generic = new Set(['executive', 'manager', 'lead', 'head', 'team', 'developer', 'engineer', 'senior', 'junior', 'and', 'of', 'the', 'managing', 'director', 'human', 'resources', 'core', 'people'])
+  const words = (s: string) => s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
+  const suggestions = b.tasks.map((task): C.AssigneeSuggestion => {
+    const text = new Set(words([task.sourceText, task.title, task.description].filter(Boolean).join(' ')))
+    const groups = new Set<string>()
+    const picked = pool.filter((p) => {
+      const cat = db().categories.find((c) => c.id === p.departmentId)
+      const teams = db().teams.filter((t) => t.memberIds.includes(p.id)).map((t) => t.name)
+      const hit = words([p.designationName, p.jobRole, cat?.name, cat?.prefix, ...teams].filter(Boolean).join(' ')).find((w) => !generic.has(w) && text.has(w))
+      const named = text.has(words(p.name)[0] ?? '')
+      if (hit) groups.add(hit.length <= 3 ? hit.toUpperCase() : hit[0].toUpperCase() + hit.slice(1))
+      else if (named) groups.add(p.name)
+      return hit || named
+    })
+    const together = ['we', 'us', 'let', 'together', 'meeting', 'meet', 'discuss', 'connect', 'me'].some((w) => text.has(w))
+    const mode = b.mode ?? (!picked.length ? 'me' : together ? 'me_and_others' : 'others')
+    const ids = mode === 'me' ? [] : picked.map((p) => p.id)
+    return { key: task.key, mode, assigneeIds: mode === 'others' ? ids : [user.id, ...ids], group: mode === 'me' ? undefined : [...groups].join(', ') || undefined, needsPeople: mode !== 'me' && !ids.length, confidence: 0.8 }
+  })
+  return { extractionId: uid('aud'), provider: 'heuristic', poolSize: pool.length, suggestions } satisfies C.SuggestAssigneesResponse
 })
 
 route('POST', '/ai/feedback', () => ({ ok: true }))

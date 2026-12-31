@@ -75,9 +75,9 @@ class AccountsLogicTest {
         assertEquals("Add expense", AccountsCopy.addLabel(EntryType.Expense)); assertEquals("Add income", AccountsCopy.addLabel(EntryType.Income))
         assertEquals("Total spent", AccountsCopy.totalLabel(EntryType.Expense)); assertEquals("Total income", AccountsCopy.totalLabel(EntryType.Income))
         assertEquals("Date", AccountsCopy.dateLabel(EntryType.Expense)); assertEquals("Received on", AccountsCopy.dateLabel(EntryType.Income))
-        assertEquals("No income recorded yet", AccountsCopy.emptyTitle(EntryType.Income, hasFilters = false, phrase = "this month"))
-        assertEquals("No expenses this month", AccountsCopy.emptyTitle(EntryType.Expense, hasFilters = false, phrase = "this month"))
-        assertEquals("No income match", AccountsCopy.emptyTitle(EntryType.Income, hasFilters = true, phrase = "this month"))
+        assertEquals("No income recorded yet", AccountsCopy.emptyTitle(EntryType.Income, hasFilters = false, preset = DatePreset.Month, range = DateRange(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 31))))
+        assertEquals("No expenses this month", AccountsCopy.emptyTitle(EntryType.Expense, hasFilters = false, preset = DatePreset.Month, range = DateRange(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 31))))
+        assertEquals("No income match", AccountsCopy.emptyTitle(EntryType.Income, hasFilters = true, preset = DatePreset.Month, range = DateRange(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 31))))
         assertEquals("Income deleted", AccountsCopy.deleted(EntryType.Income))
         assertEquals("Describe the income", AccountsCopy.descriptionRequired(EntryType.Income))
     }

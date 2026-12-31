@@ -7,7 +7,8 @@ import { hasDirectReports, usePermission, useAuthStore } from '@/store/authStore
 import { useT } from '@/i18n'
 import type { CaptureKind } from '@/lib/smartCapture'
 import { TASK_KIND_LABEL, TASK_KINDS, type TaskKind } from '@/lib/taskKind'
-import { useIntakeStore, type CandidateDraft, type EditableField } from '@/store/intakeStore'
+import { AudienceControl, AudienceNote } from '@/components/tasks/AudienceControl'
+import { audienceModeOf, hasAudience, useIntakeStore, type CandidateDraft, type EditableField } from '@/store/intakeStore'
 import { useLookupStore } from '@/store/lookupStore'
 import type { Priority } from '@/types/models'
 import { AssigneePicker } from './AssigneePicker'
@@ -129,6 +130,24 @@ export function CandidateCard({ draft: c, index, total, active, onActivate }: Ca
       document.removeEventListener('keydown', onKey)
     }
   }, [prioOpen])
+  const showAudience = canAssign && !!meId && hasAudience(c)
+  const audienceMode = meId ? audienceModeOf(c, meId) : 'me'
+  /** Only me / only others / me & others with the AI's pick, and the people when others are involved. */
+  const assignFields = (inputId: string) =>
+    showAudience ? (
+      <div className="space-y-3">
+        <AudienceControl
+          mode={audienceMode}
+          onMode={(m) => useIntakeStore.getState().chooseAudience(c.candidateId, m)}
+          info={c.audience}
+          onSuggest={() => void useIntakeStore.getState().suggestAudience([c.candidateId])}
+          canSuggest={c.title.trim().length >= 2}
+        />
+        {audienceMode !== 'me' && <AssigneePicker id={inputId} label={t('Assignees')} value={c.assigneeIds} onChange={(ids) => useIntakeStore.getState().chooseAssignees(c.candidateId, ids)} />}
+      </div>
+    ) : (
+      <AssigneePicker id={inputId} label="Assignee" hint="Defaults to you" value={c.assigneeIds} onChange={(assigneeIds) => set({ assigneeIds }, 'assigneeIds')} />
+    )
   const o = c.original
   const color = candidateColor(index)
   const edited = (f: EditableField) => c.corrections.includes(f)
@@ -151,7 +170,7 @@ export function CandidateCard({ draft: c, index, total, active, onActivate }: Ca
   ]
   const followUpAfterDeadline = c.followUpEnabled && c.followUpDueAt && c.dueAt && new Date(c.followUpDueAt) >= new Date(c.dueAt)
   const titleMissing = c.include && !c.title.trim()
-  const compactAssignees = c.assigneeIds.length ? c.assigneeIds : meId ? [meId] : []
+  const compactAssignees = c.assigneeIds.length || hasAudience(c) ? c.assigneeIds : meId ? [meId] : []
 
   if (!editing) {
     return (
@@ -262,6 +281,7 @@ export function CandidateCard({ draft: c, index, total, active, onActivate }: Ca
             <StatusBadge status="pending" />
           </div>
         </div>
+        {showAudience && quickField !== 'assignee' && <AudienceNote info={c.audience} className="mt-2" />}
         {quickField === 'deadline' && (
           <div className="mt-3 rounded-lg border border-border bg-surface-2 p-3">
             <DeadlineField
@@ -282,7 +302,7 @@ export function CandidateCard({ draft: c, index, total, active, onActivate }: Ca
         )}
         {quickField === 'assignee' && canAssign && (
           <div className="mt-3 rounded-lg border border-border bg-surface-2 p-3">
-            <AssigneePicker id={`${uid}-quick-assignees`} label="Assignee" hint="Defaults to you" value={c.assigneeIds} onChange={(assigneeIds) => set({ assigneeIds }, 'assigneeIds')} />
+            {assignFields(`${uid}-quick-assignees`)}
           </div>
         )}
         {!c.include && <p className="mt-2 text-xs text-subtle">{t('Discarded — this task won’t be saved.')}</p>}
@@ -466,50 +486,7 @@ export function CandidateCard({ draft: c, index, total, active, onActivate }: Ca
           </div>
         )}
 
-        {canAssign && (
-          <div className="space-y-3">
-            <AssigneePicker id={ids.assignees} label="Assignee" hint="Defaults to you" value={c.assigneeIds} onChange={(assigneeIds) => set({ assigneeIds }, 'assigneeIds')} />
-            {c.kind === 'organizational' && meId && (
-              <div className="space-y-1.5">
-                <span className="block text-sm font-medium text-fg">{t('Show in your Organizational tab')}</span>
-                <Segmented<'others' | 'me_and_others'>
-                  label={t('Task visibility')}
-                  value={c.assigneeIds.includes(meId) ? 'me_and_others' : 'others'}
-                  onChange={(mode) => {
-                    const existingOthers = c.assigneeIds.filter((id) => id !== meId)
-                    const normPhone = (s?: string) => (s ?? '').replace(/\D/g, '').slice(-10)
-                    const myName = user?.name?.trim().toLowerCase() || ''
-                    const myPhone = normPhone(user?.phone)
-                    const myRoles = [user?.jobRole, user?.designationName]
-                      .filter((s): s is string => !!s?.trim())
-                      .map((s) => s.trim().toLowerCase())
-                    const autoReports = people
-                      .filter((p) => p.active && p.id !== meId && p.reportsTo)
-                      .filter((p) =>
-                        p.reportsTo!
-                          .split(',')
-                          .map((x) => x.trim().toLowerCase())
-                          .filter(Boolean)
-                          .some((token) => {
-                            if (myPhone && normPhone(token) === myPhone && /\d{7,}/.test(token.replace(/\D/g, ''))) return true
-                            if (myName && token.includes(' — ') && token.slice(token.indexOf(' — ') + 3).split('·')[0].trim() === myName) return true
-                            if (myName && token === myName) return true
-                            return myRoles.includes(token)
-                          }),
-                      )
-                      .map((p) => p.id)
-                    const others = existingOthers.length ? existingOthers : autoReports
-                    set({ assigneeIds: mode === 'me_and_others' ? [meId, ...others] : others }, 'assigneeIds')
-                  }}
-                  options={[
-                    { value: 'others', label: t('Others only') },
-                    { value: 'me_and_others', label: t('Me & others') },
-                  ]}
-                />
-              </div>
-            )}
-          </div>
-        )}
+        {canAssign && assignFields(ids.assignees)}
         <div className="flex justify-end border-t border-border pt-3">
           <Button type="button" variant="secondary" size="sm" onClick={() => setEditing(false)}>
             {t('Close')}

@@ -5,6 +5,8 @@
 // the actual model id, and — when Gemini failed and the heuristic answered — the failure code in error_code.
 import { fail, notFound } from '../http/errors.js';
 import { isUuid, newId } from '../lib/ids.js';
+import { audiencePool } from '../domain/audience.js';
+import { finalizeSuggestion } from './audience.js';
 
 const round4 = (n) => Math.round(n * 10000) / 10000;
 const clamp01 = (v) => Math.min(Math.max(v, 0), 1);
@@ -205,6 +207,32 @@ export class AiIntakeService {
     });
     const response = { extractionId: id, provider: providerLabel(result.provider), meeting: result.meeting };
     await save(response, 0.85);
+    return response;
+  }
+
+  /**
+   * SuggestAssigneesRequest → SuggestAssigneesResponse: who each task is for (only me / only others / me and others) and which
+   * of the people under the caller it fits. Nothing is assigned here; saving the task applies the usual permission checks.
+   */
+  async suggestAssignees(auth, req) {
+    const pool = await audiencePool(this.db, auth);
+    const meId = auth.userId;
+    if (!pool.length) {
+      const suggestions = req.tasks.map((t) => finalizeSuggestion(undefined, { key: t.key, meId, idByRef: new Map(), mode: req.mode }));
+      return { provider: 'heuristic', poolSize: 0, suggestions };
+    }
+    const people = pool.map(({ id: _id, ...p }, i) => ({ ref: `p${i + 1}`, ...p }));
+    const idByRef = new Map(pool.map((p, i) => [`p${i + 1}`, p.id]));
+    const { id, result, save } = await this.run(auth, 'suggestAssignees', {
+      text: req.tasks.map((t) => [t.title, t.description].filter(Boolean).join('\n')).join('\n\n'),
+      source: 'text',
+      meta: { language: req.language, mode: req.mode, tasks: req.tasks.length, poolSize: pool.length },
+      input: { tasks: req.tasks, people, mode: req.mode, language: req.language },
+    });
+    const byKey = new Map((result.suggestions ?? []).map((s) => [s.key, s]));
+    const suggestions = req.tasks.map((t) => finalizeSuggestion(byKey.get(t.key), { key: t.key, meId, idByRef, mode: req.mode }));
+    const response = { extractionId: id, provider: providerLabel(result.provider), poolSize: pool.length, suggestions };
+    await save(response, round4(suggestions.reduce((sum, s) => sum + clamp01(s.confidence), 0) / suggestions.length));
     return response;
   }
 

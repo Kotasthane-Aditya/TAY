@@ -94,6 +94,8 @@ interface ExtensionRepository {
 interface AiRepository {
     suspend fun extract(request: ExtractRequest): AppResult<ExtractResponse>
     suspend fun polishTask(request: PolishTaskRequest): AppResult<PolishTaskResponse>
+    /** Who under this person each task is for (business accounts). */
+    suspend fun suggestAssignees(request: SuggestAssigneesRequest): AppResult<SuggestAssigneesResponse>
     suspend fun parseExpense(request: ParseExpenseRequest): AppResult<ParseExpenseResponse>
     suspend fun parseCelebration(request: ParseCelebrationRequest): AppResult<ParseCelebrationResponse>
     suspend fun feedback(request: AiFeedbackRequest): AppResult<Unit>

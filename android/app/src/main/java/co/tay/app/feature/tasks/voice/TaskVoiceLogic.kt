@@ -247,6 +247,8 @@ data class TaskFill(
     val posts: List<AssigneeMatcher.PostHit> = emptyList(),
     /** Posts that were named but have no people yet. */
     val emptyPosts: List<String> = emptyList(),
+    /** The words the task came from: they may name the audience the cleaned title leaves out ("with the backend team"). */
+    val sourceText: String? = null,
 )
 
 object TaskVoiceLogic {
@@ -309,7 +311,7 @@ object TaskVoiceLogic {
             title = title.ifBlank { null }, description = description, categoryId = categoryId, priority = priority, due = due, tags = tags,
             followUpDays = followUpDays, followUpNote = fu?.note?.trim()?.ifEmpty { null }.takeIf { followUpDays != null },
             assigneeIds = who.personIds.toSet(), teamId = who.teamId, viaVoice = viaVoice, filled = filled, ambiguous = who.ambiguous, basicRules = basicRules,
-            posts = who.posts, emptyPosts = who.emptyPosts,
+            posts = who.posts, emptyPosts = who.emptyPosts, sourceText = said,
         )
     }
 }

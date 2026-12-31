@@ -262,7 +262,7 @@ Auth required. **Response** `{ "ok": true }`. **Server notes.** Revoke the acces
   { "id": "u_emp1", "name": "Anita Desai", "email": "employee@acme.test", "avatarColor": "#db2777", "active": true, "role": "employee", "departmentId": "cat_hr", "designationId": "d_hr_exec" }
 ]
 ```
-`designationId` is the person's post (see `GET /designations`); absent for individuals and for people without a post. Clients use it to turn "all the Operations Executive people" into the people who hold that post.
+`designationId` is the person's post (see `GET /designations`); absent for individuals and for people without a post. Clients use it to turn "all the Operations Executive people" into the people who hold that post. `managerId` is the manager an admin set, when there is one; with `reportsTo` it tells the client who reports to the user.
 
 **Server notes.** No permission is needed. Return only these fields, no PII beyond them. The client caches the list for offline pickers.
 
@@ -805,7 +805,7 @@ With `dryRun:false`, successful rows return `{ rowNumber, ok:true, taskId:"t_…
 
 ### Gemini provider (task understanding)
 
-`/ai/extract`, `/ai/polish-task`, `/ai/parse-expense` and `/ai/parse-celebration` use **Google Gemini** when the backend has `AI_PROVIDER=gemini` and `GEMINI_API_KEY` set in `backend/.env` (model `GEMINI_MODEL`, default `gemini-3.6-flash`; timeout `GEMINI_TIMEOUT_MS`, default 12000). The key never leaves the server.
+`/ai/extract`, `/ai/polish-task`, `/ai/suggest-assignees`, `/ai/parse-expense` and `/ai/parse-celebration` use **Google Gemini** when the backend has `AI_PROVIDER=gemini` and `GEMINI_API_KEY` set in `backend/.env` (model `GEMINI_MODEL`, default `gemini-3.6-flash`; timeout `GEMINI_TIMEOUT_MS`, default 12000). The key never leaves the server.
 
 - **Call.** `POST https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent` with header `x-goog-api-key`, a `systemInstruction` with the rules, the user turn (reference time, IANA timezone, today's date in that zone, input language, default currency, the org's active categories `[{id,name,prefix}]`, the allowed expense categories, then the input text) and `generationConfig: { responseMimeType: "application/json", responseSchema, temperature: 0.2 }`. One retry on 429/5xx with backoff; no retry on other 4xx or on timeouts.
 - **Rules given to the model.** Imperative titles of at most 80 characters in the user's language; relative dates resolved in the user's timezone (day-only → 18:00 local, "morning" → 09:00); genuinely ambiguous dates ("next Tuesday") marked `ambiguous` with `alternatives`; never invent deadlines; split multiple tasks; ignore small talk; money already spent ("spent 450", "₹1,200", "paid 1.5k") becomes an **expense**, not a task, unless the sentence also has a separate action.
@@ -871,6 +871,23 @@ With `dryRun:false`, successful rows return `{ rowNumber, ok:true, taskId:"t_…
 **Errors**: 422 `fields.title` "Type a title first"; 503 `AI_UNAVAILABLE` (only if the fallback fails).
 
 **Server notes.** `categoryId` is returned only when it matches one of the caller's active categories. `dueAt`/`dueAtPhrase` only when a date is actually mentioned; `followUp` `{ note, dueAt, urgency }` only when the text says the user is waiting on someone. The run is stored in `ai_intake_runs` (`extractionId`).
+
+### `POST /ai/suggest-assignees`
+
+"Who is this task for?": only me, only others, or me and others, with the people. Business accounts only (403 otherwise). Nothing is assigned or saved: the client puts the answer into the form.
+
+**Request** `SuggestAssigneesRequest` (1–20 tasks). `sourceText` is what was said or typed when the title is a cleaned-up version of it. `mode` (`others` | `me_and_others`) is sent when the user already chose; the answer then only finds the people.
+```json
+{ "tasks": [{ "key": "form", "title": "Discuss backend things with the backend team", "sourceText": "Tomorrow we'll connect internally to discuss backend things with backend team" }], "language": "en-IN" }
+```
+**Response** `SuggestAssigneesResponse`
+```json
+{ "extractionId": "0f7e…", "provider": "gemini", "poolSize": 6,
+  "suggestions": [{ "key": "form", "mode": "me_and_others", "assigneeIds": ["u_me", "u_dev1", "u_dev2"], "group": "Backend", "needsPeople": false, "confidence": 0.9 }] }
+```
+`assigneeIds` is ready to save (it includes the caller unless `mode` is `others`). `needsPeople` means others are meant but nobody fits: the client asks the user to choose.
+
+**Server notes.** People come only from those under the caller: without `task.assign`, direct reports; with it, the whole reporting line and the posts below the caller's, or the whole organisation when nobody is recorded below them. "Under" means `managerId`, or the person's own `reportsTo` naming the caller. Gemini gets the task text and each person's name, post, role, department and teams under a temporary reference, never ids, emails or phone numbers. Visibility follows from the assignment: a task is seen by its creator, its assignees and holders of `task.view_all`.
 
 ### `POST /ai/parse-expense`
 
@@ -1592,6 +1609,7 @@ Components and stores call these objects. They never call `http` directly. Task 
 | `extensionApi.decide` | POST | `/extensions/:id/decision` | `DecideExtensionRequest` | `ExtensionRequest` |
 | `aiApi.transcribe` | POST (multipart) | `/ai/transcribe` | `audio, language, durationMs, transcriptHint?` | `TranscribeResponse` |
 | `aiApi.extract` | POST | `/ai/extract` | `ExtractRequest` | `ExtractResponse` |
+| `aiApi.suggestAssignees` | POST | `/ai/suggest-assignees` | `SuggestAssigneesRequest` | `SuggestAssigneesResponse` |
 | `aiApi.feedback` | POST | `/ai/feedback` | `{extractionId, candidateId, corrections, accepted}` | `{ok}` |
 | `dashboardApi.personal` | GET | `/dashboard/personal` | none | `PersonalDashboardResponse` |
 | `dashboardApi.admin` | GET | `/dashboard/admin` | none | `AdminDashboardResponse` |

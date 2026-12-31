@@ -15,6 +15,8 @@ import type * as C from '@/api/contracts'
 import { ApiError } from '@/api/http'
 import { aiApi, celebrationsApi } from '@/api/services'
 import { expenseDraftIssues, parseAmountInput, toExpenseDraft, type ExpenseDraft, type ExpenseField } from '@/components/expenses/expenseDraft'
+import type { AudienceInfo } from '@/components/tasks/AudienceControl'
+import { applyMode, lacksPeople, modeOf, type AudienceMode } from '@/lib/audience'
 import { uid } from '@/lib/id'
 import { candidateToDraft, draftIssues, emptyValues, joinSummary, toRequest, type CelebrationDraft, type CelebrationField } from '@/lib/celebrations'
 import { defaultOwnership } from '@/lib/accounts'
@@ -48,6 +50,8 @@ export interface CandidateDraft {
   assigneeIds: string[]
   /** Individual accounts: file as an individual or an organizational task. Unset on older saved drafts (the store then picks the default). */
   kind?: TaskKind
+  /** The AI's pick of who the task is for. `mode` is set while it cannot be read from the assignees (others wanted, nobody chosen yet). */
+  audience?: AudienceInfo & { mode?: AudienceMode; token?: string }
   followUpEnabled: boolean
   followUpNote: string
   followUpDueAt?: string
@@ -104,6 +108,11 @@ interface IntakeState {
   updateCandidate(id: string, patch: Partial<CandidateDraft>, field?: EditableField): void
   updateExpense(id: string, patch: Partial<ExpenseDraft>, field?: ExpenseField): void
   updateCelebration(id: string, patch: Partial<CelebrationDraft>, field?: CelebrationField): void
+  /** Only me / only others / me and others. Without anyone to keep, the AI looks for the people. */
+  chooseAudience(id: string, mode: AudienceMode): void
+  chooseAssignees(id: string, assigneeIds: string[]): void
+  /** Asks the AI who these tasks are for (one request for all of them). */
+  suggestAudience(ids: string[], mode?: 'others' | 'me_and_others'): Promise<void>
   acceptAll(): void
   confirm(): Promise<void>
   reset(): void
@@ -161,6 +170,11 @@ function toDraft(c: C.TaskCandidate, userId: string, accountType?: string): Cand
     original: c,
   }
 }
+
+/** Organizational tasks of business accounts are the ones that can be for other people. */
+export const hasAudience = (c: CandidateDraft) => c.kind === 'organizational' && useAuthStore.getState().user?.accountType === 'business'
+export const audienceModeOf = (c: CandidateDraft, meId: string): AudienceMode => c.audience?.mode ?? modeOf(c.assigneeIds, meId)
+export const audienceIncomplete = (c: CandidateDraft, meId: string) => hasAudience(c) && lacksPeople(c.assigneeIds, audienceModeOf(c, meId), meId)
 
 /** The editable drafts of an extraction. Money defaults to the account type's ownership unless the candidate says one. */
 function draftsOf(extraction: C.ExtractResponse, user: { id: string; accountType?: string }) {
@@ -228,6 +242,7 @@ export const useIntakeStore = create<IntakeState>((set, get) => ({
       const extraction = await aiApi.extract(req)
       if (routeOfExtraction(extraction) === 'none') return set({ status: 'error', error: NOTHING_FOUND_MESSAGE })
       set({ ...draftsOf(extraction, user), savedMap: {}, savedItems: [], failed: {}, status: 'review' })
+      void get().suggestAudience(get().candidates.map((c) => c.candidateId))
     } catch (e) {
       const err = e as ApiError
       if (err.retryable) return queueOffline()
@@ -238,6 +253,7 @@ export const useIntakeStore = create<IntakeState>((set, get) => ({
   applyExtraction(text, extraction, source, opts) {
     const user = useAuthStore.getState().user!
     set({ ...initial, language: get().language, transcript: text, source, localOnly: !!opts?.local, ...draftsOf(extraction, user), status: 'review' })
+    void get().suggestAudience(get().candidates.map((c) => c.candidateId))
   },
 
   convertKind(id, to) {
@@ -319,6 +335,7 @@ export const useIntakeStore = create<IntakeState>((set, get) => ({
       source: d.source,
       status: 'review',
     })
+    void get().suggestAudience(get().candidates.map((c) => c.candidateId))
   },
 
   updateCandidate(id, patch, field) {
@@ -329,6 +346,44 @@ export const useIntakeStore = create<IntakeState>((set, get) => ({
         return { ...c, ...patch, corrections }
       }),
     })
+  },
+
+  chooseAudience(id, mode) {
+    const meId = useAuthStore.getState().user!.id
+    const c = get().candidates.find((x) => x.candidateId === id)
+    if (!c) return
+    const assigneeIds = applyMode(c.assigneeIds, mode, meId)
+    get().updateCandidate(id, { assigneeIds, audience: { status: 'idle', mode } }, 'assigneeIds')
+    if (mode !== 'me' && lacksPeople(assigneeIds, mode, meId)) void get().suggestAudience([id], mode)
+  },
+
+  chooseAssignees(id, assigneeIds) {
+    get().updateCandidate(id, { assigneeIds, audience: { status: 'idle' } }, 'assigneeIds')
+  },
+
+  async suggestAudience(ids, mode) {
+    const user = useAuthStore.getState().user
+    const asked = get().candidates.filter((c) => ids.includes(c.candidateId) && hasAudience(c) && c.title.trim().length >= 2).slice(0, 20)
+    if (!user || !asked.length || !connectivity.isOnline()) return
+    // A newer choice replaces the token, so a late answer never overwrites what the person decided.
+    const token = uid('aud')
+    const isAsked = (c: CandidateDraft) => asked.some((a) => a.candidateId === c.candidateId)
+    set({ candidates: get().candidates.map((c) => (isAsked(c) ? { ...c, audience: { status: 'thinking' as const, mode, token } } : c)) })
+    const patchMine = (fn: (c: CandidateDraft) => CandidateDraft) => set({ candidates: get().candidates.map((c) => (c.audience?.token === token ? fn(c) : c)) })
+    try {
+      const r = await aiApi.suggestAssignees({
+        tasks: asked.map((c) => ({ key: c.candidateId, title: c.title.trim(), description: c.description.slice(0, 5000) || undefined, sourceText: c.sourceText.slice(0, 2000) || undefined })),
+        mode,
+        language: user.language,
+      })
+      patchMine((c) => {
+        const s = r.suggestions.find((x) => x.key === c.candidateId)
+        if (!s) return { ...c, audience: { status: 'failed', mode } }
+        return { ...c, assigneeIds: s.assigneeIds, audience: { status: 'suggested', group: s.group, needsPeople: s.needsPeople, confidence: s.confidence, mode: s.needsPeople ? s.mode : undefined } }
+      })
+    } catch {
+      patchMine((c) => ({ ...c, audience: { status: 'failed', mode } }))
+    }
   },
 
   updateExpense(id, patch, field) {
@@ -370,6 +425,9 @@ export const useIntakeStore = create<IntakeState>((set, get) => ({
     const celebrationsToSave = celebrations.filter((x) => x.include && !done[x.candidateId])
     if (toSave.some((c) => !c.title.trim())) return set({ error: 'Every included task needs a title.' })
     if (toSave.some((c) => !c.deadlineConfirmed)) return set({ error: 'Confirm the highlighted deadlines before saving.' })
+    const meId = useAuthStore.getState().user!.id
+    if (toSave.some((c) => c.audience?.status === 'thinking')) return set({ error: 'The AI is still choosing who a task is for. Wait a moment, or choose it yourself.' })
+    if (toSave.some((c) => audienceIncomplete(c, meId))) return set({ error: 'Choose at least one person for the highlighted tasks before saving.' })
     if (expensesToSave.some((x) => Object.keys(expenseDraftIssues(x)).length)) return set({ error: 'Fix the highlighted expense and income fields before saving.' })
     if (celebrationsToSave.some((x) => Object.keys(draftIssues(x)).length)) return set({ error: 'Fix the highlighted birthday or anniversary fields before saving.' })
     // Dates are saved straight to the server (no offline outbox): say so instead of failing halfway through.

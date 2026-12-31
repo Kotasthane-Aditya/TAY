@@ -5,12 +5,14 @@ import type * as C from '@/api/contracts'
 import { ApiError } from '@/api/http'
 import { aiApi, taskApi, uploadApi } from '@/api/services'
 import { AssigneePicker } from '@/components/tasks/AssigneePicker'
+import { AudienceControl } from '@/components/tasks/AudienceControl'
 import { PRIORITY_OPTIONS } from '@/components/intake/CandidateCard'
 import { SmartCaptureBox, type SmartFill } from '@/components/intake/SmartCaptureBox'
 import { fmtPolishDue, fmtPriority, PolishSuggestion, type PolishField, type PolishRow } from '@/components/intake/PolishSuggestion'
 import { TagInput } from '@/components/tasks/TagInput'
 import { Button, Card, ErrorState, Input, PageHeader, PageLoader, Segmented, Select, Switch, Textarea } from '@/components/ui/primitives'
 import { useAsync } from '@/hooks/useAsync'
+import { useAudience } from '@/hooks/useAudience'
 import { cn, fmtBytes, fmtDate, fromLocalInput, toLocalInput } from '@/lib/format'
 import { hasDirectReports, useAuthStore, usePermission } from '@/store/authStore'
 import { useLookupStore } from '@/store/lookupStore'
@@ -172,6 +174,8 @@ export default function TaskFormPage() {
   const [polishing, setPolishing] = useState(false)
   /** Fields the smart-capture box just filled: outlined until the person edits them. */
   const [filled, setFilled] = useState<string[]>([])
+  /** What was said to fill the form: it may name the audience the cleaned title leaves out ("with the backend team"). */
+  const [saidText, setSaidText] = useState<string>()
 
   useEffect(() => {
     void useLookupStore.getState().load()
@@ -187,12 +191,14 @@ export default function TaskFormPage() {
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => {
     setForm((f) => ({ ...f, [key]: value }))
+    if (key === 'title') setSaidText(undefined)
     if (errors[key]) setErrors(({ [key]: _omit, ...rest }) => rest)
     setFilled((xs) => (xs.includes(key) ? xs.filter((x) => x !== key) : xs))
   }
 
   /** One task from the smart-capture box fills the form (nothing is saved); the person reviews it and presses Save. */
-  const applyFill = ({ fill }: SmartFill) => {
+  const applyFill = ({ fill, sourceText }: SmartFill) => {
+    setSaidText(sourceText)
     setForm((f) => ({
       ...f,
       title: fill.title ?? f.title,
@@ -206,6 +212,20 @@ export default function TaskFormPage() {
     setFilled(['title', 'description', 'dueAt', 'categoryId', 'priority', 'tags'].filter((k) => (k === 'dueAt' ? fill.dueAt : fill[k as keyof typeof fill])))
   }
   const aiRing = (key: keyof FormState) => (filled.includes(key) ? 'border-brand ring-2 ring-brand-soft' : undefined)
+
+  // Organizational tasks: only me / only others / me and others, with the people picked by the AI from those under this person.
+  const showAudience = showAssign && form.kind === 'organizational'
+  const audience = useAudience({
+    auto: showAudience && !editing,
+    online,
+    meId: user?.id ?? '',
+    language: user?.language,
+    title: form.title,
+    description: form.description,
+    sourceText: saidText,
+    value: form.assigneeIds,
+    onChange: (ids) => set('assigneeIds', ids),
+  })
 
   const category = categories.find((c) => c.id === form.categoryId)
   const numberPreview = category ? `${category.prefix}-${String(category.nextSequence).padStart(4, '0')}` : ''
@@ -248,6 +268,7 @@ export default function TaskFormPage() {
     if (!form.title.trim()) e.title = t('Give the task a title')
     if (form.followUpEnabled && !form.followUpDueAt) e.followUpDueAt = t('Pick when to follow up')
     if (needsReason && !form.changeReason.trim()) e.changeReason = t('Explain why the deadline is changing — assignees will see this')
+    if (showAudience && audience.incomplete) e.assigneeIds = t('Choose at least one person')
     setErrors(e)
     if (e.title) titleRef.current?.focus()
     else if (Object.keys(e).length) document.querySelector<HTMLElement>(`[data-field="${Object.keys(e)[0]}"]`)?.focus()
@@ -366,6 +387,8 @@ export default function TaskFormPage() {
     if (another) {
       setForm({ ...emptyForm(new URLSearchParams(), user?.id, form.kind), categoryId: form.categoryId, assigneeIds: form.assigneeIds })
       setErrors({})
+      setSaidText(undefined)
+      audience.reset()
       titleRef.current?.focus()
       return
     }
@@ -410,9 +433,14 @@ export default function TaskFormPage() {
   const submit = async (e: FormEvent | null, another = false) => {
     e?.preventDefault()
     setFormError(undefined)
-    if (!validate()) return
     setSaving(another ? 'another' : 'save')
     try {
+      // Saved before the AI finished: show who it picked first, because these people are notified.
+      if (await audience.settle()) {
+        setFormError(t('Check who this task is for, then save it.'))
+        return
+      }
+      if (!validate()) return
       if (editing) await update()
       else await create(another)
     } catch (err) {
@@ -557,27 +585,9 @@ export default function TaskFormPage() {
 
           <TagInput label={t('Tags')} value={form.tags} onChange={(v) => set('tags', v)} />
 
-          {showAssign && (
-            <div className="space-y-3">
-              <AssigneePicker label={t('Assignees')} value={form.assigneeIds} onChange={(v) => set('assigneeIds', v)} teams={teams} error={errors.assigneeIds} hint={t('Add people individually or a whole team at once.')} />
-              {form.kind === 'organizational' && user?.id && form.assigneeIds.some((id) => id !== user.id) && (
-                <div className="space-y-1.5">
-                  <span className="block text-sm font-medium text-fg">{t('Show in your Organizational tab')}</span>
-                  <Segmented<'others' | 'me_and_others'>
-                    label={t('Task visibility')}
-                    value={form.assigneeIds.includes(user.id) ? 'me_and_others' : 'others'}
-                    onChange={(mode) => {
-                      const others = form.assigneeIds.filter((id) => id !== user.id)
-                      set('assigneeIds', mode === 'me_and_others' ? [user.id, ...others] : others)
-                    }}
-                    options={[
-                      { value: 'others', label: t('Others only') },
-                      { value: 'me_and_others', label: t('Me & others') },
-                    ]}
-                  />
-                </div>
-              )}
-            </div>
+          {showAudience && <AudienceControl mode={audience.mode} onMode={audience.chooseMode} info={audience.info} onSuggest={audience.suggest} canSuggest={audience.ready} />}
+          {showAssign && !(showAudience && audience.mode === 'me') && (
+            <AssigneePicker label={t('Assignees')} value={form.assigneeIds} onChange={showAudience ? audience.choosePeople : (v) => set('assigneeIds', v)} teams={teams} error={errors.assigneeIds} hint={t('Add people individually or a whole team at once.')} />
           )}
 
           {/* Attachments */}

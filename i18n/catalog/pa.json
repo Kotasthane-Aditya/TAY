@@ -2967,5 +2967,16 @@
   "Your session has expired": "ਤੁਹਾਡੇ ਸੈਸ਼ਨ ਦੀ ਮਿਆਦ ਪੁੱਗ ਗਈ ਹੈ",
   "Your session has expired. Please sign in again.": "ਤੁਹਾਡੇ ਸੈਸ਼ਨ ਦੀ ਮਿਆਦ ਪੁੱਗ ਗਈ ਹੈ। ਕਿਰਪਾ ਕਰਕੇ ਦੁਬਾਰਾ ਸਾਈਨ ਇਨ ਕਰੋ।",
   "Your team": "ਤੁਹਾਡੀ ਟੀਮ",
-  "yyyy-mm-dd (or a date cell). Date-only deadlines default to 6:00 PM.": "yyyy-mm-dd (ਜਾਂ ਮਿਤੀ ਵਾਲਾ ਸੈੱਲ)। ਸਿਰਫ਼ ਮਿਤੀ ਵਾਲੀਆਂ ਆਖ਼ਰੀ ਮਿਤੀਆਂ ਮੂਲ ਰੂਪ ਵਿੱਚ ਸ਼ਾਮ 6:00 ਵਜੇ ਹੁੰਦੀਆਂ ਹਨ।"
+  "yyyy-mm-dd (or a date cell). Date-only deadlines default to 6:00 PM.": "yyyy-mm-dd (ਜਾਂ ਮਿਤੀ ਵਾਲਾ ਸੈੱਲ)। ਸਿਰਫ਼ ਮਿਤੀ ਵਾਲੀਆਂ ਆਖ਼ਰੀ ਮਿਤੀਆਂ ਮੂਲ ਰੂਪ ਵਿੱਚ ਸ਼ਾਮ 6:00 ਵਜੇ ਹੁੰਦੀਆਂ ਹਨ।",
+  "Who is this task for?": "ਇਹ ਕੰਮ ਕਿਸ ਲਈ ਹੈ?",
+  "Only me": "ਸਿਰਫ਼ ਮੈਂ",
+  "Only others": "ਸਿਰਫ਼ ਹੋਰ",
+  "Me & others": "ਮੈਂ ਅਤੇ ਹੋਰ",
+  "AI is choosing who this is for…": "AI ਚੁਣ ਰਿਹਾ ਹੈ ਕਿ ਇਹ ਕਿਸ ਲਈ ਹੈ…",
+  "AI picked: {group}": "AI ਨੇ ਚੁਣਿਆ: {group}",
+  "Nobody under you matches “{group}”. Choose people yourself.": "ਤੁਹਾਡੇ ਅਧੀਨ ਕੋਈ ਵੀ “{group}” ਨਾਲ ਮੇਲ ਨਹੀਂ ਖਾਂਦਾ। ਲੋਕਾਂ ਨੂੰ ਖੁਦ ਚੁਣੋ।",
+  "Choose at least one person": "ਘੱਟੋ-ਘੱਟ ਇੱਕ ਵਿਅਕਤੀ ਚੁਣੋ",
+  "Suggest people with AI": "AI ਨਾਲ ਲੋਕ ਸੁਝਾਓ",
+  "Couldn’t suggest people. Choose them yourself.": "ਲੋਕ ਸੁਝਾਏ ਨਹੀਂ ਜਾ ਸਕੇ। ਉਹਨਾਂ ਨੂੰ ਖੁਦ ਚੁਣੋ।",
+  "Check who this task is for, then save it.": "ਜਾਂਚੋ ਕਿ ਇਹ ਕੰਮ ਕਿਸ ਲਈ ਹੈ, ਫਿਰ ਸੇਵ ਕਰੋ।"
 }

@@ -120,7 +120,6 @@ class AdminTasksLogicTest {
         assertEquals("Excel", co.tay.app.feature.admin.reports.ExportKind.Excel.label)
     }
 }
-}
 
 class AssignTaskRulesTest {
     private val now = LocalDateTime.of(2026, 11, 17, 10, 0)

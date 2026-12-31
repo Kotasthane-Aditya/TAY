@@ -2983,5 +2983,16 @@
   "Your session has expired": "మీ సెషన్ గడువు ముగిసింది",
   "Your session has expired. Please sign in again.": "మీ సెషన్ గడువు ముగిసింది. దయచేసి మళ్లీ సైన్ ఇన్ చేయండి.",
   "Your team": "మీ బృందం",
-  "yyyy-mm-dd (or a date cell). Date-only deadlines default to 6:00 PM.": "yyyy-mm-dd (లేదా తేదీ సెల్). తేదీ మాత్రమే ఉన్న గడువులు డిఫాల్ట్‌గా సాయంత్రం 6:00 అవుతాయి."
+  "yyyy-mm-dd (or a date cell). Date-only deadlines default to 6:00 PM.": "yyyy-mm-dd (లేదా తేదీ సెల్). తేదీ మాత్రమే ఉన్న గడువులు డిఫాల్ట్‌గా సాయంత్రం 6:00 అవుతాయి.",
+  "Who is this task for?": "ఈ పని ఎవరి కోసం?",
+  "Only me": "నేను మాత్రమే",
+  "Only others": "ఇతరులు మాత్రమే",
+  "Me & others": "నేను మరియు ఇతరులు",
+  "AI is choosing who this is for…": "ఇది ఎవరి కోసమో AI ఎంచుకుంటోంది…",
+  "AI picked: {group}": "AI ఎంపిక: {group}",
+  "Nobody under you matches “{group}”. Choose people yourself.": "మీ కింద “{group}”కు సరిపోయేవారు ఎవరూ లేరు. వ్యక్తులను మీరే ఎంచుకోండి.",
+  "Choose at least one person": "కనీసం ఒక వ్యక్తిని ఎంచుకోండి",
+  "Suggest people with AI": "AIతో వ్యక్తులను సూచించు",
+  "Couldn’t suggest people. Choose them yourself.": "వ్యక్తులను సూచించలేకపోయాం. మీరే ఎంచుకోండి.",
+  "Check who this task is for, then save it.": "ఈ పని ఎవరి కోసమో తనిఖీ చేసి, తర్వాత సేవ్ చేయండి."
 }

@@ -2983,5 +2983,16 @@
   "Your session has expired": "உங்கள் அமர்வு காலாவதியாகிவிட்டது",
   "Your session has expired. Please sign in again.": "உங்கள் அமர்வு காலாவதியாகிவிட்டது. மீண்டும் உள்நுழையவும்.",
   "Your team": "உங்கள் குழு",
-  "yyyy-mm-dd (or a date cell). Date-only deadlines default to 6:00 PM.": "yyyy-mm-dd (அல்லது தேதிக் கலம்). தேதி மட்டும் உள்ள காலக்கெடுக்கள் இயல்பாக மாலை 6:00 ஆகும்."
+  "yyyy-mm-dd (or a date cell). Date-only deadlines default to 6:00 PM.": "yyyy-mm-dd (அல்லது தேதிக் கலம்). தேதி மட்டும் உள்ள காலக்கெடுக்கள் இயல்பாக மாலை 6:00 ஆகும்.",
+  "Who is this task for?": "இந்தப் பணி யாருக்கானது?",
+  "Only me": "நான் மட்டும்",
+  "Only others": "மற்றவர்கள் மட்டும்",
+  "Me & others": "நானும் மற்றவர்களும்",
+  "AI is choosing who this is for…": "இது யாருக்கானது என AI தேர்வு செய்கிறது…",
+  "AI picked: {group}": "AI தேர்வு: {group}",
+  "Nobody under you matches “{group}”. Choose people yourself.": "உங்களின் கீழ் “{group}” உடன் பொருந்துபவர் யாரும் இல்லை. நபர்களை நீங்களே தேர்வு செய்யவும்.",
+  "Choose at least one person": "குறைந்தது ஒருவரைத் தேர்வு செய்யவும்",
+  "Suggest people with AI": "AI மூலம் நபர்களைப் பரிந்துரை",
+  "Couldn’t suggest people. Choose them yourself.": "நபர்களைப் பரிந்துரைக்க முடியவில்லை. நீங்களே தேர்வு செய்யவும்.",
+  "Check who this task is for, then save it.": "இந்தப் பணி யாருக்கானது எனச் சரிபார்த்து, பிறகு சேமிக்கவும்."
 }

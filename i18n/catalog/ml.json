@@ -2982,5 +2982,16 @@
   "Your session has expired": "നിങ്ങളുടെ സെഷൻ കാലഹരണപ്പെട്ടു",
   "Your session has expired. Please sign in again.": "നിങ്ങളുടെ സെഷൻ കാലഹരണപ്പെട്ടു. ദയവായി വീണ്ടും സൈൻ ഇൻ ചെയ്യുക.",
   "Your team": "നിങ്ങളുടെ ടീം",
-  "yyyy-mm-dd (or a date cell). Date-only deadlines default to 6:00 PM.": "yyyy-mm-dd (അല്ലെങ്കിൽ ഒരു തീയതി സെൽ). തീയതി മാത്രമുള്ള അവസാന തീയതികൾക്ക് സ്ഥിരസ്ഥിതി വൈകുന്നേരം 6:00 ആണ്."
+  "yyyy-mm-dd (or a date cell). Date-only deadlines default to 6:00 PM.": "yyyy-mm-dd (അല്ലെങ്കിൽ ഒരു തീയതി സെൽ). തീയതി മാത്രമുള്ള അവസാന തീയതികൾക്ക് സ്ഥിരസ്ഥിതി വൈകുന്നേരം 6:00 ആണ്.",
+  "Who is this task for?": "ഈ ടാസ്ക് ആർക്കുള്ളതാണ്?",
+  "Only me": "ഞാൻ മാത്രം",
+  "Only others": "മറ്റുള്ളവർ മാത്രം",
+  "Me & others": "ഞാനും മറ്റുള്ളവരും",
+  "AI is choosing who this is for…": "ഇത് ആർക്കാണെന്ന് AI തിരഞ്ഞെടുക്കുന്നു…",
+  "AI picked: {group}": "AI തിരഞ്ഞെടുത്തത്: {group}",
+  "Nobody under you matches “{group}”. Choose people yourself.": "നിങ്ങളുടെ കീഴിൽ “{group}” എന്നതിന് യോജിക്കുന്ന ആരുമില്ല. ആളുകളെ സ്വയം തിരഞ്ഞെടുക്കുക.",
+  "Choose at least one person": "കുറഞ്ഞത് ഒരാളെ തിരഞ്ഞെടുക്കുക",
+  "Suggest people with AI": "AI ഉപയോഗിച്ച് ആളുകളെ നിർദ്ദേശിക്കുക",
+  "Couldn’t suggest people. Choose them yourself.": "ആളുകളെ നിർദ്ദേശിക്കാനായില്ല. സ്വയം തിരഞ്ഞെടുക്കുക.",
+  "Check who this task is for, then save it.": "ഈ ടാസ്ക് ആർക്കാണെന്ന് പരിശോധിച്ച് സേവ് ചെയ്യുക."
 }

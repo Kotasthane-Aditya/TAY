@@ -18,7 +18,7 @@ It implements **contract v1**, the REST API the React client in `../web` calls. 
 
 ## Gemini API key (AI task understanding)
 
-The API uses **Google Gemini** to turn voice/text into structured tasks (`POST /ai/extract`), to polish a rough task typed into the form (`POST /ai/polish-task`) and to read expenses ("I had an expense of 450 for a taxi", `POST /ai/parse-expense`). Without a key everything still works through the built-in rules engine.
+The API uses **Google Gemini** to turn voice/text into structured tasks (`POST /ai/extract`), to polish a rough task typed into the form (`POST /ai/polish-task`), to choose who an organisation task is for (`POST /ai/suggest-assignees`) and to read expenses ("I had an expense of 450 for a taxi", `POST /ai/parse-expense`). Without a key everything still works through the built-in rules engine.
 
 1. Get a key from Google AI Studio (https://aistudio.google.com/apikey).
 2. Put it **only** in `backend/.env` (never in the web client or in git; `.env` is git-ignored):
@@ -34,7 +34,7 @@ The API uses **Google Gemini** to turn voice/text into structured tasks (`POST /
 
 **Fallback.** If the key is missing, `AI_PROVIDER` is not `gemini`, or a call times out, hits a quota/network error, is blocked or returns invalid JSON, the request is answered by the heuristic extractor (`provider: "heuristic"`) — users never see an error. The failure code (e.g. `GEMINI_TIMEOUT`, `GEMINI_QUOTA`, `GEMINI_HTTP_400` for an invalid key) is stored in `ai_intake_runs.error_code`, and the run row records the provider and model that actually answered.
 
-**Data privacy.** With a key configured, the text users dictate or type for tasks and expenses, the workspace's category names and the user's timezone are sent to Google's Gemini API. Check that this is acceptable for your organisation and Google's data-use terms for your API tier. Logs contain only lengths, status codes and latency — never the key or the user's text. Inputs are stored encrypted in `ai_intake_runs`.
+**Data privacy.** With a key configured, the text users dictate or type for tasks and expenses, the workspace's category names and the user's timezone, and for organisation tasks the names, posts, roles, departments and teams of the people under the user (never their ids, emails or phone numbers), are sent to Google's Gemini API. Check that this is acceptable for your organisation and Google's data-use terms for your API tier. Logs contain only lengths, status codes and latency — never the key or the user's text. Inputs are stored encrypted in `ai_intake_runs`.
 
 Demo accounts after seeding all use the password `Demo@1234`:
 

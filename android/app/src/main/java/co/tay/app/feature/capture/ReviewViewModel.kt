@@ -19,6 +19,13 @@ import co.tay.app.domain.model.ExpenseSource
 import co.tay.app.domain.model.Perm
 import co.tay.app.domain.model.TaskKind
 import co.tay.app.domain.repository.AiRepository
+import co.tay.app.data.remote.dto.AudienceMode
+import co.tay.app.data.remote.dto.AudienceTask
+import co.tay.app.data.remote.dto.SuggestAssigneesRequest
+import co.tay.app.feature.tasks.logic.Audience
+import co.tay.app.feature.tasks.logic.AudienceInfo
+import co.tay.app.feature.tasks.logic.AudienceStatus
+import co.tay.app.feature.tasks.logic.TaskPermissions
 import co.tay.app.domain.repository.CelebrationRepository
 import co.tay.app.domain.repository.ExpenseRepository
 import co.tay.app.domain.repository.LookupRepository
@@ -94,12 +101,14 @@ data class ReviewUiState(
      * screen then offers a button for each) or something is still waiting to sync (the screen has to say so).
      */
     val autoDestination: Destination? get() = if (status == ReviewStatus.Done && queuedSaves == 0 && !destinationHandled) destinations.singleOrNull() else null
-    val issues: List<ReviewIssue> get() = ReviewLogic.issues(candidates, expenses, celebrations, savedCelebrations.map { it.candidateId }.toSet())
+    val issues: List<ReviewIssue> get() = ReviewLogic.issues(candidates, expenses, celebrations, savedCelebrations.map { it.candidateId }.toSet(), userId.takeIf { canAssign })
+    /** The AI is still choosing who an included task is for. */
+    val choosingPeople: Boolean get() = candidates.any { it.include && it.savedTaskId == null && it.audience.thinking }
     val selectedTasks: Int get() = candidates.count { it.include }
     val selectedExpenses: Int get() = expenses.count { it.include }
     val selectedCelebrations: Int get() = celebrations.count { it.include }
     val saving: Boolean get() = status == ReviewStatus.Saving
-    val blocked: Boolean get() = issues.isNotEmpty() || selectedTasks + selectedExpenses + selectedCelebrations == 0
+    val blocked: Boolean get() = choosingPeople || issues.isNotEmpty() || selectedTasks + selectedExpenses + selectedCelebrations == 0
     val editCount: Int get() = ReviewLogic.editCount(candidates, expenses, celebrations, celebrationOriginals)
 }
 
@@ -123,7 +132,7 @@ class ReviewViewModel @Inject constructor(
     private val user = auth.currentUser
     private val _state = MutableStateFlow(
         ReviewUiState(
-            userId = user?.id.orEmpty(), canAssign = user?.can(Perm.TASK_ASSIGN) == true, showKind = user?.isBusiness == false, online = monitor.isOnline.value,
+            userId = user?.id.orEmpty(), canAssign = TaskPermissions.canPickAssignees(user), showKind = user?.isBusiness == false, online = monitor.isOnline.value,
             defaultOwnership = Ownership.defaultFor(user?.accountType),
         ),
     )
@@ -136,9 +145,15 @@ class ReviewViewModel @Inject constructor(
             val stored = user?.id?.let { id -> runCatching { prefs.taskKind(id) }.getOrNull() }
             val resolved = TaskKind.resolve(null, stored, user?.isBusiness == true)
             _state.update { s -> s.copy(defaultKind = resolved, candidates = s.candidates.map { if (it.kind == s.defaultKind) it.copy(kind = resolved) else it }) }
+            // Leads without the assign permission are recognised from the directory, so it has to be there before asking.
+            if (!_state.value.canAssign && user?.isBusiness == true) {
+                runCatching { lookup.load() }
+                _state.update { it.copy(canAssign = TaskPermissions.canPickAssignees(user, lookup.people.value)) }
+            }
+            suggestAudience(_state.value.candidates.map { it.candidateId })
         }
         viewModelScope.launch { lookup.categories.collect { c -> _state.update { it.copy(categories = c) } } }
-        viewModelScope.launch { lookup.people.collect { p -> _state.update { it.copy(people = p.filter { e -> e.active }) } } }
+        viewModelScope.launch { lookup.people.collect { p -> _state.update { it.copy(people = p.filter { e -> e.active }, canAssign = TaskPermissions.canPickAssignees(user, p)) } } }
         viewModelScope.launch { monitor.isOnline.collect { o -> _state.update { it.copy(online = o) } } }
         viewModelScope.launch { speech.speaking.collect { s -> _state.update { it.copy(speaking = s) } } }
         viewModelScope.launch { speech.notice.collect { n -> _state.update { it.copy(speechNotice = n) } } }
@@ -162,6 +177,45 @@ class ReviewViewModel @Inject constructor(
 
     fun editCandidate(id: String, field: EditableField?, change: (CandidateDraft) -> CandidateDraft) = updateCandidates { c ->
         if (c.candidateId == id) ReviewLogic.edit(c, field, change) else c
+    }
+
+    /** Only me / only others / me and others. Without anyone to keep, the AI looks for the people. */
+    fun chooseAudience(id: String, mode: AudienceMode) {
+        val me = _state.value.userId
+        editCandidate(id, EditableField.AssigneeIds) {
+            it.copy(assigneeIds = Audience.apply(it.assigneeIds, mode, me), audience = AudienceInfo(), audienceMode = mode, audienceToken = 0)
+        }
+        val c = _state.value.candidates.firstOrNull { it.candidateId == id } ?: return
+        if (Audience.lacksPeople(c.assigneeIds, mode, me)) suggestAudience(listOf(id), mode)
+    }
+
+    fun chooseAssignees(id: String, ids: List<String>) = editCandidate(id, EditableField.AssigneeIds) {
+        it.copy(assigneeIds = ids, audience = AudienceInfo(), audienceMode = null, audienceToken = 0)
+    }
+
+    private var audienceSeq = 0
+
+    /** Asks the AI who these tasks are for (one request for all of them). */
+    fun suggestAudience(ids: List<String>, mode: AudienceMode? = null) {
+        val s = _state.value
+        if (!s.canAssign || !s.online) return
+        val asked = s.candidates.filter { it.candidateId in ids && it.kind == TaskKind.Organizational && it.savedTaskId == null && it.title.trim().length >= 2 }.take(20)
+        if (asked.isEmpty()) return
+        val token = ++audienceSeq
+        val askedIds = asked.map { it.candidateId }.toSet()
+        fun patch(match: (CandidateDraft) -> Boolean, f: (CandidateDraft) -> CandidateDraft) = _state.update { st -> st.copy(candidates = st.candidates.map { if (match(it)) f(it) else it }) }
+        patch({ it.candidateId in askedIds }) { it.copy(audience = AudienceInfo(AudienceStatus.Thinking), audienceMode = mode, audienceToken = token) }
+        viewModelScope.launch {
+            val request = SuggestAssigneesRequest(
+                asked.map { AudienceTask(it.candidateId, it.title.trim(), it.description.take(5000).ifBlank { null }, it.sourceText.take(2000).ifBlank { null }) },
+                mode, user?.language?.ifEmpty { null },
+            )
+            val answers = (ai.suggestAssignees(request) as? AppResult.Success)?.value?.suggestions.orEmpty().associateBy { it.key }
+            patch({ it.audienceToken == token }) { c ->
+                val a = answers[c.candidateId] ?: return@patch c.copy(audience = AudienceInfo(AudienceStatus.Failed))
+                c.copy(assigneeIds = a.assigneeIds, audience = AudienceInfo.of(a), audienceMode = a.mode.takeIf { a.needsPeople })
+            }
+        }
     }
 
     fun resetField(id: String, field: EditableField) = updateCandidates { c -> if (c.candidateId == id) ReviewLogic.reset(c, field) else c }
@@ -216,7 +270,7 @@ class ReviewViewModel @Inject constructor(
         val s = _state.value
         if (s.status != ReviewStatus.Review) return
         if (s.blocked) {
-            _state.update { it.copy(showErrors = true, error = if (it.selectedTasks + it.selectedExpenses + it.selectedCelebrations == 0) "Select at least one item to save." else "Fix the items listed below before saving.") }
+            _state.update { it.copy(showErrors = true, error = if (it.choosingPeople) "The AI is still choosing who a task is for. Wait a moment, or choose it yourself." else if (it.selectedTasks + it.selectedExpenses + it.selectedCelebrations == 0) "Select at least one item to save." else "Fix the items listed below before saving.") }
             return
         }
         val payload = s.payload ?: return

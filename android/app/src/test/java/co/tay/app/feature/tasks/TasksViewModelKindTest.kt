@@ -63,7 +63,7 @@ class TasksViewModelKindTest {
 
     private fun vm(user: co.tay.app.domain.model.User, prefs: UserPreferences = prefs(), handoff: TaskFilterHandoff = TaskFilterHandoff()): TasksViewModel {
         val session = mockk<SessionManager>(relaxed = true) { every { currentUser } returns user }
-        return TasksViewModel(repo, mockk<TaskActions>(relaxed = true), prefs, session, mockk<ReminderScheduler>(relaxed = true), AppMessenger(), handoff, lookup)
+        return TasksViewModel(repo, mockk<co.tay.app.domain.repository.AuthRepository>(relaxed = true), mockk<TaskActions>(relaxed = true), prefs, session, mockk<ReminderScheduler>(relaxed = true), AppMessenger(), handoff, lookup)
     }
 
     private val employee = user("e1")

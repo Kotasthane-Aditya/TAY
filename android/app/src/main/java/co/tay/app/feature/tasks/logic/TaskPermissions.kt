@@ -26,19 +26,24 @@ object TaskPermissions {
      */
     fun canSelectForCompletion(user: User?, task: Task): Boolean = task.status != TaskStatus.Completed && canChangeStatus(user, task)
 
-    /** True when [person] reports to [user] by role, designation, or name (supports comma-separated targets). */
+    /**
+     * True when [person] reports to [user]: an admin set the manager, or the person's own "Reports to" names the user. That is a
+     * comma-separated list of `Post`, `Name`, `Post — Name` or `Post — Name · mobile` (same rule as `backend/src/domain/reporting.js`).
+     */
     fun isDirectReport(user: User?, person: DirectoryEntry): Boolean {
         if (user == null || person.id == user.id) return false
-        val reportTargets = person.reportsTo
-            ?.split(',')
-            ?.map { it.trim().lowercase() }
-            ?.filter { it.isNotEmpty() }
-            ?.takeIf { it.isNotEmpty() }
-            ?: return false
+        if (person.managerId == user.id) return true
+        val myName = user.name.trim().lowercase()
+        val myPhone = user.phone.orEmpty().filter { it.isDigit() }.takeLast(10)
         val mine = listOfNotNull(user.jobRole, user.designationName, user.name)
             .map { it.trim().lowercase() }
             .filter { it.isNotEmpty() }
-        return reportTargets.any { it in mine }
+        return person.reportsTo.orEmpty().split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }.any { token ->
+            val digits = token.filter { it.isDigit() }
+            token in mine ||
+                (myPhone.length >= 7 && digits.length >= 7 && digits.takeLast(10) == myPhone) ||
+                (myName.isNotEmpty() && " — " in token && token.substringAfter(" — ").substringBefore('·').trim() == myName)
+        }
     }
 
     fun hasDirectReports(user: User?, people: List<DirectoryEntry>): Boolean = people.any { isDirectReport(user, it) }

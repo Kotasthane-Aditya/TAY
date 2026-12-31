@@ -1,5 +1,6 @@
 package co.tay.app.feature.capture
 
+import co.tay.app.data.remote.dto.AudienceMode
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -117,6 +118,7 @@ fun ReviewScreen(nav: ReviewNav, vm: ReviewViewModel = hiltViewModel()) {
             editCandidate = vm::editCandidate, reset = vm::resetField, pickAlternative = vm::pickAlternative, setDeadline = vm::setDeadline,
             chipDeadline = vm::chipDeadline, editExpense = vm::editExpense, editCelebration = vm::editCelebration, changeKind = vm::changeKind, acceptAll = vm::acceptAll, save = vm::save,
             editTranscript = { vm.editTranscript(); nav.toCapture() }, askDiscard = { confirmDiscard = true }, readAloud = vm::toggleReadAloud,
+            chooseAudience = vm::chooseAudience, chooseAssignees = vm::chooseAssignees, suggestAudience = { vm.suggestAudience(listOf(it)) },
         ),
     )
     if (confirmDiscard) {
@@ -150,6 +152,10 @@ data class ReviewActions(
     val editCelebration: (String, (CelebrationDraft) -> CelebrationDraft) -> Unit,
     /** Files an item as another kind (task, expense, income, birthday, anniversary). */
     val changeKind: (String, ItemKind) -> Unit,
+    /** Who a task is for: only me, only others, or both; the people; and asking the AI again. */
+    val chooseAudience: (String, AudienceMode) -> Unit = { _, _ -> },
+    val chooseAssignees: (String, List<String>) -> Unit = { _, _ -> },
+    val suggestAudience: (String) -> Unit = {},
     val acceptAll: () -> Unit,
     val save: () -> Unit,
     val editTranscript: () -> Unit,
@@ -268,7 +274,9 @@ private fun ReviewBody(state: ReviewUiState, actions: ReviewActions, padding: Pa
                                 serverErrors = state.taskErrors[cd.candidateId].orEmpty(), sourceQuote = cd.candidateId !in sourceMatched, disabled = state.saving,
                                 onEdit = { f, ch -> actions.editCandidate(cd.candidateId, f, ch) }, onReset = { actions.reset(cd.candidateId, it) },
                                 onPickAlternative = { actions.pickAlternative(cd.candidateId, it) }, onSetDeadline = { actions.setDeadline(cd.candidateId, it) },
-                                onChipDeadline = { actions.chipDeadline(cd.candidateId, it) },
+                                onChipDeadline = { actions.chipDeadline(cd.candidateId, it) }, meId = state.userId,
+                                onAudience = { actions.chooseAudience(cd.candidateId, it) }, onAssignees = { actions.chooseAssignees(cd.candidateId, it) },
+                                onSuggestAudience = { actions.suggestAudience(cd.candidateId) },
                             )
                         }
                         ReviewRow.ExpensesTitle -> Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {

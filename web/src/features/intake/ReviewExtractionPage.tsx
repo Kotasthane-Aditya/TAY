@@ -17,7 +17,8 @@ import { TranscriptPanel } from '@/components/intake/TranscriptPanel'
 import { ConfirmDialog } from '@/components/ui/Modal'
 import { Button, Card, CardHeader, EmptyState } from '@/components/ui/primitives'
 import { localDb } from '@/offline/db'
-import { useIntakeStore, type SavedItem } from '@/store/intakeStore'
+import { useAuthStore } from '@/store/authStore'
+import { audienceIncomplete, useIntakeStore, type SavedItem } from '@/store/intakeStore'
 import { useLookupStore } from '@/store/lookupStore'
 import { useSyncStore } from '@/store/syncStore'
 import { toast } from '@/store/uiStore'
@@ -27,7 +28,7 @@ interface Issue {
   label: string
   index: number
   targetId: string
-  kind: 'title' | 'deadline' | 'money' | 'celebration'
+  kind: 'title' | 'deadline' | 'people' | 'money' | 'celebration'
 }
 
 function focusField(issue: Issue) {
@@ -123,6 +124,7 @@ export default function ReviewExtractionPage() {
     navigate(destinationPath(dest, ownership))
   }, [status, navigate])
 
+  const meId = useAuthStore((s) => s.user?.id ?? '')
   const n = candidates.length
   const isSaved = (id: string) => !!savedMap[id]
   const selected = candidates.filter((c) => c.include && !isSaved(c.candidateId))
@@ -139,6 +141,7 @@ export default function ReviewExtractionPage() {
       if (!c.include || savedMap[c.candidateId]) return
       if (!c.title.trim()) list.push({ key: `${c.candidateId}-t`, label: `Task ${i + 1}: add a title`, index: i, targetId: candidateFieldId(c.candidateId, 'title'), kind: 'title' })
       if (!c.deadlineConfirmed) list.push({ key: `${c.candidateId}-d`, label: `Task ${i + 1}: confirm what “${c.original.deadline.phrase ?? 'the deadline'}” means`, index: i, targetId: candidateFieldId(c.candidateId, 'deadline'), kind: 'deadline' })
+      if (c.audience?.status !== 'thinking' && audienceIncomplete(c, meId)) list.push({ key: `${c.candidateId}-p`, label: `Task ${i + 1}: choose who it is for`, index: i, targetId: candidateFieldId(c.candidateId, 'card'), kind: 'people' })
     })
     expenses.forEach((x, i) => {
       if (!x.include || savedMap[x.candidateId]) return
@@ -153,10 +156,11 @@ export default function ReviewExtractionPage() {
       if (first) list.push({ key: `${x.candidateId}-c`, label: `Date ${i + 1}: ${errs[first]!.toLowerCase()}`, index: -1, targetId: celebrationFieldId(celebrationDraftPrefix(x.candidateId), first), kind: 'celebration' })
     })
     return list
-  }, [candidates, expenses, celebrations, savedMap])
+  }, [candidates, expenses, celebrations, savedMap, meId])
 
   const saving = status === 'saving'
-  const blocked = issues.length > 0 || k + ke + kc === 0
+  const choosingPeople = selected.some((x) => x.audience?.status === 'thinking')
+  const blocked = choosingPeople || issues.length > 0 || k + ke + kc === 0
 
   const save = async () => {
     await store().confirm()

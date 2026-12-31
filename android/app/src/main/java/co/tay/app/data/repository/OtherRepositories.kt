@@ -163,6 +163,7 @@ class ExtensionRepositoryImpl @Inject constructor(private val api: ExtensionApi)
 class AiRepositoryImpl @Inject constructor(private val api: AiApi, private val drafts: DraftDao) : AiRepository {
     override suspend fun extract(request: ExtractRequest) = safeApiCall { api.extract(request) }
     override suspend fun polishTask(request: PolishTaskRequest) = safeApiCall { api.polishTask(request) }
+    override suspend fun suggestAssignees(request: SuggestAssigneesRequest) = safeApiCall { api.suggestAssignees(request) }
     override suspend fun parseExpense(request: ParseExpenseRequest) = safeApiCall { api.parseExpense(request) }
     override suspend fun parseCelebration(request: ParseCelebrationRequest) = safeApiCall { api.parseCelebration(request) }
     override suspend fun feedback(request: AiFeedbackRequest) = safeApiCall { api.feedback(request); Unit }

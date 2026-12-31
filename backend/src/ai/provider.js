@@ -6,6 +6,8 @@
 //   async polishTask({ title, description, language, timezone, referenceTime, categories })
 //   async parseExpense({ text, language, timezone, referenceTime, currency })
 //   async parseCelebration({ text, language, timezone, referenceTime })  → { celebrations } (birthdays / anniversaries; extract also returns them)
+//   async suggestAssignees({ tasks: [{ key, title, description, sourceText }], people: [{ ref, name, post, jobRole, department, teams }], mode })
+//     → { suggestions: [{ key, audience, refs, group, confidence }] } (people are known to the model by `ref`, never by id or contact details)
 // AiIntakeService adds extractionId/latencyMs and persists each run in ai_intake_runs.
 //
 // AI_PROVIDER=gemini with GEMINI_API_KEY → GeminiAiProvider (falls back to the heuristic on any error).

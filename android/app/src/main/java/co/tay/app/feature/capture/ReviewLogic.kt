@@ -1,5 +1,8 @@
 package co.tay.app.feature.capture
 
+import co.tay.app.data.remote.dto.AudienceMode
+import co.tay.app.feature.tasks.logic.Audience
+import co.tay.app.feature.tasks.logic.AudienceInfo
 import co.tay.app.data.remote.dto.AiFeedbackRequest
 import co.tay.app.data.remote.dto.CreateTaskRequest
 import co.tay.app.data.remote.dto.ExtractionLink
@@ -53,11 +56,18 @@ data class CandidateDraft(
     val savedTaskId: String? = null,
     /** True when the user turned another kind of item into this task: it is not the assistant's suggestion any more. */
     val converted: Boolean = false,
+    /** The AI's pick of who the task is for (organisation tasks). */
+    val audience: AudienceInfo = AudienceInfo(),
+    /** Set while the mode cannot be read from the assignees (others wanted, nobody chosen yet). */
+    val audienceMode: AudienceMode? = null,
+    /** Identifies the latest question to the AI, so a late answer never overwrites what the person decided. */
+    val audienceToken: Int = 0,
 ) {
     fun edited(field: EditableField) = field in corrections
+    fun modeFor(meId: String): AudienceMode = audienceMode ?: Audience.modeOf(assigneeIds, meId)
 }
 
-enum class IssueKind { Title, Deadline, FollowUpDate, FollowUpAfter, Expense, Celebration }
+enum class IssueKind { Title, Deadline, People, FollowUpDate, FollowUpAfter, Expense, Celebration }
 
 /** A blocking problem listed in the review footer; tapping it scrolls to [candidateId]'s card. */
 data class ReviewIssue(val key: String, val kind: IssueKind, val label: String, val candidateId: String, val taskIndex: Int)
@@ -178,7 +188,8 @@ object ReviewLogic {
         return now.plusMillis(ChronoUnit.MILLIS.between(now, due) / 2).truncatedTo(ChronoUnit.MINUTES).toString()
     }
 
-    fun issues(candidates: List<CandidateDraft>, expenses: List<ExpenseDraft>, celebrations: List<CelebrationDraft> = emptyList(), savedCelebrationIds: Set<String> = emptySet()): List<ReviewIssue> {
+    /** [assignerId]: the user, when they may assign tasks to others (their organisation tasks then need somebody to be for). */
+    fun issues(candidates: List<CandidateDraft>, expenses: List<ExpenseDraft>, celebrations: List<CelebrationDraft> = emptyList(), savedCelebrationIds: Set<String> = emptySet(), assignerId: String? = null): List<ReviewIssue> {
         val out = mutableListOf<ReviewIssue>()
         candidates.forEachIndexed { i, c ->
             if (!c.include || c.savedTaskId != null) return@forEachIndexed
@@ -186,6 +197,8 @@ object ReviewLogic {
             if (c.title.isBlank()) out += ReviewIssue("${c.candidateId}-t", IssueKind.Title, "Task $n: add a title", c.candidateId, i)
             else if (c.title.trim().length > MAX_TITLE) out += ReviewIssue("${c.candidateId}-t", IssueKind.Title, "Task $n: title is too long (max $MAX_TITLE)", c.candidateId, i)
             if (!c.deadlineConfirmed) out += ReviewIssue("${c.candidateId}-d", IssueKind.Deadline, "Task $n: choose a deadline", c.candidateId, i)
+            if (assignerId != null && c.kind == TaskKind.Organizational && !c.audience.thinking && Audience.lacksPeople(c.assigneeIds, c.modeFor(assignerId), assignerId))
+                out += ReviewIssue("${c.candidateId}-p", IssueKind.People, "Task $n: choose who it is for", c.candidateId, i)
             if (c.followUpEnabled && c.followUpDueAt == null) out += ReviewIssue("${c.candidateId}-f", IssueKind.FollowUpDate, "Task $n: pick a follow-up date or turn it off", c.candidateId, i)
             else if (followUpAfterDeadline(c)) out += ReviewIssue("${c.candidateId}-fa", IssueKind.FollowUpAfter, "Task $n: follow-up is after the deadline", c.candidateId, i)
         }

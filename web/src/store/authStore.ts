@@ -9,6 +9,7 @@ import { useUiStore } from './uiStore'
 import { flushPendingLanguage, resetLanguageForSignOut } from '@/i18n'
 
 export { homePathFor } from '@/lib/homePath'
+export { hasDirectReports, isDirectReport } from '@/lib/reporting'
 
 type Status = 'booting' | 'anonymous' | 'authenticated'
 
@@ -133,20 +134,4 @@ export const ADMIN_PORTAL_PERMS: Permission[] = ['task.view_all', 'task.assign',
 
 export function canUseAdminPortal(user?: User) {
   return !!user && user.accountType === 'business' && hasPermission(user, ADMIN_PORTAL_PERMS)
-}
-
-export function isDirectReport(user: User | undefined, person: { id: string; reportsTo?: string }) {
-  if (!user || person.id === user.id || !person.reportsTo) return false
-  const targets = [user.jobRole, user.designationName, user.name]
-    .filter((s): s is string => !!s?.trim())
-    .map((s) => s.trim().toLowerCase())
-  const reportTargets = person.reportsTo
-    .split(',')
-    .map((s) => s.trim().toLowerCase())
-    .filter(Boolean)
-  return reportTargets.some((t) => targets.includes(t))
-}
-
-export function hasDirectReports(user: User | undefined, people: { id: string; reportsTo?: string }[]) {
-  return people.some((p) => isDirectReport(user, p))
 }
