@@ -46,6 +46,9 @@ export interface NavItem {
 export interface NavSection {
   title?: string
   items: NavItem[]
+  collapsible?: boolean
+  headerItem?: NavItem
+  icon?: LucideIcon
 }
 
 /** Single source of truth for navigation; route guards use the same permission lists. */
@@ -54,13 +57,22 @@ export const WORKSPACE_NAV: NavSection = {
   items: [
     { to: '/app/tasks', label: tx('Tasks'), icon: ListChecks },
     { to: '/app', label: tx('Dashboard'), icon: LayoutDashboard, end: true },
-    { to: '/app/capture', label: tx('Voice assistant'), icon: Mic },
-    { to: '/app/follow-ups', label: tx('Follow-ups'), icon: CalendarClock },
     { to: '/app/meetings', label: tx('Meetings'), icon: Video },
     { to: '/app/appointments', label: tx('Appointments'), icon: CalendarCheck2 },
     { to: '/app/celebrations', label: tx('Birthdays & anniversaries'), icon: Cake, hideWithPerms: ['employee.manage', 'task.view_all'] },
     { to: '/app/accounts', label: tx('Accounts'), icon: Wallet },
     { to: '/app/extensions', label: tx('My extension requests'), icon: Hourglass, accountTypes: ['business'], roles: ['employee', 'manager'] },
+  ],
+}
+
+export const SETTINGS_NAV: NavSection = {
+  title: tx('Settings'),
+  icon: Settings,
+  collapsible: true,
+  headerItem: { to: '/app/settings', label: tx('Settings'), icon: Settings, end: true },
+  items: [
+    { to: '/app/capture', label: tx('Voice assistant'), icon: Mic },
+    { to: '/app/follow-ups', label: tx('Follow-ups'), icon: CalendarClock },
     { to: '/app/insights', label: tx('Productivity'), icon: TrendingUp },
     { to: '/app/notifications', label: tx('Notifications'), icon: Bell, badgeKey: 'notifications' },
     { to: '/app/sync', label: tx('Offline & sync'), icon: RefreshCw, badgeKey: 'sync' },
@@ -70,6 +82,8 @@ export const WORKSPACE_NAV: NavSection = {
 export const ADMIN_NAV: NavSection[] = [
   {
     title: tx('Organisation'),
+    icon: Building2,
+    collapsible: true,
     items: [
       { to: '/admin', label: tx('Admin dashboard'), icon: BarChart3, perms: ['task.view_all'], end: true },
       { to: '/admin/tasks', label: tx('Task manager'), icon: ClipboardCheck, perms: ['task.view_all'] },
@@ -82,6 +96,8 @@ export const ADMIN_NAV: NavSection[] = [
   },
   {
     title: tx('Setup'),
+    icon: FolderTree,
+    collapsible: true,
     items: [
       { to: '/admin/employees', label: tx('Employees'), icon: Users, perms: ['employee.manage'] },
       { to: '/admin/teams', label: tx('Teams'), icon: UsersRound, perms: ['employee.manage'] },
@@ -93,10 +109,6 @@ export const ADMIN_NAV: NavSection[] = [
   },
 ]
 
-export const ACCOUNT_NAV: NavSection = {
-  items: [{ to: '/app/settings', label: tx('Settings'), icon: Settings }],
-}
-
 export function itemVisible(user: User | undefined, item: NavItem) {
   if (!user) return false
   if (item.accountTypes && !item.accountTypes.includes(user.accountType)) return false
@@ -107,8 +119,14 @@ export function itemVisible(user: User | undefined, item: NavItem) {
 }
 
 export function navFor(user: User | undefined): NavSection[] {
-  const sections = [WORKSPACE_NAV, ...(canUseAdminPortal(user) ? ADMIN_NAV : []), ACCOUNT_NAV]
-  return sections.map((s) => ({ ...s, items: s.items.filter((i) => itemVisible(user, i)) })).filter((s) => s.items.length)
+  const sections = [WORKSPACE_NAV, ...(canUseAdminPortal(user) ? ADMIN_NAV : []), SETTINGS_NAV]
+  return sections
+    .map((s) => ({
+      ...s,
+      items: s.items.filter((i) => itemVisible(user, i)),
+      headerItem: s.headerItem && itemVisible(user, s.headerItem) ? s.headerItem : undefined,
+    }))
+    .filter((s) => s.items.length || s.headerItem)
 }
 
 /** Items shown in the mobile bottom bar. */

@@ -8,6 +8,8 @@ import type { Organization, Permission, User } from '@/types/models'
 import { useUiStore } from './uiStore'
 import { flushPendingLanguage, resetLanguageForSignOut } from '@/i18n'
 
+export { homePathFor } from '@/lib/homePath'
+
 type Status = 'booting' | 'anonymous' | 'authenticated'
 
 interface AuthState {
@@ -131,12 +133,6 @@ export const ADMIN_PORTAL_PERMS: Permission[] = ['task.view_all', 'task.assign',
 
 export function canUseAdminPortal(user?: User) {
   return !!user && user.accountType === 'business' && hasPermission(user, ADMIN_PORTAL_PERMS)
-}
-
-export function homePathFor(user?: User) {
-  if (!user) return '/login'
-  if (!user.onboarded) return '/onboarding'
-  return '/app/tasks'
 }
 
 export function isDirectReport(user: User | undefined, person: { id: string; reportsTo?: string }) {

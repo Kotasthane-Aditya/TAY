@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
-import { Bell, ChevronsLeft, CloudOff, LogOut, Menu, Mic, Moon, Plus, RefreshCw, Search, Sun, SunMoon, X } from 'lucide-react'
+import { Bell, ChevronDown, ChevronsLeft, CloudOff, LogOut, Menu, Mic, Moon, Plus, RefreshCw, Search, Sun, SunMoon, X } from 'lucide-react'
 import { useAuthStore } from '@/store/authStore'
 import { useUiStore, type ThemePref } from '@/store/uiStore'
 import { selectConflicts, selectPendingCount, selectReviewDrafts, useSyncStore } from '@/store/syncStore'
@@ -60,7 +60,7 @@ function useBadges() {
   return { ...counts, sync }
 }
 
-function NavEntry({ item, collapsed, badge, onNavigate }: { item: NavItem; collapsed: boolean; badge?: number; onNavigate?: () => void }) {
+function NavEntry({ item, collapsed, badge, onNavigate, className }: { item: NavItem; collapsed: boolean; badge?: number; onNavigate?: () => void; className?: string }) {
   const { t } = useT()
   const Icon = item.icon
   return (
@@ -70,7 +70,7 @@ function NavEntry({ item, collapsed, badge, onNavigate }: { item: NavItem; colla
       onClick={onNavigate}
       title={collapsed ? t(item.label) : undefined}
       className={({ isActive }) =>
-        cn('group flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors', isActive ? 'bg-brand-soft text-brand-strong' : 'text-muted hover:bg-surface-2 hover:text-fg', collapsed && 'justify-center px-2')
+        cn('group flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors', isActive ? 'bg-brand-soft text-brand-strong' : 'text-muted hover:bg-surface-2 hover:text-fg', collapsed && 'justify-center px-2', className)
       }
     >
       <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden />
@@ -82,6 +82,7 @@ function NavEntry({ item, collapsed, badge, onNavigate }: { item: NavItem; colla
 
 function Sidebar({ mobileOpen, onClose }: { mobileOpen: boolean; onClose: () => void }) {
   const { t } = useT()
+  const location = useLocation()
   const user = useAuthStore((s) => s.user)
   const org = useAuthStore((s) => s.organization)
   const collapsedPref = useUiStore((s) => s.sidebarCollapsed)
@@ -90,6 +91,14 @@ function Sidebar({ mobileOpen, onClose }: { mobileOpen: boolean; onClose: () => 
   const sections = navFor(user)
   const collapsed = collapsedPref && !mobileOpen
   const appName = org?.branding.appName || PRODUCT_NAME
+  const activeSectionTitle = sections.find((section) =>
+    section.collapsible && section.items.some((item) => location.pathname === item.to || (!item.end && location.pathname.startsWith(`${item.to}/`))),
+  )?.title
+  const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({})
+
+  useEffect(() => {
+    if (activeSectionTitle) setExpandedSections((current) => ({ ...current, [activeSectionTitle]: true }))
+  }, [activeSectionTitle])
 
   return (
     <>
@@ -135,16 +144,50 @@ function Sidebar({ mobileOpen, onClose }: { mobileOpen: boolean; onClose: () => 
         </div>
 
         <nav className="scroll-thin flex-1 space-y-5 overflow-y-auto px-3 pb-4">
-          {sections.map((s, i) => (
-            <div key={i}>
-              {s.title && !collapsed && <p className="mb-1.5 px-3 text-[11px] font-semibold tracking-wider text-subtle uppercase">{t(s.title)}</p>}
-              <div className="space-y-0.5">
-                {s.items.map((item) => (
-                  <NavEntry key={item.to} item={item} collapsed={collapsed} badge={item.badgeKey ? badges[item.badgeKey] : undefined} onNavigate={onClose} />
-                ))}
+          {sections.map((s, i) => {
+            const sectionKey = s.title ?? String(i)
+            const expanded = collapsed || !!expandedSections[sectionKey]
+            const SectionIcon = s.icon
+            return (
+              <div key={sectionKey}>
+                {s.collapsible && s.title && !collapsed && (
+                  s.headerItem ? (
+                    <div className="mb-1 flex items-center gap-1">
+                      <NavEntry item={s.headerItem} collapsed={false} onNavigate={onClose} className="min-w-0 flex-1" />
+                      <span className="text-[11px] text-subtle">{s.items.length}</span>
+                      <button
+                        type="button"
+                        onClick={() => setExpandedSections((current) => ({ ...current, [sectionKey]: !expanded }))}
+                        className="rounded-md p-2 text-muted hover:bg-surface-2 hover:text-fg"
+                        aria-label={expanded ? t('Collapse {section}', { section: t(s.title) }) : t('Expand {section}', { section: t(s.title) })}
+                        aria-expanded={expanded}
+                      >
+                        <ChevronDown className={cn('h-4 w-4 transition-transform', expanded && 'rotate-180')} />
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setExpandedSections((current) => ({ ...current, [sectionKey]: !expanded }))}
+                      className="mb-1 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[11px] font-semibold tracking-wider text-subtle uppercase hover:bg-surface-2"
+                      aria-expanded={expanded}
+                    >
+                      {SectionIcon && <SectionIcon className="h-4 w-4 shrink-0" aria-hidden />}
+                      <span className="flex-1">{t(s.title)}</span>
+                      <span>{s.items.length}</span>
+                      <ChevronDown className={cn('h-4 w-4 transition-transform', expanded && 'rotate-180')} />
+                    </button>
+                  )
+                )}
+                {s.title && !s.collapsible && !collapsed && <p className="mb-1.5 px-3 text-[11px] font-semibold tracking-wider text-subtle uppercase">{t(s.title)}</p>}
+                <div className="space-y-0.5">
+                  {(!s.collapsible || expanded) && s.items.map((item) => (
+                    <NavEntry key={item.to} item={item} collapsed={collapsed} badge={item.badgeKey ? badges[item.badgeKey] : undefined} onNavigate={onClose} />
+                  ))}
+                </div>
               </div>
-            </div>
-          ))}
+            )
+          })}
         </nav>
 
         <button onClick={toggle} className="hidden items-center gap-2 border-t border-border px-5 py-3 text-xs text-subtle hover:text-fg lg:flex" aria-label={collapsed ? t('Expand sidebar') : t('Collapse sidebar')}>
